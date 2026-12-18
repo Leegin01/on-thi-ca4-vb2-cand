@@ -1,0 +1,3166 @@
+(function () {
+  'use strict';
+
+  const STORAGE_HISTORY_KEY = 'ca4_exam_history_v1';
+  const STORAGE_DRAFT_KEY = 'ca4_active_draft_v1';
+  const STORAGE_CANDIDATE_KEY = 'ca4_candidate_profile_v1';
+  const STORAGE_SAVED_ESSAYS_KEY = 'ca4_saved_essays_v1';
+  const STORAGE_TOPIC_PROGRESS_KEY = 'ca4_topic_progress_v1';
+  const EXAMS_PER_PAGE = 12;
+
+  function emitCA4Event(name, detail) {
+    try {
+      document.dispatchEvent(new CustomEvent(name, { detail: detail || {} }));
+    } catch (e) {
+      // Ignore
+    }
+  }
+
+  const state = {
+    currentView: 'home',
+    strictMode: true,
+    searchQuery: '',
+    examStatusFilter: 'all',
+    currentPage: 1,
+    essayBankQuery: '',
+    essayStatusFilter: 'all',
+    essayBankPage: 1,
+    essayTopicFilter: 'all',
+    pendingExamId: null,
+    candidate: {
+      name: 'NGUYỄN VĂN AN',
+      sbd: 'BCA260418',
+      room: 'P.04 - Máy 18',
+      school: 'Học viện An ninh nhân dân'
+    },
+    fontSizePx: 15,
+    // Active full exam state
+    activeExam: null,
+    examPhase: 'idle', // 'essay' | 'mcq' | 'result' | 'essay-practice'
+    essayText: '',
+    essayWordCount: 0,
+    essaySubmitted: false,
+    essayLocked: false,
+    essayElapsedSeconds: 0,
+    mcqElapsedSeconds: 0,
+    answers: {}, // { [questionId]: number | string }
+    flagged: {}, // { [questionId]: boolean }
+    currentQuestionIndex: 0, // 0..59
+    mcqFilter: 'all', // 'all' | 'single' | 'group' | 'short'
+    remainingSeconds: 60 * 60,
+    timerInterval: null,
+    startedAt: null,
+    // Topic quiz state
+    topicQuiz: null
+  };
+
+  // ==================== HELPERS ====================
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function showToast(msg) {
+    const container = $('toast-container');
+    if (!container) return;
+    const item = document.createElement('div');
+    item.className = 'toast-item';
+    item.textContent = msg;
+    container.appendChild(item);
+    setTimeout(() => {
+      if (item.parentNode) item.parentNode.removeChild(item);
+    }, 2800);
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function stripVietnameseAccents(str) {
+    return String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D');
+  }
+
+  function normalizeShortAnswer(str) {
+    return String(str || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
+  }
+
+  function isShortAnswerCorrect(question, userVal) {
+    if (userVal == null) return false;
+    const normUser = normalizeShortAnswer(userVal);
+    if (!normUser) return false;
+    const normUserNoAccent = stripVietnameseAccents(normUser);
+    return (question.acceptedAnswers || []).some((acc) => {
+      const normAcc = normalizeShortAnswer(acc);
+      return normUser === normAcc || normUserNoAccent === stripVietnameseAccents(normAcc);
+    });
+  }
+
+  /**
+   * Đếm số từ tiếng Việt chính xác: tách theo khoảng trắng/xuống dòng,
+   * loại bỏ token chỉ chứa dấu câu đứng riêng.
+   */
+  function countVietnameseWords(text) {
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return 0;
+    const tokens = trimmed.split(/\s+/);
+    let count = 0;
+    for (let i = 0; i < tokens.length; i++) {
+      if (/[\p{L}\p{N}]/u.test(tokens[i])) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  function countParagraphs(text) {
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return 0;
+    return trimmed
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0).length;
+  }
+
+  function formatTimer(totalSec) {
+    const s = Math.max(0, Math.floor(totalSec));
+    const mins = Math.floor(s / 60);
+    const secs = s % 60;
+    return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+  }
+
+  function loadCandidateProfile() {
+    try {
+      const raw = localStorage.getItem(STORAGE_CANDIDATE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.name) state.candidate = Object.assign({}, state.candidate, parsed);
+      }
+    } catch (e) {
+      // Ignore
+    }
+  }
+
+  function saveCandidateProfile() {
+    try {
+      localStorage.setItem(STORAGE_CANDIDATE_KEY, JSON.stringify(state.candidate));
+    } catch (e) {
+      // Ignore
+    }
+  }
+
+  let historyCache = null;
+  let savedEssaysCache = null;
+  let examSearchCache = null;
+  let essaySearchCache = null;
+  let draftSaveTimer = null;
+
+  function debounce(fn, waitMs) {
+    let t = null;
+    return function (...args) {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => {
+        t = null;
+        fn.apply(this, args);
+      }, waitMs);
+    };
+  }
+
+  function getHistory() {
+    if (historyCache) return historyCache;
+    try {
+      const raw = localStorage.getItem(STORAGE_HISTORY_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      historyCache = Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      historyCache = [];
+    }
+    return historyCache;
+  }
+
+  function persistHistory(list) {
+    historyCache = list;
+    while (list.length > 0) {
+      try {
+        localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(list));
+        break;
+      } catch (e) {
+        if (list.length === 1) break;
+        list.pop();
+      }
+    }
+    if (list.length === 0) {
+      try {
+        localStorage.removeItem(STORAGE_HISTORY_KEY);
+      } catch (e) {
+        // Ignore
+      }
+    }
+    updateHistoryCountBadge();
+  }
+
+  function saveHistoryItem(item) {
+    const list = getHistory().slice();
+    list.unshift(item);
+    if (list.length > 150) list.length = 150;
+    persistHistory(list);
+  }
+
+  function updateHistoryCountBadge() {
+    const el = $('history-count');
+    if (el) el.textContent = String(getHistory().length + getSavedEssaysList().length);
+  }
+
+  function getSavedEssaysMap() {
+    if (savedEssaysCache) return savedEssaysCache;
+    try {
+      const raw = localStorage.getItem(STORAGE_SAVED_ESSAYS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      savedEssaysCache = parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+      savedEssaysCache = {};
+    }
+    return savedEssaysCache;
+  }
+
+  function getSavedEssaysList() {
+    const map = getSavedEssaysMap();
+    return Object.keys(map)
+      .map((k) => map[k])
+      .filter((item) => item && typeof item.essayIdx === 'number')
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  }
+
+  function saveStandaloneEssayRecord(essayIdx, text, words) {
+    const essay = (window.CA4_ESSAY_BANK || [])[essayIdx];
+    if (!essay) return null;
+    const map = Object.assign({}, getSavedEssaysMap());
+    const record = {
+      essayIdx: essayIdx,
+      title: essay.title,
+      text: String(text || ''),
+      wordCount: typeof words === 'number' ? words : countVietnameseWords(text || ''),
+      updatedAt: new Date().toISOString()
+    };
+    map[String(essayIdx)] = record;
+    savedEssaysCache = map;
+    try {
+      localStorage.setItem(STORAGE_SAVED_ESSAYS_KEY, JSON.stringify(map));
+    } catch (e) {
+      // Ignore storage quota errors
+    }
+    updateHistoryCountBadge();
+    return record;
+  }
+
+  function updateAutosaveTimestamp(prefix) {
+    const saveText = $('autosave-text');
+    if (!saveText) return;
+    const d = new Date();
+    saveText.textContent =
+      (prefix || 'Đã lưu nháp lúc ') +
+      String(d.getHours()).padStart(2, '0') +
+      ':' +
+      String(d.getMinutes()).padStart(2, '0') +
+      ':' +
+      String(d.getSeconds()).padStart(2, '0');
+  }
+
+  function saveDraft() {
+    if (!state.activeExam || state.examPhase === 'result') return;
+    if (state.examPhase === 'essay-practice') {
+      const idx = parseInt(String(state.activeExam.id || '').replace('essay-practice-', ''), 10);
+      if (!isNaN(idx)) {
+        saveStandaloneEssayRecord(idx, state.essayText, state.essayWordCount);
+        updateAutosaveTimestamp(`Đã tự động lưu bài (${state.essayWordCount} từ) lúc `);
+      }
+      return;
+    }
+    try {
+      localStorage.setItem(
+        STORAGE_DRAFT_KEY,
+        JSON.stringify({
+          examId: state.activeExam.id,
+          customExam: state.activeExam.isQuickExam ? state.activeExam : undefined,
+          examPhase: state.examPhase,
+          strictMode: state.strictMode,
+          essayText: state.essayText,
+          essaySubmitted: state.essaySubmitted,
+          essayLocked: state.essayLocked,
+          answers: state.answers,
+          flagged: state.flagged,
+          currentQuestionIndex: state.currentQuestionIndex,
+          remainingSeconds: state.remainingSeconds,
+          startedAt: state.startedAt,
+          savedAt: Date.now()
+        })
+      );
+      updateAutosaveTimestamp('Đã lưu nháp lúc ');
+    } catch (e) {
+      // Ignore
+    }
+  }
+
+  function scheduleSaveDraft() {
+    if (draftSaveTimer) clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(() => {
+      draftSaveTimer = null;
+      saveDraft();
+    }, 300);
+  }
+
+  function flushDraftSave() {
+    if (draftSaveTimer) {
+      clearTimeout(draftSaveTimer);
+      draftSaveTimer = null;
+    }
+    saveDraft();
+  }
+
+  function clearDraft() {
+    if (draftSaveTimer) {
+      clearTimeout(draftSaveTimer);
+      draftSaveTimer = null;
+    }
+    try {
+      localStorage.removeItem(STORAGE_DRAFT_KEY);
+    } catch (e) {
+      // Ignore
+    }
+  }
+
+  function getActiveDraft() {
+    try {
+      const raw = localStorage.getItem(STORAGE_DRAFT_KEY);
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      if (!d || !d.examId || (d.examPhase !== 'essay' && d.examPhase !== 'mcq')) return null;
+      return d;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function resumeDraftExam() {
+    const d = getActiveDraft();
+    if (!d) return;
+    const exam = d.customExam || (window.getCA4ExamById && window.getCA4ExamById(d.examId));
+    if (!exam) return;
+
+    stopTimer();
+    loadCandidateProfile();
+    state.activeExam = exam;
+    state.examPhase = d.examPhase;
+    state.strictMode = d.strictMode !== undefined ? Boolean(d.strictMode) : true;
+    state.essayText = String(d.essayText || '');
+    state.essayWordCount = countVietnameseWords(state.essayText);
+    state.essaySubmitted = Boolean(d.essaySubmitted);
+    state.essayLocked = Boolean(d.essayLocked);
+    state.answers = d.answers && typeof d.answers === 'object' ? d.answers : {};
+    state.flagged = d.flagged && typeof d.flagged === 'object' ? d.flagged : {};
+    state.currentQuestionIndex = Number(d.currentQuestionIndex) || 0;
+    state.mcqFilter = 'all';
+    state.remainingSeconds = Math.max(60, Number(d.remainingSeconds) || (d.examPhase === 'mcq' ? (exam.mcqMinutes || 90) * 60 : 60 * 60));
+    state.startedAt = Number(d.startedAt) || Date.now();
+
+    syncTopbarCandidate();
+    $('btn-save-essay-only').classList.add('hidden');
+    $('btn-submit-essay').classList.remove('hidden');
+    updatePhaseStepper();
+
+    if (state.examPhase === 'mcq') {
+      $('timer-label').textContent = exam.isQuickExam ? 'Thời gian Thi nhanh — Trắc nghiệm' : 'Thời gian Phần II — Trắc nghiệm';
+      renderMcqPhase();
+      applyExamFontSize();
+      startTimer();
+      switchView('exam-mcq');
+    } else {
+      $('timer-label').textContent = 'Thời gian Phần I — Tự luận';
+      renderEssayPhase();
+      applyExamFontSize();
+      startTimer();
+      switchView('exam-essay');
+    }
+    showToast(`Đã khôi phục bài thi ${exam.code}`);
+  }
+
+  function getTopicProgressMap() {
+    try {
+      const raw = localStorage.getItem(STORAGE_TOPIC_PROGRESS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveTopicProgress(topicId, tq) {
+    if (!topicId || !tq) return;
+    try {
+      const map = getTopicProgressMap();
+      map[topicId] = {
+        idx: tq.idx || 0,
+        levelFilter: tq.levelFilter || 'all',
+        firstTryCorrect: tq.firstTryCorrect || 0,
+        correctedCount: tq.correctedCount || 0,
+        mistakePrompts: (tq.mistakeItems || []).map((q) => q.prompt).slice(0, 200),
+        updatedAt: Date.now()
+      };
+      localStorage.setItem(STORAGE_TOPIC_PROGRESS_KEY, JSON.stringify(map));
+    } catch (e) {
+      // Ignore quota errors
+    }
+  }
+
+  function resetTopicProgress(topicId) {
+    try {
+      const map = getTopicProgressMap();
+      delete map[topicId];
+      localStorage.setItem(STORAGE_TOPIC_PROGRESS_KEY, JSON.stringify(map));
+    } catch (e) {
+      // Ignore
+    }
+  }
+
+  // ==================== MODAL ====================
+  function showModal(title, bodyHtml, buttons, isWide) {
+    $('modal-title').textContent = title;
+    $('modal-body').innerHTML = bodyHtml;
+    const card = $('modal-backdrop').querySelector('.modal-card');
+    if (card) {
+      card.classList.toggle('modal-wide', Boolean(isWide));
+    }
+    const footer = $('modal-footer');
+    footer.innerHTML = '';
+    buttons.forEach((btnCfg) => {
+      const btn = document.createElement('button');
+      btn.className = btnCfg.className || 'btn btn-outline';
+      btn.textContent = btnCfg.label;
+      btn.addEventListener('click', () => {
+        if (!btnCfg.keepOpen) hideModal();
+        if (btnCfg.onClick) btnCfg.onClick(btn);
+      });
+      footer.appendChild(btn);
+    });
+    $('modal-backdrop').classList.remove('hidden');
+  }
+
+  function hideModal() {
+    $('modal-backdrop').classList.add('hidden');
+  }
+
+  // ==================== VIEW ROUTER ====================
+  function switchView(viewName) {
+    const allViews = document.querySelectorAll('.view');
+    allViews.forEach((v) => {
+      v.classList.add('hidden');
+      v.classList.remove('active');
+    });
+
+    const target = $('view-' + viewName);
+    if (target) {
+      target.classList.remove('hidden');
+      target.classList.add('active');
+    }
+
+    const isExamMode = viewName === 'exam-essay' || viewName === 'exam-mcq';
+
+    if (isExamMode) {
+      $('main-header').classList.add('hidden');
+      $('exam-header').classList.remove('hidden');
+    } else {
+      $('main-header').classList.remove('hidden');
+      $('exam-header').classList.add('hidden');
+    }
+
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.view === viewName);
+    });
+
+    state.currentView = viewName;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    if (viewName === 'home') renderExamDirectory();
+    if (viewName === 'history') renderHistoryView();
+    if (viewName === 'essay-bank') renderEssayBankView();
+    if (viewName === 'topic-practice') renderTopicCards();
+    emitCA4Event('ca4:view-changed', { viewName });
+  }
+
+  // ==================== 800 EXAM DIRECTORY ====================
+  function getExamSearchIndex() {
+    if (examSearchCache) return examSearchCache;
+    const indexList = window.CA4_EXAM_INDEX || [];
+    examSearchCache = indexList.map((item) => ({
+      item,
+      codeLower: item.code.toLowerCase(),
+      indexStr: String(item.index),
+      titleNoAccent: stripVietnameseAccents(item.essayTitle.toLowerCase())
+    }));
+    return examSearchCache;
+  }
+
+  const ESSAY_TOPIC_CATEGORIES = [
+    { id: 'Sáu điều Bác Hồ dạy & Đạo đức CAND', label: 'Sáu điều Bác Hồ dạy & Đạo đức CAND' },
+    { id: 'Tinh gọn bộ máy & Cải cách 2025–2026', label: 'Tinh gọn bộ máy & Cải cách 2025–2026' },
+    { id: 'Thượng tôn Hiến pháp & Pháp luật', label: 'Thượng tôn Hiến pháp & Pháp luật' },
+    { id: 'An ninh mạng, Dữ liệu & Chuyển đổi số', label: 'An ninh mạng, Dữ liệu & Chuyển đổi số' },
+    { id: 'Thế trận ANND, PCCC & Bình yên cơ sở', label: 'Thế trận ANND, PCCC & Bình yên cơ sở' },
+    { id: 'Khát vọng & Bản lĩnh Trí thức VB2 CAND', label: 'Khát vọng & Bản lĩnh Trí thức VB2 CAND' }
+  ];
+
+  const ESSAY_CATEGORY_RULES = [
+    {
+      id: 'An ninh mạng, Dữ liệu & Chuyển đổi số',
+      re: /an ninh mang|khong gian mang|du lieu|dinh danh|vneid|chuyen doi so|tri tue nhan tao|\bai\b|lua dao cong nghe|toi pham mang|bao mat|de an 06|dich vu cong|so hoa/
+    },
+    {
+      id: 'Tinh gọn bộ máy & Cải cách 2025–2026',
+      re: /tinh gon|sap nhap|bo may|cong an xa|hai cap|2025|2026|nghi quyet 18|nghi quyet 202|nghi quyet 203|cai cach hanh chinh|phuc vu nhan dan|giam cap trung gian/
+    },
+    {
+      id: 'Thế trận ANND, PCCC & Bình yên cơ sở',
+      re: /an ninh co so|an ninh nhan dan|the tran|pccc|phong chay|giao thong|cuu nan|cuu ho|cong dong|phong trao toan dan|binh yen|don vi co so|bao ve an ninh/
+    },
+    {
+      id: 'Sáu điều Bác Hồ dạy & Đạo đức CAND',
+      re: /sau dieu bac ho|bac ho|dao duc|liem chinh|trong dan|le phep|can kiem|trung thuc|tu giac|tu duong|ban linh chinh tri|ren luyen|phong cach|vi nuoc quen than|vi nhan dan|danh du|liem si/
+    },
+    {
+      id: 'Thượng tôn Hiến pháp & Pháp luật',
+      re: /phap luat|hien phap|thuong ton|ky luat|ky cuong|quyen con nguoi|quyen cong dan|cong bang|toa an|dieu tra|phong chong tham nhung|tieu cuc|trach nhiem phap ly|nha nuoc phap quyen/
+    }
+  ];
+
+  function getEssayCategory(essay) {
+    if (essay && essay.category) return essay.category;
+    const textNoAccent = stripVietnameseAccents(
+      ((essay && essay.title) || '') + ' ' + ((essay && essay.question) || '') + ' ' + ((essay && essay.stimulusSource) || '')
+    ).toLowerCase();
+    for (let i = 0; i < ESSAY_CATEGORY_RULES.length; i++) {
+      if (ESSAY_CATEGORY_RULES[i].re.test(textNoAccent)) return ESSAY_CATEGORY_RULES[i].id;
+    }
+    return 'Khát vọng & Bản lĩnh Trí thức VB2 CAND';
+  }
+
+  function getEssaySearchIndex() {
+    if (essaySearchCache) return essaySearchCache;
+    const bank = window.CA4_ESSAY_BANK || [];
+    essaySearchCache = bank.map((essay, idx) => {
+      const category = getEssayCategory(essay);
+      return {
+        essay,
+        idx,
+        category,
+        categoryNoAccent: stripVietnameseAccents(category.toLowerCase()),
+        numStr: String(idx + 1),
+        titleNoAccent: stripVietnameseAccents(essay.title.toLowerCase()),
+        questionNoAccent: stripVietnameseAccents(essay.question.toLowerCase())
+      };
+    });
+    return essaySearchCache;
+  }
+
+  function renderPaginationBar(barEl, currentPage, totalPages, dataAttr) {
+    if (!barEl) return;
+    if (totalPages <= 1) {
+      barEl.innerHTML = '';
+      return;
+    }
+    const pages = [1];
+    if (currentPage > 3) pages.push('...');
+    for (let p = Math.max(2, currentPage - 1); p <= Math.min(totalPages - 1, currentPage + 1); p++) {
+      pages.push(p);
+    }
+    if (currentPage < totalPages - 2) pages.push('...');
+    if (totalPages > 1) pages.push(totalPages);
+
+    let html = `<button class="page-btn" ${dataAttr}="${currentPage - 1}" ${currentPage === 1 ? 'disabled' : ''}>←</button>`;
+    pages.forEach((p) => {
+      if (p === '...') {
+        html += `<span style="padding:0 4px;color:#64748b;">…</span>`;
+      } else {
+        html += `<button class="page-btn ${p === currentPage ? 'active' : ''}" ${dataAttr}="${p}">${p}</button>`;
+      }
+    });
+    html += `<button class="page-btn" ${dataAttr}="${currentPage + 1}" ${currentPage === totalPages ? 'disabled' : ''}>→</button>`;
+    barEl.innerHTML = html;
+  }
+
+  function renderExamDirectory() {
+    const indexed = getExamSearchIndex();
+    const query = normalizeShortAnswer(state.searchQuery);
+    const queryNoAccent = stripVietnameseAccents(query);
+
+    const history = getHistory();
+    const bestByExam = {};
+    history.forEach((h) => {
+      if (!bestByExam[h.examId] || h.mcqScore > bestByExam[h.examId].mcqScore) {
+        bestByExam[h.examId] = h;
+      }
+    });
+
+    const filtered = indexed.filter((entry) => {
+      const done = Boolean(bestByExam[entry.item.id]);
+      if (state.examStatusFilter === 'done' && !done) return false;
+      if (state.examStatusFilter === 'todo' && done) return false;
+      if (!query) return true;
+      return (
+        entry.codeLower.includes(query) ||
+        entry.indexStr.includes(query) ||
+        entry.titleNoAccent.includes(queryNoAccent)
+      );
+    });
+
+    // Update Resume Draft Banner
+    const draftBanner = $('resume-draft-banner');
+    if (draftBanner) {
+      const draft = getActiveDraft();
+      const draftExam = draft && (draft.customExam || (window.getCA4ExamById ? window.getCA4ExamById(draft.examId) : null));
+      if (draft && draftExam) {
+        draftBanner.classList.remove('hidden');
+        const ansCount = Object.keys(draft.answers || {}).length;
+        const totalQs = (draftExam.questions && draftExam.questions.length) || 60;
+        const wordCount = countVietnameseWords(draft.essayText || '');
+        const phaseStr = draft.examPhase === 'mcq' ? `Phần II Trắc nghiệm (Đã trả lời ${ansCount}/${totalQs} câu)` : `Phần I Tự luận (Đã gõ ${wordCount} từ)`;
+        draftBanner.innerHTML = `
+          <div class="resume-draft-info">
+            <span class="badge badge-gold">PHIÊN THI ĐANG DỞ DANG</span>
+            <h3>${escapeHtml(draftExam.code)} — ${escapeHtml((draftExam.essay && draftExam.essay.title) || draftExam.title)}</h3>
+            <p>${escapeHtml(phaseStr)} • Thời gian còn lại: <strong>${formatTimer(draft.remainingSeconds || 0)}</strong></p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" data-resume-draft="1">▶ Tiếp tục làm bài ngay</button>
+            <button type="button" class="btn btn-outline btn-sm" data-discard-draft="1">Bỏ nháp</button>
+          </div>
+        `;
+      } else {
+        draftBanner.classList.add('hidden');
+        draftBanner.innerHTML = '';
+      }
+    }
+
+    // Update Personal Study Dashboard Strip
+    const statsStrip = $('study-stats-strip');
+    if (statsStrip) {
+      const savedEssays = getSavedEssaysList();
+      const qualifiedEssays = savedEssays.filter((s) => s.wordCount >= 500).length;
+      const bestMcq = history.reduce((mx, h) => Math.max(mx, Number(h.mcqScore) || 0), 0);
+      const avgMcq = history.length
+        ? history.reduce((s, h) => s + (Number(h.mcqScore) || 0), 0) / history.length
+        : 0;
+      const topicMap = getTopicProgressMap();
+      const topicLearned = Object.values(topicMap).reduce(
+        (s, p) => s + (Number(p.firstTryCorrect) || 0) + (Number(p.correctedCount) || 0),
+        0
+      );
+      const topicMistakes = Object.values(topicMap).reduce(
+        (s, p) => s + ((p.mistakePrompts && p.mistakePrompts.length) || 0),
+        0
+      );
+      statsStrip.innerHTML = `
+        <div class="study-stat-card">
+          <span>Lượt thi tổ hợp đã nộp</span>
+          <strong>${history.length} lượt</strong>
+          <small>${Object.keys(bestByExam).length} mã đề đã trải nghiệm</small>
+        </div>
+        <div class="study-stat-card is-gold">
+          <span>Điểm Trắc nghiệm (thang 70đ)</span>
+          <strong>${history.length ? bestMcq.toFixed(1) + 'đ' : '—'}</strong>
+          <small>${history.length ? 'Trung bình: ' + avgMcq.toFixed(1) + '/70đ' : 'Chưa có bài thi đã chấm'}</small>
+        </div>
+        <div class="study-stat-card is-crimson">
+          <span>Bài Tự luận đã lưu</span>
+          <strong>${savedEssays.length} bài</strong>
+          <small>${qualifiedEssays} bài đạt chuẩn ≥500 chữ</small>
+        </div>
+        <div class="study-stat-card is-emerald">
+          <span>Chuyên đề đã thuộc</span>
+          <strong>${topicLearned} câu</strong>
+          <small>${topicMistakes > 0 ? topicMistakes + ' câu đang chờ ôn lại' : 'Sẵn sàng chinh phục CA4'}</small>
+        </div>
+      `;
+    }
+
+    const statusTabsEl = $('exam-status-tabs');
+    if (statusTabsEl) {
+      const doneCount = indexed.filter((e) => Boolean(bestByExam[e.item.id])).length;
+      const todoCount = indexed.length - doneCount;
+      statusTabsEl.innerHTML = `
+        <button class="filter-tab ${state.examStatusFilter === 'all' ? 'active' : ''}" data-exam-status="all">Tất cả (${indexed.length})</button>
+        <button class="filter-tab ${state.examStatusFilter === 'todo' ? 'active' : ''}" data-exam-status="todo">Chưa thi (${todoCount})</button>
+        <button class="filter-tab ${state.examStatusFilter === 'done' ? 'active' : ''}" data-exam-status="done">Đã hoàn thành (${doneCount})</button>
+      `;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / EXAMS_PER_PAGE));
+    if (state.currentPage > totalPages) state.currentPage = totalPages;
+    if (state.currentPage < 1) state.currentPage = 1;
+
+    const startIdx = (state.currentPage - 1) * EXAMS_PER_PAGE;
+    const pageItems = filtered.slice(startIdx, startIdx + EXAMS_PER_PAGE).map((e) => e.item);
+
+    const rep = window.CA4_UNIQUENESS_REPORT || { totalCodes: 800, uniqueSignatures: 800 };
+    const statsSub = $('bank-stats-subtitle');
+    if (statsSub && rep.singleByLevel) {
+      const updateBadge = rep.updated2025Count ? ` • <strong>+${rep.updated2025Count} câu cập nhật pháp luật 2025–2026</strong>` : '';
+      statsSub.innerHTML = `Kho dữ liệu độc lập: <strong>${rep.essayCount} đề Tự luận</strong> • <strong>${rep.singlePoolCount} câu 4 lựa chọn</strong> (${rep.singleByLevel.nhanBiet} Nhận biết, ${rep.singleByLevel.thongHieu} Thông hiểu, ${rep.singleByLevel.vanDung} Vận dụng) • <strong>${rep.groupPoolCount} nhóm ngữ liệu</strong> (${rep.groupQuestionsCount} câu) • <strong>${rep.shortPoolCount} câu trả lời ngắn</strong>${updateBadge} → <strong>${rep.uniqueSignatures}/${rep.totalCodes} mã đề không trùng lặp</strong>.`;
+    }
+    const summaryEl = $('exam-count-summary');
+    if (summaryEl) {
+      summaryEl.textContent = filtered.length
+        ? `Tìm thấy ${filtered.length}/${rep.totalCodes} mã đề không trùng lặp • Trang ${state.currentPage}/${totalPages}`
+        : 'Không tìm thấy mã đề phù hợp';
+    }
+
+    const spotlight = $('official-ref-spotlight');
+    const refExam = window.CA4_OFFICIAL_REF_2026;
+    if (spotlight && refExam) {
+      const doneRef = bestByExam[refExam.id];
+      const refBadge = doneRef
+        ? `<span class="badge badge-emerald">Đã hoàn thành (${doneRef.mcqScore.toFixed(1)}/70đ TN)</span>`
+        : '<span class="badge badge-crimson">ĐỀ CHÍNH THỨC BCA • HÀ NỘI 6/2026</span>';
+      spotlight.innerHTML = `
+        <article class="exam-card official-spotlight-card">
+          <div style="flex:1 1 520px;">
+            <div class="exam-card-top" style="margin-bottom:8px;">
+              ${refBadge}
+              <span class="badge badge-gold">MÃ BÀI THI CA4 • NĂM 2026</span>
+              <span class="time-hint">150 phút (60p + 90p) • 100 điểm</span>
+            </div>
+            <h3 style="margin:0 0 6px;font-size:18px;color:#0f2942;">${escapeHtml(refExam.title)}</h3>
+            <p style="margin:0 0 8px;font-size:13.5px;color:#334155;">
+              <strong>Phần I Tự luận (30đ):</strong> ${escapeHtml(refExam.essay.title)}<br />
+              <strong>Phần II Trắc nghiệm (70đ):</strong> Nguyên văn Câu 1–48 (gồm Hiến pháp 2013 sửa đổi 2025 &amp; NQ 66-NQ/TW 30/4/2025), 2 tình huống Câu 49–54, và Câu 55–60 trả lời ngắn (gồm dạng đếm số nhận định đúng) kèm giải thích chi tiết từng câu.
+            </p>
+          </div>
+          <div style="flex:0 0 auto;min-width:230px;">
+            <button class="btn btn-primary btn-lg full-width" data-start-exam="exam-ref-2026">
+              🎯 Thi Đề Tham Khảo 6/2026 →
+            </button>
+          </div>
+        </article>
+      `;
+    }
+
+    const grid = $('exam-cards-grid');
+    if (!pageItems.length) {
+      grid.innerHTML =
+        '<div class="panel" style="grid-column:1/-1;text-align:center;">Không có mã đề nào khớp từ khóa. Hãy thử nhập số từ 001 đến 800 (ví dụ: <code>CA4-650</code>).</div>';
+    } else {
+      grid.innerHTML = pageItems
+        .map((item) => {
+          const done = bestByExam[item.id];
+          const statusBadge = done
+            ? `<span class="badge badge-emerald">Đã làm (${done.mcqScore.toFixed(1)}/70đ TN)</span>`
+            : `<span class="badge badge-navy">${escapeHtml(item.code)}</span>`;
+          return `
+            <article class="exam-card">
+              <div>
+                <div class="exam-card-top">
+                  ${statusBadge}
+                  <span class="time-hint">60p + 90p • 100đ</span>
+                </div>
+                <h3>${escapeHtml(item.title)}</h3>
+                <p><strong>Tự luận (30đ):</strong> ${escapeHtml(item.essayTitle)}</p>
+                <div class="exam-meta-pills">
+                  <span class="meta-pill">P1: Tự luận 60p (≥500 từ)</span>
+                  <span class="meta-pill">P2: Trắc nghiệm 90p (60 câu)</span>
+                </div>
+              </div>
+              <button class="btn btn-primary full-width" data-start-exam="${escapeHtml(item.id)}">
+                Vào phòng thi ${escapeHtml(item.code)} →
+              </button>
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    renderPaginationBar($('exam-pagination'), state.currentPage, totalPages, 'data-page');
+  }
+
+  // ==================== PRE-EXAM CHECKIN (BCA SOFTWARE FLOW) ====================
+  function openExamCheckin(examId) {
+    const exam = window.getCA4ExamById(examId);
+    if (!exam) return;
+
+    state.pendingExamId = exam.id;
+    loadCandidateProfile();
+
+    $('chk-name').value = state.candidate.name;
+    $('chk-sbd').value = state.candidate.sbd;
+    $('chk-room').value = state.candidate.room;
+    $('chk-school').value = state.candidate.school;
+    $('chk-exam-code').textContent = exam.code;
+    $('chk-exam-essay-title').textContent = 'Phần I Tự luận: ' + exam.essay.title;
+    $('chk-agree-box').checked = true;
+
+    switchView('exam-checkin');
+  }
+
+  function launchExamFromCheckin() {
+    if (!$('chk-agree-box').checked) {
+      showModal('Chưa xác nhận thông tin', '<p>Vui lòng tích chọn xác nhận thông tin thí sinh và quy chế thi trước khi bắt đầu làm bài.</p>', [
+        { label: 'Đã hiểu', className: 'btn btn-primary' }
+      ]);
+      return;
+    }
+
+    state.candidate = {
+      name: ($('chk-name').value || 'THÍ SINH TỰ DO').trim().toUpperCase(),
+      sbd: ($('chk-sbd').value || 'BCA260001').trim().toUpperCase(),
+      room: ($('chk-room').value || 'P.01 - Máy 01').trim(),
+      school: $('chk-school').value || 'Học viện An ninh nhân dân'
+    };
+    saveCandidateProfile();
+
+    startExam(state.pendingExamId || 'exam-1');
+  }
+
+  // ==================== EXAM LIFECYCLE ====================
+  function syncTopbarCandidate() {
+    $('exam-code-bar').textContent = 'MÃ ĐỀ: ' + state.activeExam.code;
+    $('topbar-candidate-name').textContent = state.candidate.name;
+    $('topbar-candidate-sbd').textContent = state.candidate.sbd;
+    $('topbar-candidate-school').textContent = state.candidate.school;
+  }
+
+  function startExam(examIdOrObj) {
+    const exam = typeof examIdOrObj === 'object' && examIdOrObj ? examIdOrObj : window.getCA4ExamById(examIdOrObj);
+    if (!exam) return;
+
+    stopTimer();
+    state.activeExam = exam;
+    state.essayText = '';
+    state.essayWordCount = 0;
+    state.essaySubmitted = Boolean(exam.mcqOnly);
+    state.essayLocked = Boolean(exam.mcqOnly);
+    state.essayElapsedSeconds = 0;
+    state.mcqElapsedSeconds = 0;
+    state.answers = {};
+    state.flagged = {};
+    state.currentQuestionIndex = 0;
+    state.mcqFilter = 'all';
+    state.startedAt = Date.now();
+
+    syncTopbarCandidate();
+    $('btn-save-essay-only').classList.add('hidden');
+    $('btn-submit-essay').classList.remove('hidden');
+
+    if (exam.mcqOnly) {
+      state.examPhase = 'mcq';
+      state.remainingSeconds = (exam.mcqMinutes || 90) * 60;
+      $('timer-label').textContent = exam.isQuickExam ? 'Thời gian Thi nhanh — Trắc nghiệm' : 'Thời gian Phần II — Trắc nghiệm';
+      updatePhaseStepper();
+      renderMcqPhase();
+      applyExamFontSize();
+      startTimer();
+      switchView('exam-mcq');
+      saveDraft();
+      return;
+    }
+
+    state.examPhase = 'essay'; // Bắt buộc thi tự luận trước!
+    state.remainingSeconds = (exam.essayMinutes || 60) * 60; // 60:00 Phần I
+    $('timer-label').textContent = 'Thời gian Phần I — Tự luận';
+
+    updatePhaseStepper();
+    renderEssayPhase();
+    applyExamFontSize();
+    startTimer();
+    switchView('exam-essay');
+    saveDraft();
+  }
+
+  function startStandaloneEssayPractice(essayIdx) {
+    const essay = (window.CA4_ESSAY_BANK || [])[essayIdx];
+    if (!essay) return;
+
+    const saved = getSavedEssaysMap()[String(essayIdx)];
+    stopTimer();
+    state.activeExam = {
+      id: 'essay-practice-' + essayIdx,
+      code: 'LUYỆN TỰ LUẬN #' + String(essayIdx + 1).padStart(3, '0'),
+      title: 'Luyện viết Tự luận: ' + essay.title,
+      essayMinutes: 60,
+      mcqMinutes: 0,
+      essay: essay,
+      questions: []
+    };
+    state.examPhase = 'essay-practice';
+    state.essayText = saved ? saved.text : '';
+    state.essayWordCount = saved ? countVietnameseWords(saved.text) : 0;
+    state.essaySubmitted = false;
+    state.essayLocked = false;
+    state.remainingSeconds = 60 * 60;
+    state.startedAt = Date.now();
+
+    syncTopbarCandidate();
+    $('timer-label').textContent = 'Thời gian luyện Tự luận (60p)';
+    $('btn-save-essay-only').classList.remove('hidden');
+    $('btn-submit-essay').classList.add('hidden');
+
+    updatePhaseStepper();
+    renderEssayPhase();
+    if (saved) {
+      updateAutosaveTimestamp(`Đã khôi phục bài đã lưu (${state.essayWordCount} từ) — `);
+    }
+    applyExamFontSize();
+    startTimer();
+    switchView('exam-essay');
+  }
+
+  function startTimer() {
+    stopTimer();
+    updateTimerDisplay();
+    state.timerInterval = setInterval(() => {
+      state.remainingSeconds--;
+      if (state.examPhase === 'essay') state.essayElapsedSeconds++;
+      if (state.examPhase === 'mcq') state.mcqElapsedSeconds++;
+      updateTimerDisplay();
+      emitCA4Event('ca4:timer-tick', { remainingSeconds: state.remainingSeconds, examPhase: state.examPhase });
+      if (state.remainingSeconds % 10 === 0) saveDraft();
+      if (state.remainingSeconds <= 0) {
+        stopTimer();
+        handleTimeUp();
+      }
+    }, 1000);
+  }
+
+  function stopTimer() {
+    if (state.timerInterval) {
+      clearInterval(state.timerInterval);
+      state.timerInterval = null;
+    }
+  }
+
+  function updateTimerDisplay() {
+    const el = $('exam-timer');
+    if (!el) return;
+    el.textContent = formatTimer(state.remainingSeconds);
+    el.classList.toggle('danger', state.remainingSeconds <= 300);
+  }
+
+  function handleTimeUp() {
+    if (state.examPhase === 'essay-practice') {
+      showModal(
+        'Hết giờ luyện viết Tự luận',
+        `<p>Đã hết 60 phút làm bài. Bạn đã viết được <strong>${state.essayWordCount} từ</strong>.</p>`,
+        [{ label: 'Xem nhận xét & bài mẫu', className: 'btn btn-primary', onClick: finishEssayPracticeOnly }]
+      );
+      return;
+    }
+
+    if (state.examPhase === 'essay') {
+      showModal(
+        'Hết thời gian Phần I Tự luận (60 phút)',
+        `<p>Theo quy chế thi máy tính Bộ Công an, đã hết 60 phút làm Phần I. Hệ thống tự động khóa bài Tự luận (${state.essayWordCount} từ) và chuyển sang <strong>Phần II: Trắc nghiệm (90 phút)</strong>.</p>`,
+        [{ label: 'Vào làm Phần II Trắc nghiệm →', className: 'btn btn-primary', onClick: transitionToMcqPhase }]
+      );
+      return;
+    }
+
+    if (state.examPhase === 'mcq') {
+      showModal(
+        'Hết thời gian Phần II Trắc nghiệm (90 phút)',
+        '<p>Hệ thống tự động thu bài thi tổ hợp CA4 và lập biên bản xác nhận kết quả.</p>',
+        [{ label: 'Xem kết quả ngay', className: 'btn btn-primary', onClick: finalizeFullExam }]
+      );
+    }
+  }
+
+  function updatePhaseStepper() {
+    const sEssay = $('step-essay');
+    const sMcq = $('step-mcq');
+    const sResult = $('step-result');
+    [sEssay, sMcq, sResult].forEach((el) => el.classList.remove('active', 'done'));
+
+    if (state.examPhase === 'essay' || state.examPhase === 'essay-practice') {
+      sEssay.classList.add('active');
+    } else if (state.examPhase === 'mcq') {
+      sEssay.classList.add('done');
+      sMcq.classList.add('active');
+    } else if (state.examPhase === 'result') {
+      sEssay.classList.add('done');
+      sMcq.classList.add('done');
+      sResult.classList.add('active');
+    }
+  }
+
+  function applyExamFontSize() {
+    const px = state.fontSizePx;
+    const essayArea = $('essay-textarea');
+    if (essayArea) essayArea.style.fontSize = px + 'px';
+    const mcqStage = $('mcq-question-stage');
+    if (mcqStage) mcqStage.style.fontSize = px + 'px';
+  }
+
+  // ==================== PHASE 1: ESSAY & REALTIME WORD COUNTER ====================
+  function renderEssayPhase() {
+    const essay = state.activeExam.essay;
+    $('essay-topic-title').textContent = essay.title;
+    $('essay-stimulus-text').textContent = essay.stimulus;
+    $('essay-stimulus-source').textContent = essay.stimulusSource || '';
+    $('essay-question-text').textContent = essay.question;
+    $('essay-min-words-label').textContent = String(essay.minWords || 500);
+    $('word-count-target').textContent = String(essay.minWords || 500);
+
+    const outlineBox = $('essay-outline-box');
+    outlineBox.classList.add('hidden');
+    outlineBox.innerHTML =
+      '<ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;">' +
+      (essay.outline || []).map((line) => `<li>${escapeHtml(line)}</li>`).join('') +
+      '</ol>';
+
+    const textarea = $('essay-textarea');
+    textarea.value = state.essayText;
+    textarea.disabled = state.essayLocked;
+    const tplBtn = $('btn-insert-essay-template');
+    if (tplBtn) tplBtn.classList.toggle('hidden', Boolean(state.essayLocked));
+    updateWordCounterUI();
+  }
+
+  function updateWordCounterUI() {
+    const text = $('essay-textarea').value;
+    state.essayText = text;
+    const minWords = (state.activeExam && state.activeExam.essay.minWords) || 500;
+    const words = countVietnameseWords(text);
+    const chars = text.length;
+    const paras = countParagraphs(text);
+    state.essayWordCount = words;
+
+    $('word-count-value').textContent = String(words);
+    $('char-count-value').textContent = String(chars);
+    $('para-count-value').textContent = String(paras);
+
+    const pct = Math.min(100, Math.round((words / minWords) * 100));
+    $('word-progress-fill').style.width = pct + '%';
+
+    const badge = $('word-status-badge');
+    if (words >= minWords) {
+      badge.className = 'word-status-badge status-ok';
+      badge.textContent = `Đạt chuẩn tối thiểu (${words}/${minWords} từ)`;
+    } else {
+      badge.className = 'word-status-badge status-warn';
+      badge.textContent = `Còn thiếu ${minWords - words} từ để đạt mốc ${minWords} từ`;
+    }
+    emitCA4Event('ca4:essay-input', {
+      text: text,
+      words: words,
+      chars: chars,
+      paras: paras,
+      essay: state.activeExam && state.activeExam.essay,
+      examId: state.activeExam && state.activeExam.id
+    });
+  }
+
+  function handleRequestSubmitEssay() {
+    const minWords = (state.activeExam && state.activeExam.essay.minWords) || 500;
+    const words = state.essayWordCount;
+    const warningHtml =
+      words < minWords
+        ? `<p style="color:#b91c1c;font-weight:600;">Cảnh báo: Bài viết hiện mới đạt <strong>${words}</strong> từ (chưa đạt mốc tối thiểu ${minWords} từ theo quy định bài thi BCA).</p>`
+        : `<p style="color:#047857;font-weight:600;">Bài viết của bạn đã đạt <strong>${words}</strong> từ (đạt chuẩn tối thiểu ${minWords} từ).</p>`;
+
+    const lockNotice = state.strictMode
+      ? '<p>Theo quy trình thi máy tính Bộ Công an, sau khi nộp Phần I sẽ <strong>KHÓA bài Tự luận</strong> và bắt đầu đếm giờ <strong>Phần II: Trắc nghiệm (90:00 — 60 câu)</strong>.</p>'
+      : '<p>Bạn đang ở chế độ ôn luyện linh hoạt. Hệ thống sẽ chuyển sang Phần II Trắc nghiệm (90:00).</p>';
+
+    showModal(
+      'Xác nhận nộp Phần I (Tự luận) & Chuyển sang Trắc nghiệm',
+      warningHtml + lockNotice,
+      [
+        { label: 'Ở lại viết tiếp', className: 'btn btn-outline' },
+        {
+          label: 'Xác nhận chuyển sang Phần II Trắc nghiệm →',
+          className: 'btn btn-primary',
+          onClick: transitionToMcqPhase
+        }
+      ]
+    );
+  }
+
+  function transitionToMcqPhase() {
+    state.essaySubmitted = true;
+    if (state.strictMode) {
+      state.essayLocked = true;
+    }
+    state.examPhase = 'mcq';
+    state.currentQuestionIndex = 0;
+    state.mcqFilter = 'all';
+    // Start dedicated 90-minute timer for Phần II Trắc nghiệm
+    state.remainingSeconds = (state.activeExam.mcqMinutes || 90) * 60;
+    $('timer-label').textContent = 'Thời gian Phần II — Trắc nghiệm';
+
+    updatePhaseStepper();
+    renderMcqPhase();
+    applyExamFontSize();
+    startTimer();
+    switchView('exam-mcq');
+    saveDraft();
+  }
+
+  function buildFullSampleEssayParagraphs(essay) {
+    const title = String(essay.title || '').trim();
+    const stimulus = String(essay.stimulus || '').trim();
+    const question = String(essay.question || '').trim();
+    const outline = Array.isArray(essay.outline) ? essay.outline : [];
+    const excerpt = String(essay.sampleExcerpt || '').trim();
+
+    const cleanOutlinePoint = (raw) =>
+      String(raw || '')
+        .replace(/^\d+\.\s*/, '')
+        .replace(/^[^:]+:\s*/, '')
+        .trim();
+
+    const p1Text = excerpt && !excerpt.endsWith('...')
+      ? excerpt
+      : `Trong tiến trình xây dựng Nhà nước pháp quyền xã hội chủ nghĩa Việt Nam và hội nhập quốc tế sâu rộng hiện nay, những vấn đề gắn với đời sống pháp lý, đạo đức công dân và kỷ cương xã hội ngày càng đòi hỏi mỗi cá nhân phải có nhận thức đúng đắn và bản lĩnh hành động vững vàng. Chính vì vậy, vấn đề "${title}" không chỉ mang ý nghĩa lý luận sâu sắc mà còn đặt ra yêu cầu thiết thực đối với thế hệ trẻ, đặc biệt là những công dân đang hướng tới mục tiêu rèn luyện, cống hiến trong lực lượng Công an nhân dân. ${excerpt ? excerpt.replace(/\.\.\.+$/, '.') : stimulus}`;
+
+    const pointExplain = cleanOutlinePoint(outline[1] || outline[0] || '');
+    const p2Text = `Trước hết, cần nhận thức rõ bản chất của vấn đề thông qua bối cảnh thực tiễn được đặt ra. ${stimulus} Từ thực tiễn đó, yêu cầu trọng tâm cần làm rõ là ${pointExplain || title.toLowerCase()}. Trên thực tế, bên cạnh tuyệt đại đa số cán bộ, đảng viên và thanh niên có ý thức tu dưỡng, chấp hành nghiêm Hiến pháp, pháp luật và phát huy tinh thần trách nhiệm công dân, vẫn còn tồn tại một bộ phận thiếu bản lĩnh, nhận thức phiến diện hoặc chạy theo lợi ích cục bộ trước mắt mà xem nhẹ kỷ cương chung. Nếu những lệch lạc ấy không được nhìn nhận thẳng thắn và kịp thời điều chỉnh bằng cả giáo dục đạo đức lẫn chế tài pháp luật nghiêm minh thì sẽ làm suy giảm niềm tin xã hội và ảnh hưởng trực tiếp đến hiệu lực quản lý nhà nước.`;
+
+    const pointDiscuss = cleanOutlinePoint(outline[2] || '');
+    const p3Text = `Đi sâu bàn luận về giá trị và tầm quan trọng của vấn đề "${title}", có thể khẳng định đây là thước đo trực tiếp phản ánh trình độ văn hóa pháp lý và phẩm chất nhân cách của con người trong xã hội hiện đại. ${pointDiscuss ? 'Cụ thể, ' + pointDiscuss.charAt(0).toLowerCase() + pointDiscuss.slice(1).replace(/\.$/, '') + '.' : ''} Khi mỗi cá nhân biết đặt lợi ích chung của cộng đồng, của Tổ quốc lên trên toan tính ích kỷ cá nhân, đồng thời chủ động giải quyết các vấn đề đặt ra theo đúng quy định của Hiến pháp và pháp luật thì trật tự, an toàn xã hội sẽ được giữ vững từ gốc. Ngược lại, mọi biểu hiện thờ ơ, vô cảm, thiếu chuẩn mực hoặc lạm dụng quyền tự do cá nhân trái giới hạn luật định đều dễ trở thành kẽ hở cho vi phạm pháp luật và tiêu cực phát sinh. Đối với học viên, cán bộ dự tuyển hệ Văn bằng 2 Công an nhân dân, nhận thức sâu sắc yêu cầu "${question.replace(/^Viết bài nghị luận xã hội[^b]*bàn về\s*/i, '').replace(/\.$/, '')}" còn mang ý nghĩa đặc biệt: bản thân người chiến sĩ thực thi pháp luật trước hết phải là tấm gương mẫu mực về đạo đức, tác phong chính quy và tinh thần thượng tôn pháp luật.`;
+
+    const pointSolution = cleanOutlinePoint(outline[3] || '');
+    const p4Text = `Để chuyển hóa nhận thức đúng đắn thành hành động thiết thực trong đời sống hằng ngày, mỗi công dân nói chung và thí sinh dự thi tổ hợp CA4 nói riêng cần thực hiện đồng bộ nhiều giải pháp căn cơ. ${pointSolution ? 'Trọng tâm trước hết là ' + pointSolution.charAt(0).toLowerCase() + pointSolution.slice(1).replace(/\.$/, '') + '.' : ''} Mỗi người cần chủ động học tập nâng cao hiểu biết về Hiến pháp, pháp luật, rèn luyện tư duy phản biện tỉnh táo để nhận diện đúng – sai trước những tác động phức tạp của đời sống xã hội và không gian mạng; đồng thời rèn luyện kỷ luật tự giác từ những việc nhỏ nhất trong gia đình, nhà trường, cơ quan và khu dân cư. Song song với nỗ lực tự rèn luyện của mỗi cá nhân, các cơ quan chức năng và cộng đồng cần tăng cường tuyên truyền phổ biến giáo dục pháp luật gắn với biểu dương gương người tốt việc tốt, kịp thời phê phán và xử lý nghiêm minh các hành vi vi phạm theo phương châm thượng tôn Hiến pháp, pháp luật.`;
+
+    const pointEnd = cleanOutlinePoint(outline[4] || '');
+    const p5Text = `Tóm lại, "${title}" là thông điệp giàu giá trị nhân văn và tính thời sự sâu sắc trong giai đoạn đất nước bước vào kỷ nguyên vươn mình phát triển. ${pointEnd ? pointEnd.charAt(0).toUpperCase() + pointEnd.slice(1).replace(/\.$/, '') + '.' : ''} Mỗi công dân trẻ hôm nay hãy bắt đầu từ ý thức tự giác tuân thủ pháp luật, giữ gìn phẩm chất liêm chính và tinh thần phụng sự cộng đồng; qua đó góp phần xây dựng xã hội kỷ cương, an toàn, văn minh và bồi đắp bản lĩnh vững vàng để sẵn sàng hoàn thành xuất sắc mọi nhiệm vụ được Đảng, Nhà nước và Nhân dân giao phó.`;
+
+    return [
+      { label: 'Mở bài', text: p1Text },
+      { label: 'Giải thích & Thực trạng', text: p2Text },
+      { label: 'Bàn luận & Liên hệ CAND', text: p3Text },
+      { label: 'Giải pháp & Bài học hành động', text: p4Text },
+      { label: 'Kết bài', text: p5Text }
+    ];
+  }
+
+  function buildEssaySolutionDetailHtml(essay, userText, userWords, showUserSection) {
+    const minW = essay.minWords || 500;
+    const paragraphs = buildFullSampleEssayParagraphs(essay);
+    const fullSamplePlain = paragraphs.map((p) => p.text).join('\n\n');
+    const sampleWords = countVietnameseWords(fullSamplePlain);
+    const cleanText = String(userText || '').trim();
+    const wCount = typeof userWords === 'number' ? userWords : countVietnameseWords(cleanText);
+
+    const userSectionHtml = showUserSection
+      ? `
+        <div class="essay-solution-section is-user">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <h4 style="margin:0;">Bài viết của bạn đã lưu</h4>
+            <span class="badge ${wCount >= minW ? 'badge-emerald' : 'badge-crimson'}">${wCount} / ${minW} từ tối thiểu</span>
+          </div>
+          <div class="essay-submitted-text" style="max-height:220px;">${escapeHtml(cleanText || '(Bạn chưa nhập nội dung bài viết cho đề này)')}</div>
+        </div>
+      `
+      : '';
+
+    return `
+      <div class="essay-solution-section" style="margin-top:0;">
+        <div style="margin-bottom:6px;"><span class="badge badge-gold" style="font-size:11.5px;">Chuyên đề: ${escapeHtml(getEssayCategory(essay))}</span></div>
+        <h4>Đề bài: ${escapeHtml(essay.title)}</h4>
+        ${essay.stimulus ? `<p style="margin:4px 0 8px;font-style:italic;color:#334155;">“${escapeHtml(essay.stimulus)}”</p>` : ''}
+        ${essay.stimulusSource ? `<div style="font-size:12.5px;color:#64748b;margin-bottom:8px;">Nguồn ngữ liệu: ${escapeHtml(essay.stimulusSource)}</div>` : ''}
+        <p style="margin:0;"><strong>Yêu cầu:</strong> ${escapeHtml(essay.question)}</p>
+      </div>
+
+      ${userSectionHtml}
+
+      <div class="essay-solution-section">
+        <h4>Đáp án chi tiết &amp; Biểu điểm chuẩn Bộ Công an (30 điểm)</h4>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-bottom:10px;font-size:13px;">
+          <div style="background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;">
+            <strong>1. Hình thức &amp; Dung lượng (5,0đ):</strong> Đủ ≥ ${minW} chữ, bố cục 3 phần rõ ràng, diễn đạt mạch lạc, chuẩn chính tả.
+          </div>
+          <div style="background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;">
+            <strong>2. Nội dung lập luận (15,0đ):</strong> Giải thích đúng khái niệm, phân tích thực trạng đa chiều, lập luận thuyết phục.
+          </div>
+          <div style="background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;">
+            <strong>3. Thực tiễn &amp; Liên hệ CAND (10,0đ):</strong> Dẫn chứng thực tế chuẩn xác, liên hệ trách nhiệm công dân &amp; chiến sĩ CAND.
+          </div>
+        </div>
+        <strong style="font-size:13.5px;">Các luận điểm cốt lõi cần đạt trong bài viết:</strong>
+        <ol style="margin:6px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:13.5px;">
+          ${(essay.outline || []).map((line) => `<li>${escapeHtml(line)}</li>`).join('')}
+        </ol>
+      </div>
+
+      <div class="essay-solution-section is-sample">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <h4 style="margin:0;">Bài văn mẫu tham khảo hoàn chỉnh</h4>
+          <span class="badge badge-gold">${sampleWords} từ • Bố cục 5 đoạn chuẩn</span>
+        </div>
+        <div class="sample-essay-prose">
+          ${paragraphs
+            .map(
+              (p) =>
+                `<p><strong style="color:#78350f;">[${escapeHtml(p.label)}]</strong> ${escapeHtml(p.text)}</p>`
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function openEssaySolutionModal(essayIdx, overrideUserText, overrideWords, allowEditButton) {
+    const essay = (window.CA4_ESSAY_BANK || [])[essayIdx];
+    if (!essay) return;
+    const saved = getSavedEssaysMap()[String(essayIdx)];
+    const userText = overrideUserText !== undefined ? overrideUserText : saved ? saved.text : '';
+    const userWords = overrideWords !== undefined ? overrideWords : saved ? saved.wordCount : 0;
+    const showUser = overrideUserText !== undefined || Boolean(saved && saved.text && saved.text.trim().length > 0);
+    const bodyHtml = buildEssaySolutionDetailHtml(essay, userText, userWords, showUser);
+
+    const buttons = [];
+    if (allowEditButton !== false) {
+      buttons.push({
+        label: saved && saved.text ? 'Mở phòng viết tiếp bài này' : 'Mở phòng viết thử đề này',
+        className: 'btn btn-outline',
+        onClick: () => startStandaloneEssayPractice(essayIdx)
+      });
+    }
+    buttons.push({ label: 'Đóng', className: 'btn btn-primary' });
+
+    showModal(
+      `Chi tiết Đáp án & Bài mẫu Tự luận (#${String(essayIdx + 1).padStart(3, '0')})`,
+      bodyHtml,
+      buttons,
+      true
+    );
+  }
+
+  function finishEssayPracticeOnly() {
+    stopTimer();
+    const essay = state.activeExam.essay;
+    const words = state.essayWordCount;
+    const minW = essay.minWords || 500;
+    const idx = parseInt(String(state.activeExam.id || '').replace('essay-practice-', ''), 10);
+    if (!isNaN(idx)) {
+      saveStandaloneEssayRecord(idx, state.essayText, words);
+      updateAutosaveTimestamp(`Đã lưu bài viết (${words} từ) lúc `);
+      emitCA4Event('ca4:essay-saved', { essayIdx: idx, words: words });
+    }
+
+    showModal(
+      `Đã lưu bài (${words}/${minW} từ) & Chi tiết đáp án Tự luận`,
+      buildEssaySolutionDetailHtml(essay, state.essayText, words, true),
+      [
+        { label: 'Tiếp tục viết thêm', className: 'btn btn-outline' },
+        {
+          label: 'Về kho đề Tự luận',
+          className: 'btn btn-primary',
+          onClick: () => switchView('essay-bank')
+        }
+      ],
+      true
+    );
+  }
+
+  // ==================== PHASE 2: MCQ (60 QUESTIONS) ====================
+  function isQuestionAnswered(q) {
+    const val = state.answers[q.id];
+    if (q.type === 'short') {
+      return typeof val === 'string' && val.trim().length > 0;
+    }
+    return typeof val === 'number';
+  }
+
+  function getFilteredQuestionIndices() {
+    const qs = state.activeExam.questions;
+    const indices = [];
+    for (let i = 0; i < qs.length; i++) {
+      if (state.mcqFilter === 'all' || qs[i].type === state.mcqFilter) {
+        indices.push(i);
+      }
+    }
+    return indices;
+  }
+
+  function renderMcqPhase() {
+    const qs = state.activeExam.questions;
+    const answeredCount = qs.filter(isQuestionAnswered).length;
+    $('mcq-answered-count').textContent = String(answeredCount);
+    $('mcq-total-count').textContent = String(qs.length);
+
+    $('essay-locked-badge').textContent = state.activeExam.mcqOnly
+      ? 'Chế độ Chỉ thi Trắc nghiệm'
+      : state.essayLocked
+      ? `Phần I Tự luận (${state.essayWordCount} từ): Đã nộp & Khóa`
+      : `Phần I Tự luận (${state.essayWordCount} từ): Đã lưu`;
+
+    document.querySelectorAll('.filter-tab').forEach((tab) => {
+      tab.classList.toggle('active', tab.dataset.part === state.mcqFilter);
+    });
+
+    const q = qs[state.currentQuestionIndex];
+    if (!q) return;
+
+    if (q.type === 'single') {
+      $('mcq-part-title').textContent = 'Dạng 1 — Trắc nghiệm khách quan 4 lựa chọn (Câu 1 – 48)';
+    } else if (q.type === 'group') {
+      $('mcq-part-title').textContent = 'Dạng 2 — Câu hỏi trắc nghiệm dạng nhóm ngữ liệu (Câu 49 – 54)';
+    } else {
+      $('mcq-part-title').textContent = 'Dạng 3 — Câu hỏi trắc nghiệm trả lời ngắn (Câu 55 – 60)';
+    }
+
+    renderCurrentQuestionCard(q);
+    renderMcqNavigator();
+    updateMcqFooterButtons();
+  }
+
+  function renderCurrentQuestionCard(q) {
+    const stage = $('mcq-question-stage');
+    const letters = ['A', 'B', 'C', 'D'];
+    let html = '';
+
+    if (q.type === 'group') {
+      html += `
+        <div class="group-passage-card">
+          <h4>${escapeHtml(q.groupTitle || 'Ngữ liệu tình huống pháp lý')}</h4>
+          <p>${escapeHtml(q.passage)}</p>
+        </div>
+      `;
+    }
+
+    html += `<div class="question-card">`;
+    html += `
+      <div class="question-meta-row">
+        <span class="q-number">Câu ${q.id} / ${state.activeExam.questions.length}</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <span class="q-level">${escapeHtml(q.topic)}</span>
+          <span class="q-level">${escapeHtml(q.level)}</span>
+        </div>
+      </div>
+      <p class="q-prompt">${escapeHtml(q.prompt)}</p>
+    `;
+
+    if (q.type === 'short') {
+      const currentVal = typeof state.answers[q.id] === 'string' ? state.answers[q.id] : '';
+      html += `
+        <div class="short-answer-box">
+          <input
+            type="text"
+            id="short-answer-input"
+            class="short-answer-input"
+            value="${escapeHtml(currentVal)}"
+            placeholder="${escapeHtml(q.placeholder || 'Nhập câu trả lời ngắn chính xác...')}"
+            autocomplete="off"
+          />
+          <span class="short-answer-hint">Nhập từ khóa, thuật ngữ hoặc con số chính xác (không phân biệt chữ hoa/thường).</span>
+        </div>
+      `;
+    } else {
+      const selected = state.answers[q.id];
+      html += '<div class="options-list">';
+      (q.options || []).forEach((optText, idx) => {
+        const isSel = selected === idx;
+        html += `
+          <div class="option-item ${isSel ? 'selected' : ''}" data-opt-idx="${idx}" role="button" tabindex="0">
+            <span class="option-letter">${letters[idx]}</span>
+            <span>${escapeHtml(optText)}</span>
+          </div>
+        `;
+      });
+      html += '</div>';
+    }
+
+    html += `</div>`;
+    stage.innerHTML = html;
+
+    if (q.type === 'short') {
+      const inp = $('short-answer-input');
+      inp.addEventListener('input', (e) => {
+        state.answers[q.id] = e.target.value;
+        $('mcq-answered-count').textContent = String(state.activeExam.questions.filter(isQuestionAnswered).length);
+        renderMcqNavigator();
+        saveDraft();
+      });
+    } else {
+      stage.querySelectorAll('.option-item').forEach((el) => {
+        el.addEventListener('click', () => {
+          const idx = parseInt(el.dataset.optIdx, 10);
+          state.answers[q.id] = idx;
+          renderMcqPhase();
+          saveDraft();
+        });
+      });
+    }
+  }
+
+  function renderMcqNavigator() {
+    const qs = state.activeExam.questions;
+    const singleEl = $('nav-grid-single');
+    const groupEl = $('nav-grid-group');
+    const shortEl = $('nav-grid-short');
+
+    const buildGrid = (slice) =>
+      slice
+        .map((q) => {
+          const idx = q.id - 1;
+          const classes = ['q-nav-btn'];
+          if (isQuestionAnswered(q)) classes.push('done');
+          if (state.flagged[q.id]) classes.push('flagged');
+          if (idx === state.currentQuestionIndex) classes.push('current');
+          return `<button class="${classes.join(' ')}" data-jump-idx="${idx}">${q.id}</button>`;
+        })
+        .join('');
+
+    const singleQs = qs.filter((q) => q.type === 'single');
+    const groupQs = qs.filter((q) => q.type === 'group');
+    const shortQs = qs.filter((q) => q.type === 'short');
+
+    singleEl.innerHTML = buildGrid(singleQs);
+    groupEl.innerHTML = buildGrid(groupQs);
+    shortEl.innerHTML = buildGrid(shortQs);
+
+    if (singleEl.previousElementSibling) singleEl.previousElementSibling.classList.toggle('hidden', singleQs.length === 0);
+    singleEl.classList.toggle('hidden', singleQs.length === 0);
+    if (groupEl.previousElementSibling) groupEl.previousElementSibling.classList.toggle('hidden', groupQs.length === 0);
+    groupEl.classList.toggle('hidden', groupQs.length === 0);
+    if (shortEl.previousElementSibling) shortEl.previousElementSibling.classList.toggle('hidden', shortQs.length === 0);
+    shortEl.classList.toggle('hidden', shortQs.length === 0);
+  }
+
+  function updateMcqFooterButtons() {
+    const filtered = getFilteredQuestionIndices();
+    const pos = filtered.indexOf(state.currentQuestionIndex);
+    $('btn-prev-q').disabled = pos <= 0;
+    $('btn-next-q').disabled = pos < 0 || pos >= filtered.length - 1;
+
+    const curQ = state.activeExam.questions[state.currentQuestionIndex];
+    const flagBtn = $('btn-flag-q');
+    const isFlagged = Boolean(state.flagged[curQ.id]);
+    flagBtn.classList.toggle('flagged', isFlagged);
+    flagBtn.textContent = isFlagged ? '⚑ Bỏ đánh dấu' : '⚑ Đánh dấu xem lại';
+  }
+
+  function handleRequestSubmitFullExam() {
+    const qs = state.activeExam.questions;
+    const answered = qs.filter(isQuestionAnswered).length;
+    const unanswered = qs.length - answered;
+    const warn =
+      unanswered > 0
+        ? `<p style="color:#b91c1c;font-weight:600;">Bạn còn <strong>${unanswered}</strong> câu trắc nghiệm chưa trả lời (${answered}/${qs.length} câu đã làm).</p>`
+        : `<p style="color:#047857;font-weight:600;">Bạn đã trả lời đầy đủ tất cả ${qs.length}/${qs.length} câu trắc nghiệm.</p>`;
+
+    showModal(
+      'Xác nhận nộp bài thi trên máy tính — Mã đề ' + state.activeExam.code,
+      warn + '<p>Sau khi xác nhận nộp bài, hệ thống sẽ chốt dữ liệu bài làm của thí sinh <strong>' + escapeHtml(state.candidate.name) + ' (SBD: ' + escapeHtml(state.candidate.sbd) + ')</strong>, chấm điểm tự động Phần Trắc nghiệm (70đ) và lập biên bản xác nhận kết quả.</p>',
+      [
+        { label: 'Kiểm tra lại bài', className: 'btn btn-outline' },
+        { label: 'Xác nhận nộp bài', className: 'btn btn-danger', onClick: finalizeFullExam }
+      ]
+    );
+  }
+
+  // ==================== RESULT & SCORING ====================
+  function evaluateExamMcq(exam, answersMap) {
+    const qs = (exam && exam.questions) || [];
+    const safeAnswers = answersMap && typeof answersMap === 'object' ? answersMap : {};
+    let totalCorrect = 0;
+    const byType = {
+      single: { correct: 0, total: 0 },
+      group: { correct: 0, total: 0 },
+      short: { correct: 0, total: 0 }
+    };
+    const byLevel = {
+      'Nhận biết': { correct: 0, total: 0 },
+      'Thông hiểu': { correct: 0, total: 0 },
+      'Vận dụng': { correct: 0, total: 0 }
+    };
+
+    const details = qs.map((q) => {
+      const userVal = safeAnswers[q.id];
+      let ok = false;
+      if (q.type === 'short') {
+        ok = isShortAnswerCorrect(q, userVal);
+      } else {
+        ok = typeof userVal === 'number' && userVal === q.answer;
+      }
+
+      if (ok) totalCorrect++;
+      if (byType[q.type]) {
+        byType[q.type].total++;
+        if (ok) byType[q.type].correct++;
+      }
+      if (byLevel[q.level]) {
+        byLevel[q.level].total++;
+        if (ok) byLevel[q.level].correct++;
+      }
+
+      return { question: q, userVal, isCorrect: ok };
+    });
+
+    const mcqScore = qs.length ? (totalCorrect / qs.length) * (exam.mcqMaxScore || 70) : 0;
+    return { totalCorrect, totalQuestions: qs.length, mcqScore, byType, byLevel, details };
+  }
+
+  function evaluateMcq() {
+    return evaluateExamMcq(state.activeExam, state.answers);
+  }
+
+  function finalizeFullExam() {
+    stopTimer();
+    clearDraft();
+    state.examPhase = 'result';
+    updatePhaseStepper();
+
+    const evalRes = evaluateMcq();
+    const minW = (state.activeExam.essay && state.activeExam.essay.minWords) || 500;
+    const autoFormScore = state.activeExam.mcqOnly
+      ? 0
+      : state.essayWordCount >= minW
+      ? 4.5
+      : Math.round((state.essayWordCount / minW) * 4.5 * 4) / 4;
+    const totalElapsedMin = Math.max(1, Math.round((state.essayElapsedSeconds + state.mcqElapsedSeconds) / 60));
+
+    const histRecord = {
+      id: Date.now(),
+      examId: state.activeExam.id,
+      examCode: state.activeExam.code,
+      isQuickExam: Boolean(state.activeExam.isQuickExam),
+      mcqOnly: Boolean(state.activeExam.mcqOnly),
+      customQuestions: state.activeExam.isQuickExam ? state.activeExam.questions : undefined,
+      candidateName: state.candidate.name,
+      candidateSbd: state.candidate.sbd,
+      candidateSchool: state.candidate.school,
+      essayTitle: (state.activeExam.essay && state.activeExam.essay.title) || state.activeExam.title,
+      essayWordCount: state.essayWordCount,
+      essayText: state.essayText,
+      answers: Object.assign({}, state.answers),
+      flagged: Object.assign({}, state.flagged),
+      mcqCorrect: evalRes.totalCorrect,
+      mcqTotal: evalRes.totalQuestions,
+      mcqScore: evalRes.mcqScore,
+      byType: evalRes.byType,
+      byLevel: evalRes.byLevel,
+      elapsedMinutes: totalElapsedMin,
+      completedAt: new Date().toISOString()
+    };
+    saveHistoryItem(histRecord);
+    emitCA4Event('ca4:exam-submitted', { record: histRecord, evalRes: evalRes });
+
+    renderResultView(evalRes, autoFormScore);
+    switchView('exam-result');
+  }
+
+  function renderResultView(evalRes, initialFormScore, reviewContext) {
+    const root = $('result-summary-root');
+    const ctx = reviewContext || {};
+    const exam = ctx.exam || state.activeExam;
+    if (!exam) return;
+
+    const isHistoryReview = Boolean(ctx.isHistoryReview);
+    const hasSavedAnswers = ctx.hasSavedAnswers !== false;
+    const candidate = ctx.candidate || state.candidate;
+    const essayText = ctx.essayText !== undefined ? ctx.essayText : state.essayText;
+    const essayWordCount = ctx.essayWordCount !== undefined ? ctx.essayWordCount : state.essayWordCount;
+    const letters = ['A', 'B', 'C', 'D'];
+    const minW = (exam.essay && exam.essay.minWords) || 500;
+
+    const isMcqOnly = Boolean(exam.mcqOnly || ctx.mcqOnly);
+    const initForm = isMcqOnly ? 0 : Math.min(5, initialFormScore);
+    const initContent = isMcqOnly ? 0 : essayWordCount >= 400 ? 11 : essayWordCount >= 150 ? 6 : 0;
+    const initPractice = isMcqOnly ? 0 : essayWordCount >= 400 ? 7 : essayWordCount >= 150 ? 4 : 0;
+    const submittedTimeStr = ctx.submittedAt
+      ? new Date(ctx.submittedAt).toLocaleString('vi-VN')
+      : new Date().toLocaleString('vi-VN');
+
+    const byTypeSummary = ctx.savedByType || evalRes.byType;
+    const byLevelSummary = ctx.savedByLevel || evalRes.byLevel;
+    const hasBreakdown = hasSavedAnswers || Boolean(ctx.savedByType);
+    const formatStatCell = (stat) => (stat ? (hasBreakdown ? `${stat.correct}/${stat.total}` : `—/${stat.total}`) : '—');
+    const displayCorrect = typeof ctx.savedMcqCorrect === 'number' ? ctx.savedMcqCorrect : evalRes.totalCorrect;
+    const displayTotal = typeof ctx.savedMcqTotal === 'number' ? ctx.savedMcqTotal : evalRes.totalQuestions;
+    const displayMcqScore = typeof ctx.savedMcqScore === 'number' ? ctx.savedMcqScore : evalRes.mcqScore;
+
+    root.innerHTML = `
+      <div class="breadcrumb" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
+        ${isHistoryReview ? '<button class="link-btn" id="btn-back-history-result">← Quay lại Lịch Sử Bài Thi Đã Nộp</button>' : ''}
+        <button class="link-btn" id="btn-back-home-result">← Về trang chủ chọn mã đề khác (800 mã đề)</button>
+      </div>
+
+      <div class="receipt-banner">
+        <div>
+          <strong style="color:#065f46;font-size:15px;">
+            ${isHistoryReview ? 'XEM LẠI BÀI THI ĐÃ NỘP TRÊN HỆ THỐNG (MÔ PHỎNG BCA)' : 'BIÊN BẢN XÁC NHẬN HOÀN THÀNH BÀI THI TRÊN MÁY TÍNH (MÔ PHỎNG BCA)'}
+          </strong>
+          <div style="font-size:13.5px;color:#334155;margin-top:4px;">
+            Thí sinh: <strong>${escapeHtml(candidate.name || 'Thí sinh ôn tập')}</strong> • SBD: <strong>${escapeHtml(candidate.sbd || 'CA4-ONTHI')}</strong> • Hội đồng: <strong>${escapeHtml(candidate.school || 'Thi thử trực tuyến BCA')}</strong> • Thời điểm nộp: <strong>${escapeHtml(submittedTimeStr)}</strong>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">
+          <button id="btn-print-result" class="btn btn-outline btn-sm">🖨 In / Xuất PDF</button>
+          ${
+            isHistoryReview
+              ? `<button id="btn-retake-history-exam" class="btn btn-primary btn-sm">Thi lại mã đề ${escapeHtml(exam.code)}</button>`
+              : '<button id="btn-sign-receipt" class="btn btn-secondary btn-sm">✍ Ký xác nhận kết quả</button>'
+          }
+        </div>
+      </div>
+
+      <div class="result-hero">
+        <div>
+          <span class="badge badge-gold">${escapeHtml(exam.code)} • ${isHistoryReview ? 'XEM LẠI LỊCH SỬ' : 'ĐÃ NỘP BÀI'}</span>
+          <h1 style="margin:10px 0 6px;font-size:24px;">Kết quả bài thi Tổ hợp CA4</h1>
+          <p style="margin:0;color:#cbd5e1;font-size:14px;">
+            Đúng <strong>${displayCorrect}/${displayTotal}</strong> câu trắc nghiệm • Tự luận đã viết <strong>${essayWordCount} từ</strong>
+          </p>
+        </div>
+        <div class="score-boxes">
+          <div class="score-tile">
+            <span>Trắc nghiệm (/70đ)</span>
+            <strong>${Number(displayMcqScore).toFixed(2)}</strong>
+          </div>
+          <div class="score-tile">
+            <span>Tự luận tự chấm (/30đ)</span>
+            <strong id="res-essay-score">${(initForm + initContent + initPractice).toFixed(2)}</strong>
+          </div>
+          <div class="score-tile">
+            <span>Điểm XT (thang 30)</span>
+            <strong id="res-dxt-score">0.00</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-bottom:22px;">
+        <h3 style="margin-top:0;">Phân tích chi tiết Phần II — Trắc nghiệm Lý luận Nhà nước &amp; Pháp luật</h3>
+        <div class="structure-grid" style="margin-bottom:0;">
+          <div class="struct-box">
+            <h4 style="margin-top:0;">Theo 3 dạng thức đề BCA</h4>
+            <ul>
+              <li>Dạng 1 (4 lựa chọn, câu 1–48): <strong>${formatStatCell(byTypeSummary.single)}</strong> câu đúng</li>
+              <li>Dạng 2 (Nhóm ngữ liệu, câu 49–54): <strong>${formatStatCell(byTypeSummary.group)}</strong> câu đúng</li>
+              <li>Dạng 3 (Trả lời ngắn, câu 55–60): <strong>${formatStatCell(byTypeSummary.short)}</strong> câu đúng</li>
+            </ul>
+          </div>
+          <div class="struct-box">
+            <h4 style="margin-top:0;">Theo mức độ nhận thức (20-30-50)</h4>
+            <ul>
+              <li>Nhận biết: <strong>${formatStatCell(byLevelSummary['Nhận biết'])}</strong> câu đúng</li>
+              <li>Thông hiểu: <strong>${formatStatCell(byLevelSummary['Thông hiểu'])}</strong> câu đúng</li>
+              <li>Vận dụng: <strong>${formatStatCell(byLevelSummary['Vận dụng'])}</strong> câu đúng</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="rubric-box">
+        <h3 style="margin-top:0;">Tự chấm Phần I Tự luận (30đ) &amp; Quy đổi Điểm xét tuyển BCA</h3>
+        <p style="margin:0;font-size:13.5px;color:#78350f;">
+          Đối chiếu bài viết của bạn với dàn ý chuẩn bên dưới để tự nhập điểm thành phần; hệ thống tự động cộng vào công thức <code>ĐXT = (BTBCA × 3 / 10) + Điểm cộng</code>.
+        </p>
+        <div class="rubric-grid">
+          <div class="rubric-item">
+            <label for="rubric-form">1. Bố cục &amp; Dung lượng (0 – 5đ)</label>
+            <input type="number" id="rubric-form" min="0" max="5" step="0.25" value="${initForm}" />
+          </div>
+          <div class="rubric-item">
+            <label for="rubric-content">2. Lập luận &amp; Phân tích (0 – 15đ)</label>
+            <input type="number" id="rubric-content" min="0" max="15" step="0.25" value="${initContent}" />
+          </div>
+          <div class="rubric-item">
+            <label for="rubric-practice">3. Liên hệ thực tiễn CAND (0 – 10đ)</label>
+            <input type="number" id="rubric-practice" min="0" max="10" step="0.25" value="${initPractice}" />
+          </div>
+          <div class="rubric-item">
+            <label for="rubric-bonus">Điểm cộng ưu tiên + thưởng</label>
+            <input type="number" id="rubric-bonus" min="0" max="5" step="0.05" value="0" />
+          </div>
+        </div>
+      </div>
+
+      <div class="essay-review-box ${isMcqOnly ? 'hidden' : ''}">
+        <div class="pane-header">
+          <h3 style="margin:0;">Bài Tự luận đã nộp — ${escapeHtml((exam.essay && exam.essay.title) || '')}</h3>
+          <span class="badge ${essayWordCount >= minW ? 'badge-emerald' : 'badge-crimson'}">
+            ${essayWordCount} / ${minW} từ tối thiểu
+          </span>
+        </div>
+        <div id="result-essay-diagnostic"></div>
+        <div class="essay-submitted-text">${escapeHtml(essayText || '(Thí sinh chưa nhập nội dung tự luận)')}</div>
+        <div style="margin-top:14px;" class="no-print">
+          <button id="btn-toggle-full-essay-detail" class="btn btn-outline btn-sm">
+            Thu gọn Đáp án &amp; Bài văn mẫu Tự luận
+          </button>
+        </div>
+        <div id="result-essay-full-detail" style="margin-top:12px;">
+          ${exam.essay ? buildEssaySolutionDetailHtml(exam.essay, essayText, essayWordCount, false) : ''}
+        </div>
+      </div>
+
+      <div class="section-heading">
+        <div>
+          <h2>Xem lại chi tiết ${evalRes.totalQuestions} câu Trắc nghiệm &amp; Đầy đủ đáp án</h2>
+        </div>
+        <div class="mcq-filter-tabs" id="review-filter-tabs">
+          <button class="filter-tab active" data-rev-filter="all">Tất cả (${evalRes.totalQuestions})</button>
+          ${
+            hasSavedAnswers
+              ? `
+            <button class="filter-tab" data-rev-filter="wrong">Chỉ câu sai (${evalRes.totalQuestions - evalRes.totalCorrect})</button>
+            <button class="filter-tab" data-rev-filter="correct">Câu đúng (${evalRes.totalCorrect})</button>
+          `
+              : ''
+          }
+        </div>
+      </div>
+      ${
+        !hasSavedAnswers
+          ? '<div class="info-notice-box"><strong>Lưu ý lịch sử cũ:</strong> Lượt thi này được lưu trước bản cập nhật chi tiết phương án chọn từng câu. Hệ thống vẫn hiển thị đầy đủ tất cả 60 câu hỏi, toàn bộ phương án A/B/C/D, đáp án đúng và giải thích pháp lý bên dưới để bạn ôn tập.</div>'
+          : ''
+      }
+      <div id="review-questions-list"></div>
+    `;
+
+    const printBtn = $('btn-print-result');
+    if (printBtn) {
+      printBtn.addEventListener('click', () => {
+        window.print();
+      });
+    }
+
+    const signBtn = $('btn-sign-receipt');
+    if (signBtn) {
+      signBtn.addEventListener('click', (e) => {
+        e.target.textContent = '✓ Đã ký xác nhận kết quả';
+        e.target.disabled = true;
+        e.target.classList.remove('btn-secondary');
+        e.target.classList.add('btn-primary');
+      });
+    }
+
+    const retakeBtn = $('btn-retake-history-exam');
+    if (retakeBtn) {
+      retakeBtn.addEventListener('click', () => openExamCheckin(exam.id));
+    }
+
+    const backHistoryBtn = $('btn-back-history-result');
+    if (backHistoryBtn) {
+      backHistoryBtn.addEventListener('click', () => switchView('history'));
+    }
+
+    const recalcResultScores = () => {
+      const f = Math.min(5, Math.max(0, parseFloat($('rubric-form').value) || 0));
+      const c = Math.min(15, Math.max(0, parseFloat($('rubric-content').value) || 0));
+      const p = Math.min(10, Math.max(0, parseFloat($('rubric-practice').value) || 0));
+      const b = Math.min(5, Math.max(0, parseFloat($('rubric-bonus').value) || 0));
+      const essayScore = f + c + p;
+      const total100 = essayScore + Number(displayMcqScore);
+      const dxt = (total100 * 3) / 10 + b;
+      $('res-essay-score').textContent = essayScore.toFixed(2);
+      $('res-dxt-score').textContent = dxt.toFixed(2);
+    };
+
+    ['rubric-form', 'rubric-content', 'rubric-practice', 'rubric-bonus'].forEach((id) => {
+      $(id).addEventListener('input', recalcResultScores);
+    });
+    recalcResultScores();
+
+    $('btn-back-home-result').addEventListener('click', () => switchView('home'));
+
+    const toggleFullEssayBtn = $('btn-toggle-full-essay-detail');
+    if (toggleFullEssayBtn) {
+      toggleFullEssayBtn.addEventListener('click', () => {
+        const panel = $('result-essay-full-detail');
+        if (!panel) return;
+        panel.classList.toggle('hidden');
+        toggleFullEssayBtn.textContent = panel.classList.contains('hidden')
+          ? 'Mở rộng Đáp án, Biểu điểm 30đ & Bài văn mẫu đầy đủ'
+          : 'Thu gọn Đáp án & Bài văn mẫu Tự luận';
+      });
+    }
+
+    const renderReviewList = (filterMode) => {
+      const filtered = evalRes.details.filter((d) => {
+        if (!hasSavedAnswers) return true;
+        if (filterMode === 'wrong') return !d.isCorrect;
+        if (filterMode === 'correct') return d.isCorrect;
+        return true;
+      });
+      $('review-questions-list').innerHTML = filtered
+        .map((d) => {
+          const q = d.question;
+          const cardCls = hasSavedAnswers ? (d.isCorrect ? 'is-correct' : 'is-wrong') : 'is-correct';
+          const badgeHtml = hasSavedAnswers
+            ? `<span class="badge ${d.isCorrect ? 'badge-emerald' : 'badge-crimson'}">${d.isCorrect ? 'ĐÚNG' : 'SAI'}</span>`
+            : `<span class="badge badge-navy">ĐÁP ÁN CHUẨN</span>`;
+
+          const passageHtml =
+            q.type === 'group' && q.passage
+              ? `<div class="review-passage-inline"><strong>${escapeHtml(q.groupTitle || 'Ngữ liệu tình huống')}:</strong> ${escapeHtml(q.passage)}</div>`
+              : '';
+
+          let answerHtml = '';
+          if (q.type === 'short') {
+            const acc = q.acceptedAnswers || q.acceptableAnswers || [];
+            const acceptedList =
+              Array.isArray(acc) && acc.length > 1
+                ? `<div style="font-size:12.8px;color:#475569;margin-top:4px;"><strong>Các cách ghi được chấp nhận:</strong> ${escapeHtml(acc.join(' / '))}</div>`
+                : '';
+            answerHtml = `
+              <p style="margin:6px 0;font-size:13.8px;">
+                ${hasSavedAnswers ? `<strong>Bạn trả lời:</strong> ${escapeHtml(d.userVal || '(Bỏ trống)')} &nbsp;|&nbsp; ` : ''}
+                <strong style="color:#047857;">Đáp án chuẩn:</strong> ${escapeHtml(q.displayAnswer)}
+              </p>
+              ${acceptedList}
+            `;
+          } else {
+            const optionsHtml = (q.options || [])
+              .map((optText, oi) => {
+                const isRight = oi === q.answer;
+                const isUserChoice = hasSavedAnswers && typeof d.userVal === 'number' && d.userVal === oi;
+                let cls = 'option-item is-readonly';
+                let tagHtml = '';
+                if (isRight) {
+                  cls += ' correct';
+                  tagHtml = `<span class="review-option-tag is-right">${isUserChoice ? '✓ Bạn chọn đúng' : '✓ Đáp án đúng'}</span>`;
+                } else if (isUserChoice) {
+                  cls += ' wrong';
+                  tagHtml = '<span class="review-option-tag is-wrong">✗ Bạn chọn</span>';
+                }
+                return `
+                  <div class="${cls}">
+                    <span class="option-letter">${letters[oi]}</span>
+                    <span class="option-text">${escapeHtml(optText)}</span>
+                    ${tagHtml}
+                  </div>
+                `;
+              })
+              .join('');
+
+            const userStr =
+              hasSavedAnswers && typeof d.userVal === 'number' ? `${letters[d.userVal]}. ${q.options[d.userVal]}` : '(Chưa chọn)';
+            const rightStr = `${letters[q.answer]}. ${q.options[q.answer]}`;
+
+            answerHtml = `
+              <div class="options-list" style="margin:8px 0 10px;gap:6px;">
+                ${optionsHtml}
+              </div>
+              <p style="margin:6px 0;font-size:13.5px;">
+                ${hasSavedAnswers ? `<strong>Bạn chọn:</strong> ${escapeHtml(userStr)} &nbsp;|&nbsp; ` : ''}
+                <strong style="color:#047857;">Đáp án đúng:</strong> ${escapeHtml(rightStr)}
+              </p>
+            `;
+          }
+
+          return `
+            <div class="review-question-item ${cardCls}">
+              <div class="question-meta-row">
+                <span class="q-number">Câu ${q.id} (${escapeHtml(q.topic)} • ${escapeHtml(q.level)})</span>
+                ${badgeHtml}
+              </div>
+              ${passageHtml}
+              <p style="margin:0 0 8px;font-weight:600;">${escapeHtml(q.prompt)}</p>
+              ${answerHtml}
+              <div class="explanation-box">
+                <strong>Giải thích pháp lý:</strong> ${escapeHtml(q.explanation)}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    };
+
+    renderReviewList('all');
+    $('review-filter-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-rev-filter]');
+      if (!btn) return;
+      $('review-filter-tabs').querySelectorAll('.filter-tab').forEach((t) => t.classList.remove('active'));
+      btn.classList.add('active');
+      renderReviewList(btn.dataset.revFilter);
+    });
+    emitCA4Event('ca4:result-rendered', { exam, evalRes, essayText, essayWordCount, isMcqOnly });
+  }
+
+  function openHistoryFullReview(historyIndex) {
+    const hist = getHistory()[historyIndex];
+    if (!hist) return;
+    if (typeof window.getCA4ExamById !== 'function') return;
+
+    const exam = hist.isQuickExam && Array.isArray(hist.customQuestions)
+      ? {
+          id: hist.examId,
+          code: hist.examCode,
+          title: hist.examCode + ' — ' + (hist.essayTitle || 'Đề thi nhanh'),
+          mcqOnly: Boolean(hist.mcqOnly),
+          isQuickExam: true,
+          mcqMaxScore: 70,
+          essay: null,
+          questions: hist.customQuestions
+        }
+      : window.getCA4ExamById(hist.examId || 1);
+    if (!exam) return;
+
+    const hasSavedAnswers = Boolean(hist.answers && typeof hist.answers === 'object');
+    const evalRes = evaluateExamMcq(exam, hasSavedAnswers ? hist.answers : {});
+    const minW = (exam.essay && exam.essay.minWords) || 500;
+    const wCount = typeof hist.essayWordCount === 'number' ? hist.essayWordCount : countVietnameseWords(hist.essayText || '');
+    const autoFormScore = wCount >= minW ? 4.5 : Math.round((wCount / minW) * 4.5 * 4) / 4;
+
+    renderResultView(evalRes, autoFormScore, {
+      isHistoryReview: true,
+      mcqOnly: Boolean(hist.mcqOnly),
+      exam: exam,
+      hasSavedAnswers: hasSavedAnswers,
+      submittedAt: hist.completedAt,
+      candidate: {
+        name: hist.candidateName,
+        sbd: hist.candidateSbd,
+        school: hist.candidateSchool
+      },
+      essayText: hist.essayText || '',
+      essayWordCount: wCount,
+      savedMcqCorrect: !hasSavedAnswers && typeof hist.mcqCorrect === 'number' ? hist.mcqCorrect : undefined,
+      savedMcqTotal: !hasSavedAnswers && typeof hist.mcqTotal === 'number' ? hist.mcqTotal : undefined,
+      savedMcqScore: !hasSavedAnswers && typeof hist.mcqScore === 'number' ? hist.mcqScore : undefined,
+      savedByType: !hasSavedAnswers && hist.byType ? hist.byType : undefined,
+      savedByLevel: !hasSavedAnswers && hist.byLevel ? hist.byLevel : undefined
+    });
+    switchView('exam-result');
+  }
+
+  // ==================== ESSAY BANK VIEW (ESSAYS WITH SEARCH & PAGINATION) ====================
+  function renderEssayBankView() {
+    const indexed = getEssaySearchIndex();
+    const q = stripVietnameseAccents(normalizeShortAnswer(state.essayBankQuery));
+
+    const catCounts = {};
+    ESSAY_TOPIC_CATEGORIES.forEach((c) => {
+      catCounts[c.id] = 0;
+    });
+    indexed.forEach((item) => {
+      catCounts[item.category] = (catCounts[item.category] || 0) + 1;
+    });
+
+    const tabsEl = $('essay-topic-tabs');
+    if (tabsEl) {
+      const allBtn = `<button class="filter-tab ${state.essayTopicFilter === 'all' ? 'active' : ''}" data-essay-topic="all">Tất cả (${indexed.length})</button>`;
+      const catBtns = ESSAY_TOPIC_CATEGORIES.map(
+        (c) =>
+          `<button class="filter-tab ${state.essayTopicFilter === c.id ? 'active' : ''}" data-essay-topic="${escapeHtml(c.id)}">${escapeHtml(c.label)} (${catCounts[c.id] || 0})</button>`
+      ).join('');
+      tabsEl.innerHTML = allBtn + catBtns;
+    }
+
+    const savedMap = getSavedEssaysMap();
+    const filtered = indexed.filter((item) => {
+      if (state.essayTopicFilter !== 'all' && item.category !== state.essayTopicFilter) return false;
+      const saved = savedMap[String(item.idx)];
+      const hasSaved = Boolean(saved && saved.text && saved.text.trim().length > 0);
+      if (state.essayStatusFilter === 'saved' && !hasSaved) return false;
+      if (state.essayStatusFilter === 'unsaved' && hasSaved) return false;
+      if (!q) return true;
+      return (
+        item.titleNoAccent.includes(q) ||
+        item.questionNoAccent.includes(q) ||
+        item.categoryNoAccent.includes(q) ||
+        item.numStr.includes(q)
+      );
+    });
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / EXAMS_PER_PAGE));
+    if (state.essayBankPage > totalPages) state.essayBankPage = totalPages;
+    if (state.essayBankPage < 1) state.essayBankPage = 1;
+
+    const startIdx = (state.essayBankPage - 1) * EXAMS_PER_PAGE;
+    const pageItems = filtered.slice(startIdx, startIdx + EXAMS_PER_PAGE);
+
+    const sub = $('essay-bank-subtitle');
+    if (sub) sub.textContent = `${indexed.length} đề nghị luận xã hội riêng biệt (30 điểm • tối thiểu 500 chữ) phân theo 6 chuyên đề CAVB2 CA4, có bộ đếm từ tự động và dàn ý chấm điểm.`;
+
+    const sum = $('essay-bank-summary');
+    if (sum) sum.textContent = `Tìm thấy ${filtered.length}/${indexed.length} đề Tự luận • Trang ${state.essayBankPage}/${totalPages}`;
+
+    const listEl = $('essay-bank-list');
+    listEl.innerHTML = pageItems.length
+      ? pageItems
+          .map((item) => {
+            const saved = savedMap[String(item.idx)];
+            const hasSaved = Boolean(saved && saved.text && saved.text.trim().length > 0);
+            const wordHint = hasSaved
+              ? `<span class="badge badge-emerald" style="font-size:11.5px;">✓ Đã lưu bài (${saved.wordCount} từ)</span>`
+              : '<span class="time-hint">30 điểm • ≥500 từ</span>';
+            return `
+        <article class="exam-card">
+          <div>
+            <div class="exam-card-top">
+              <span class="badge badge-crimson">ĐỀ TỰ LUẬN #${String(item.idx + 1).padStart(3, '0')}</span>
+              ${wordHint}
+            </div>
+            <div style="margin:4px 0 6px;"><span class="badge badge-gold" style="font-size:11px;">${escapeHtml(item.category)}</span></div>
+            <h3>${escapeHtml(item.essay.title)}</h3>
+            <p>${escapeHtml(item.essay.question)}</p>
+          </div>
+          <div class="essay-card-actions">
+            <button class="btn btn-primary full-width" data-practice-essay="${item.idx}">
+              ${hasSaved ? `Mở viết tiếp bài đã lưu (${saved.wordCount} từ)` : 'Mở phòng luyện viết & đếm từ'}
+            </button>
+            <button class="btn btn-outline btn-sm full-width" data-view-essay-solution="${item.idx}">
+              Xem đáp án chi tiết &amp; bài văn mẫu
+            </button>
+          </div>
+        </article>
+      `;
+          })
+          .join('')
+      : '<div class="panel" style="grid-column:1/-1;text-align:center;">Không tìm thấy đề Tự luận phù hợp từ khóa.</div>';
+
+    renderPaginationBar($('essay-bank-pagination'), state.essayBankPage, totalPages, 'data-essay-page');
+  }
+
+  // ==================== TOPIC PRACTICE VIEW ====================
+  function renderTopicCards() {
+    const bank = window.CA4_MASTER_BANK;
+    if (!bank) return;
+    const stateQs = bank.singlePool.filter((q) => q.topic === 'Nhà nước học');
+    const lawQs = bank.singlePool.filter((q) => q.topic === 'Pháp luật học');
+    const groupQs = [];
+    bank.groupPool.forEach((g, gi) => {
+      g.questions.forEach((gq) => {
+        groupQs.push(Object.assign({}, gq, { groupTitle: g.groupTitle, passage: g.passage, id: 'G' + (gi + 1) }));
+      });
+    });
+    const updates2025Qs = [].concat(
+      bank.singlePool.filter((q) => q.is2025Update),
+      groupQs.filter((q) => q.is2025Update),
+      bank.shortPool.filter((q) => q.is2025Update)
+    );
+
+    const topics = [
+      { id: 'state', title: 'Chuyên đề 1: Lý luận về Nhà nước', desc: 'Nguồn gốc, bản chất, đặc trưng, chức năng, hình thức và bộ máy Nhà nước CHXHCN Việt Nam (đã cập nhật 2025–2026).', count: stateQs.length, items: stateQs },
+      { id: 'law', title: 'Chuyên đề 2: Lý luận về Pháp luật', desc: 'Thuộc tính, nguồn pháp luật, quy phạm pháp luật, quan hệ pháp luật, vi phạm pháp luật & trách nhiệm pháp lý.', count: lawQs.length, items: lawQs },
+      { id: 'group', title: 'Chuyên đề 3: Câu hỏi Nhóm ngữ liệu (Dạng 2: 49–54)', desc: 'Phân tích tình huống thực tiễn pháp lý gắn với đoạn văn bản ngữ liệu chuẩn BCA.', count: groupQs.length, items: groupQs },
+      { id: 'short', title: 'Chuyên đề 4: Câu hỏi Trả lời ngắn (Dạng 3: 55–60)', desc: 'Luyện điền chính xác thuật ngữ, khái niệm, con số pháp lý và dạng đếm số nhận định đúng chuẩn đề 6/2026.', count: bank.shortPool.length, items: bank.shortPool },
+      { id: 'updates2025', title: 'Chuyên đề 5: Cập nhật Pháp luật & Bộ máy 2025–2026', desc: `${updates2025Qs.length} câu hỏi cập nhật mới nhất đến 12/2026: NQ 66-NQ/TW (30/4/2025), NQ 203/2025 sửa Hiến pháp, 34 tỉnh/TP (NQ 202), Chính phủ 14 Bộ (NQ 176), chính quyền 2 cấp (Luật 72), Công an 3 cấp, Luật VBQPPL 64 & 87/2025 (bổ sung VBQPPL cấp xã, bỏ cấp huyện), Luật Thanh tra 84/2025, TAND/VKSND 3 cấp khu vực, bỏ tử hình 8 tội danh BLHS 2025, Luật Bảo vệ DLCN 91/2025, Luật An ninh mạng 116/2025 (hiệu lực 01/7/2026) & Luật Viên chức 2025.`, count: updates2025Qs.length, items: updates2025Qs, highlight: true }
+    ];
+
+    const progressMap = getTopicProgressMap();
+    $('topic-cards-grid').innerHTML = topics
+      .map((t) => {
+        const p = progressMap[t.id];
+        const passedTotal = p ? (Number(p.firstTryCorrect) || 0) + (Number(p.correctedCount) || 0) : 0;
+        const mistakeTotal = p && p.mistakePrompts ? p.mistakePrompts.length : 0;
+        const masteryLine = p
+          ? `<div class="topic-mastery-bar">Tiến độ đã lưu: <strong>Câu ${(p.idx || 0) + 1}</strong> • Đã chốt <strong>${passedTotal}</strong> câu${mistakeTotal ? ` • <span style="color:#b91c1c;font-weight:700;">Cần ôn lại ${mistakeTotal} câu sai</span>` : ''}</div>`
+          : '<div class="topic-mastery-bar">Chế độ học sửa sai thông minh • Tự động lưu tiến độ</div>';
+        return `
+      <article class="exam-card">
+        <div>
+          <div class="exam-card-top">
+            <span class="badge ${t.highlight ? 'badge-gold' : 'badge-navy'}">${t.highlight ? 'MỚI 2025–2026' : 'CHUYÊN ĐỀ CA4'}</span>
+            <span class="time-hint">${t.count} câu hỏi</span>
+          </div>
+          <h3>${escapeHtml(t.title)}</h3>
+          <p>${escapeHtml(t.desc)}</p>
+          ${masteryLine}
+        </div>
+        <button class="btn btn-primary full-width" data-topic-id="${t.id}">
+          ${p ? `Tiếp tục luyện (Câu ${(p.idx || 0) + 1}/${t.count})` : `Luyện ngay (${t.count} câu)`}
+        </button>
+      </article>
+    `;
+      })
+      .join('');
+
+    window._CA4_TOPICS_CACHE = topics;
+  }
+
+  function extractMemoryAnchors(q) {
+    const sourceText = [q.prompt || '', q.explanation || '', q.type === 'short' ? (q.displayAnswer || '') : ((q.options && q.options[q.answer]) || '')].join(' ');
+    const anchors = [];
+    const seen = new Set();
+    const pushTag = (raw) => {
+      const cleaned = String(raw || '').trim().replace(/[.,;:()]+$/, '');
+      if (!cleaned || cleaned.length < 3) return;
+      const key = cleaned.toLowerCase();
+      if (!seen.has(key) && anchors.length < 5) {
+        seen.add(key);
+        anchors.push(cleaned);
+      }
+    };
+
+    const patterns = [
+      /(?:Nghị quyết|Luật|Nghị định|Thông tư)\s*(?:số\s*)?\d+\/\d{4}\/[A-ZĐ-]+/gi,
+      /(?:Điều|Khoản)\s+\d+(?:\s+(?:Hiến pháp|BLHS|BLDS|BLTTHS|Luật\s+[A-ZĐa-zà-ỹ0-9]+))?/gi,
+      /\b\d{1,2}\/\d{1,2}\/\d{4}\b/g,
+      /\b\d+\s*(?:tỉnh|thành phố|Bộ|cơ quan ngang bộ|tội danh|khu vực|năm tù|năm|tháng|điểm|cấp|điều)\b/gi
+    ];
+    patterns.forEach((rx) => {
+      const matches = sourceText.match(rx);
+      if (matches) matches.forEach(pushTag);
+    });
+    if (!anchors.length && q.topic) pushTag(q.topic);
+    if (q.level) pushTag(q.level);
+    return anchors;
+  }
+
+  function buildRecallHint(q) {
+    const anchors = extractMemoryAnchors(q);
+    if (q.type === 'short') {
+      const ans = String(q.displayAnswer || '').trim();
+      const words = ans.split(/\s+/).filter(Boolean);
+      const firstToken = words[0] || '';
+      const clueParts = [];
+      if (words.length > 1) clueParts.push(`Độ dài gồm ${words.length} cụm từ/từ`);
+      if (firstToken && isNaN(Number(firstToken))) {
+        clueParts.push(`Từ đầu bắt đầu bằng chữ "${firstToken.charAt(0).toUpperCase()}..."`);
+      }
+      const safeTags = anchors.filter((t) => !ans.toLowerCase().includes(t.toLowerCase()) && !t.toLowerCase().includes(ans.toLowerCase()));
+      if (safeTags.length) clueParts.push(`Neo kiến thức: ${safeTags.slice(0, 3).join(' • ')}`);
+      return clueParts.length ? clueParts.join(' | ') : 'Đọc kỹ từ khóa mốc thời gian hoặc tên cơ quan trong câu hỏi.';
+    }
+
+    const exp = String(q.explanation || '').trim();
+    const rightOpt = String((q.options && q.options[q.answer]) || '').trim();
+    const rightHead = rightOpt.slice(0, 24).toLowerCase();
+    const firstSentence = exp.split(/(?<=[.!?])\s+/)[0] || exp;
+    const isSpoiler = rightHead && firstSentence.toLowerCase().includes(rightHead);
+    if (anchors.length) {
+      return `Từ khóa neo: ${anchors.slice(0, 4).join(' • ')}${!isSpoiler && firstSentence ? ' — ' + firstSentence : ''}`;
+    }
+    return !isSpoiler && firstSentence ? firstSentence : 'Loại trừ các phương án trái thẩm quyền hoặc thuộc quy định cũ trước năm 2025.';
+  }
+
+  function resetCurrentTopicQuestionState(tq) {
+    tq.wrongAttempts = [];
+    tq.shortAttempts = 0;
+    tq.revealedAnswer = false;
+    tq.passedCurrent = false;
+    tq.hadMistakeOnCurrent = false;
+    tq.userVal = null;
+  }
+
+  function recordTopicMistake(tq, q) {
+    if (!tq.mistakeItems) tq.mistakeItems = [];
+    if (!tq.mistakeItems.includes(q)) {
+      tq.mistakeItems.push(q);
+    }
+  }
+
+  function startTopicQuiz(topicId) {
+    const topic = (window._CA4_TOPICS_CACHE || []).find((t) => t.id === topicId);
+    if (!topic) return;
+    const saved = getTopicProgressMap()[topicId] || null;
+    const savedLevel = saved && saved.levelFilter ? saved.levelFilter : 'all';
+    const initialItems =
+      savedLevel === 'all' ? topic.items : topic.items.filter((x) => x.level === savedLevel);
+    const activeList = initialItems.length ? initialItems : topic.items;
+    const restoredIdx = saved && typeof saved.idx === 'number' ? Math.max(0, Math.min(saved.idx, activeList.length - 1)) : 0;
+
+    const mistakePrompts = new Set((saved && saved.mistakePrompts) || []);
+    const restoredMistakes = topic.items.filter((q) => mistakePrompts.has(q.prompt));
+
+    state.topicQuiz = {
+      topic,
+      levelFilter: initialItems.length ? savedLevel : 'all',
+      filteredItems: activeList,
+      idx: restoredIdx,
+      wrongAttempts: [],
+      shortAttempts: 0,
+      revealedAnswer: false,
+      passedCurrent: false,
+      hadMistakeOnCurrent: false,
+      userVal: null,
+      firstTryCorrect: (saved && Number(saved.firstTryCorrect)) || 0,
+      correctedCount: (saved && Number(saved.correctedCount)) || 0,
+      mistakeItems: restoredMistakes,
+      mistakeMode: false
+    };
+    $('topic-cards-grid').classList.add('hidden');
+    $('topic-quiz-container').classList.remove('hidden');
+    renderTopicQuizStage();
+  }
+
+  function renderTopicQuizStage() {
+    const tq = state.topicQuiz;
+    const container = $('topic-quiz-container');
+    const items = tq.filteredItems || tq.topic.items;
+    if (!items.length) {
+      tq.mistakeMode = false;
+      tq.levelFilter = 'all';
+      tq.filteredItems = tq.topic.items;
+    }
+    const activeItems = tq.filteredItems;
+    if (tq.idx >= activeItems.length) tq.idx = Math.max(0, activeItems.length - 1);
+    const q = activeItems[tq.idx];
+    const letters = ['A', 'B', 'C', 'D'];
+    const isShort = q.type === 'short';
+    const pct = activeItems.length ? Math.round(((tq.idx + 1) / activeItems.length) * 100) : 0;
+    const anchors = extractMemoryAnchors(q);
+
+    let bodyHtml = '';
+    if (q.passage) {
+      bodyHtml += `
+        <div class="group-passage-card">
+          <h4>${escapeHtml(q.groupTitle || 'Ngữ liệu tình huống')}</h4>
+          <p>${escapeHtml(q.passage)}</p>
+        </div>
+      `;
+    }
+
+    bodyHtml += `
+      <div class="question-card">
+        <div class="question-meta-row">
+          <span class="q-number">Câu ${tq.idx + 1} / ${activeItems.length}${tq.mistakeMode ? ' (Ôn câu từng sai)' : ''}</span>
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${q.is2025Update ? '<span class="badge badge-gold">Cập nhật 2025–2026</span>' : ''}
+            <span class="q-level">${escapeHtml(q.level)}</span>
+          </div>
+        </div>
+        <p class="q-prompt">${escapeHtml(q.prompt)}</p>
+    `;
+
+    if (isShort) {
+      bodyHtml += `
+        <div class="short-answer-box">
+          <input type="text" id="topic-short-input" class="short-answer-input" value="${escapeHtml(tq.userVal || '')}" placeholder="${escapeHtml(q.placeholder || 'Nhập câu trả lời...')}" ${tq.passedCurrent ? 'disabled' : ''} autocomplete="off" />
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${!tq.passedCurrent ? '<button class="btn btn-secondary" id="btn-topic-check-short">Kiểm tra đáp án</button>' : ''}
+            ${!tq.passedCurrent && tq.shortAttempts > 0 && !tq.revealedAnswer ? '<button class="btn btn-outline btn-sm" id="btn-topic-reveal-short">Quên hẳn — Hiện đáp án để gõ lại nhớ</button>' : ''}
+          </div>
+        </div>
+      `;
+    } else {
+      bodyHtml += '<div class="options-list">';
+      (q.options || []).forEach((opt, oi) => {
+        const isWrongElim = tq.wrongAttempts.includes(oi);
+        const isRightDone = tq.passedCurrent && oi === q.answer;
+        let cls = 'option-item';
+        let tag = '';
+        if (isRightDone) {
+          cls += ' correct';
+          tag = '<span class="review-option-tag is-right">✓ Đáp án đúng</span>';
+        } else if (isWrongElim) {
+          cls += ' wrong-eliminated';
+          tag = '<span class="review-option-tag is-wrong">✗ Sai — Đã loại</span>';
+        }
+        bodyHtml += `
+          <div class="${cls}" data-topic-opt="${oi}" role="button" tabindex="${isWrongElim || tq.passedCurrent ? '-1' : '0'}">
+            <span class="option-letter">${letters[oi]}</span>
+            <span class="opt-text" style="flex:1;">${escapeHtml(opt)}</span>
+            ${tag}
+          </div>
+        `;
+      });
+      bodyHtml += '</div>';
+    }
+
+    if (!tq.passedCurrent && (tq.wrongAttempts.length > 0 || tq.shortAttempts > 0)) {
+      const hintText = buildRecallHint(q);
+      const revealNotice =
+        isShort && tq.revealedAnswer
+          ? `<div style="margin-top:8px;padding:8px 10px;background:#fff;border:1px solid #fca5a5;border-radius:6px;color:#065f46;"><strong>Đáp án chuẩn để gõ lại cho nhớ:</strong> <code>${escapeHtml(q.displayAnswer)}</code></div>`
+          : '';
+      bodyHtml += `
+        <div class="retry-banner">
+          <strong>✗ Chưa chính xác${isShort ? ` (lần thử ${tq.shortAttempts})` : ''} — Bắt buộc làm lại cho đúng mới được sang câu tiếp theo!</strong>
+          <div style="margin-top:6px;color:#475569;"><strong>💡 Gợi ý nhớ nhanh:</strong> ${escapeHtml(hintText)}</div>
+          ${revealNotice}
+        </div>
+      `;
+    }
+
+    if (tq.passedCurrent) {
+      const coreRight = isShort ? q.displayAnswer : `${letters[q.answer]}. ${(q.options && q.options[q.answer]) || ''}`;
+      const statusBadge = tq.hadMistakeOnCurrent
+        ? '<span class="badge badge-crimson">✓ Đã sửa đúng (Đã lưu vào mục Ôn câu sai)</span>'
+        : '<span class="badge badge-emerald">✓ Xuất sắc — Đúng ngay lần đầu!</span>';
+      bodyHtml += `
+        <div class="memory-anchor-card">
+          <div class="memory-anchor-head">
+            <strong style="color:#065f46;font-size:14.5px;">🧠 CHỐT ĐÁP ÁN &amp; MẸO GHI NHỚ SIÊU TỐC</strong>
+            ${statusBadge}
+          </div>
+          <div class="memory-core-answer">
+            <strong>Đáp án cần nhớ:</strong> ${escapeHtml(coreRight)}
+          </div>
+          ${
+            anchors.length
+              ? `<div class="memory-tags-row">${anchors.map((a) => `<span class="memory-tag">🔑 ${escapeHtml(a)}</span>`).join('')}</div>`
+              : ''
+          }
+          <div style="font-size:13.5px;color:#334155;line-height:1.6;">
+            <strong>Bản chất pháp lý:</strong> ${escapeHtml(q.explanation)}
+          </div>
+        </div>
+      `;
+    }
+    bodyHtml += '</div>';
+
+    const levels = ['all', 'Nhận biết', 'Thông hiểu', 'Vận dụng'];
+    const levelTabsHtml = levels
+      .map((lv) => {
+        const cnt = lv === 'all' ? tq.topic.items.length : tq.topic.items.filter((x) => x.level === lv).length;
+        if (lv !== 'all' && cnt === 0) return '';
+        return `<button class="filter-tab ${!tq.mistakeMode && tq.levelFilter === lv ? 'active' : ''}" data-topic-level="${lv}">${lv === 'all' ? 'Tất cả' : lv} (${cnt})</button>`;
+      })
+      .join('');
+
+    const mistakeCount = (tq.mistakeItems || []).length;
+    const canGoNext = tq.passedCurrent && tq.idx < activeItems.length - 1;
+
+    container.innerHTML = `
+      <div class="panel">
+        <div class="mcq-section-banner">
+          <div>
+            <button class="link-btn" id="btn-topic-back">← Chọn chuyên đề khác</button>
+            <h2 style="margin-top:6px;">${escapeHtml(tq.topic.title)}</h2>
+          </div>
+          <div class="topic-stats-strip">
+            <span class="badge badge-emerald">Thuộc ngay: ${tq.firstTryCorrect}</span>
+            <span class="badge badge-navy">Đã sửa đúng: ${tq.correctedCount}</span>
+            ${
+              mistakeCount > 0
+                ? `<button class="btn btn-sm btn-mistake-drill" id="btn-topic-drill-mistakes">${tq.mistakeMode ? `Đang ôn câu sai (${mistakeCount})` : `🔁 Ôn lại ${mistakeCount} câu từng sai`}</button>`
+                : ''
+            }
+          </div>
+        </div>
+        <div class="topic-quiz-toolbar">
+          <div class="mcq-filter-tabs" style="margin:0;">${levelTabsHtml}</div>
+          <div class="topic-jump-box">
+            <label for="topic-jump-input">Đến câu:</label>
+            <input type="number" id="topic-jump-input" class="topic-jump-input" min="1" max="${activeItems.length}" value="${tq.idx + 1}" />
+            <button class="btn btn-outline btn-sm" id="btn-topic-jump">Đi</button>
+            <button class="btn btn-outline btn-sm" id="btn-topic-shuffle" title="Trộn ngẫu nhiên thứ tự câu hỏi hiện tại">🔀 Trộn</button>
+            <button class="btn btn-outline-danger btn-sm" id="btn-topic-reset" title="Đặt lại tiến độ chuyên đề về câu 1">↺ Làm lại</button>
+          </div>
+        </div>
+        <div class="progress-mini-track" title="Tiến độ ${pct}%">
+          <div class="progress-mini-fill" style="width:${pct}%"></div>
+        </div>
+        ${bodyHtml}
+        <div class="mcq-nav-footer">
+          <button class="btn btn-outline" id="btn-topic-prev" ${tq.idx === 0 ? 'disabled' : ''}>← Câu trước</button>
+          <span style="font-size:12.5px;color:#64748b;">
+            ${!tq.passedCurrent ? '🔒 Chế độ học chắc: Hãy trả lời đúng để mở khóa Câu tiếp theo' : tq.idx >= activeItems.length - 1 ? '🎉 Đã tới câu cuối danh sách!' : '✓ Đã chốt kiến thức — Bấm → để sang câu kế tiếp'}
+          </span>
+          <button class="btn btn-primary" id="btn-topic-next" ${!canGoNext ? 'disabled' : ''}>Câu tiếp theo →</button>
+        </div>
+      </div>
+    `;
+
+    $('btn-topic-back').addEventListener('click', () => {
+      saveTopicProgress(tq.topic.id, tq);
+      state.topicQuiz = null;
+      $('topic-quiz-container').classList.add('hidden');
+      $('topic-cards-grid').classList.remove('hidden');
+      renderTopicCards();
+    });
+    $('btn-topic-prev').addEventListener('click', () => {
+      if (tq.idx > 0) {
+        tq.idx--;
+        resetCurrentTopicQuestionState(tq);
+        saveTopicProgress(tq.topic.id, tq);
+        emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: tq.passedCurrent && !tq.hadMistakeOnCurrent });
+        renderTopicQuizStage();
+      }
+    });
+    $('btn-topic-next').addEventListener('click', () => {
+      if (tq.passedCurrent && tq.idx < activeItems.length - 1) {
+        tq.idx++;
+        resetCurrentTopicQuestionState(tq);
+        saveTopicProgress(tq.topic.id, tq);
+        emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: tq.passedCurrent && !tq.hadMistakeOnCurrent });
+        renderTopicQuizStage();
+      }
+    });
+
+    const shuffleBtn = $('btn-topic-shuffle');
+    if (shuffleBtn) {
+      shuffleBtn.addEventListener('click', () => {
+        const arr = (tq.filteredItems || tq.topic.items).slice();
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = arr[i];
+          arr[i] = arr[j];
+          arr[j] = tmp;
+        }
+        tq.filteredItems = arr;
+        tq.idx = 0;
+        resetCurrentTopicQuestionState(tq);
+        renderTopicQuizStage();
+        showToast('Đã xáo trộn ngẫu nhiên thứ tự câu hỏi!');
+      });
+    }
+
+    const resetBtn = $('btn-topic-reset');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        resetTopicProgress(tq.topic.id);
+        tq.levelFilter = 'all';
+        tq.mistakeMode = false;
+        tq.filteredItems = tq.topic.items;
+        tq.idx = 0;
+        tq.firstTryCorrect = 0;
+        tq.correctedCount = 0;
+        tq.mistakeItems = [];
+        resetCurrentTopicQuestionState(tq);
+        renderTopicQuizStage();
+        showToast('Đã đặt lại tiến độ chuyên đề về câu 1.');
+      });
+    }
+
+    const drillBtn = $('btn-topic-drill-mistakes');
+    if (drillBtn) {
+      drillBtn.addEventListener('click', () => {
+        if (!tq.mistakeItems || !tq.mistakeItems.length) return;
+        tq.mistakeMode = true;
+        tq.filteredItems = tq.mistakeItems.slice();
+        tq.idx = 0;
+        resetCurrentTopicQuestionState(tq);
+        renderTopicQuizStage();
+      });
+    }
+
+    container.querySelectorAll('[data-topic-level]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lv = btn.dataset.topicLevel;
+        tq.mistakeMode = false;
+        tq.levelFilter = lv;
+        tq.filteredItems = lv === 'all' ? tq.topic.items : tq.topic.items.filter((x) => x.level === lv);
+        tq.idx = 0;
+        resetCurrentTopicQuestionState(tq);
+        saveTopicProgress(tq.topic.id, tq);
+        emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: tq.passedCurrent && !tq.hadMistakeOnCurrent });
+        renderTopicQuizStage();
+      });
+    });
+
+    const doJump = () => {
+      const targetNum = parseInt($('topic-jump-input').value, 10);
+      if (!isNaN(targetNum) && targetNum >= 1 && targetNum <= activeItems.length) {
+        tq.idx = targetNum - 1;
+        resetCurrentTopicQuestionState(tq);
+        saveTopicProgress(tq.topic.id, tq);
+        emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: tq.passedCurrent && !tq.hadMistakeOnCurrent });
+        renderTopicQuizStage();
+      }
+    };
+    $('btn-topic-jump').addEventListener('click', doJump);
+    $('topic-jump-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') doJump();
+    });
+
+    if (isShort && !tq.passedCurrent) {
+      const inp = $('topic-short-input');
+      const submitShort = () => {
+        tq.userVal = inp.value;
+        if (isShortAnswerCorrect(q, tq.userVal)) {
+          tq.passedCurrent = true;
+          if (tq.hadMistakeOnCurrent) {
+            tq.correctedCount++;
+          } else {
+            tq.firstTryCorrect++;
+            if (tq.mistakeMode) {
+              tq.mistakeItems = tq.mistakeItems.filter((item) => item !== q);
+            }
+          }
+        } else {
+          tq.shortAttempts++;
+          tq.hadMistakeOnCurrent = true;
+          recordTopicMistake(tq, q);
+        }
+        saveTopicProgress(tq.topic.id, tq);
+        emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: tq.passedCurrent && !tq.hadMistakeOnCurrent });
+        renderTopicQuizStage();
+      };
+      $('btn-topic-check-short').addEventListener('click', submitShort);
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') submitShort();
+      });
+      const revealBtn = $('btn-topic-reveal-short');
+      if (revealBtn) {
+        revealBtn.addEventListener('click', () => {
+          tq.revealedAnswer = true;
+          tq.hadMistakeOnCurrent = true;
+          recordTopicMistake(tq, q);
+          saveTopicProgress(tq.topic.id, tq);
+          emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: oi === q.answer });
+          renderTopicQuizStage();
+        });
+      }
+      if (tq.shortAttempts > 0 && inp.focus) {
+        inp.focus();
+      }
+    } else if (!isShort && !tq.passedCurrent) {
+      container.querySelectorAll('[data-topic-opt]').forEach((el) => {
+        el.addEventListener('click', () => {
+          const oi = parseInt(el.dataset.topicOpt, 10);
+          if (tq.wrongAttempts.includes(oi)) return;
+          tq.userVal = oi;
+          if (oi === q.answer) {
+            tq.passedCurrent = true;
+            if (tq.hadMistakeOnCurrent) {
+              tq.correctedCount++;
+            } else {
+              tq.firstTryCorrect++;
+              if (tq.mistakeMode) {
+                tq.mistakeItems = tq.mistakeItems.filter((item) => item !== q);
+              }
+            }
+          } else {
+            tq.wrongAttempts.push(oi);
+            tq.hadMistakeOnCurrent = true;
+            recordTopicMistake(tq, q);
+          }
+          saveTopicProgress(tq.topic.id, tq);
+          emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: oi === q.answer });
+          renderTopicQuizStage();
+        });
+      });
+    }
+  }
+
+  // ==================== HISTORY VIEW ====================
+  function renderHistoryView() {
+    const history = getHistory();
+    const savedEssays = getSavedEssaysList();
+    const container = $('history-list');
+    if (!history.length && !savedEssays.length) {
+      container.innerHTML =
+        '<div class="panel" style="text-align:center;">Bạn chưa nộp bài thi hay lưu bài viết Tự luận nào. Hãy chọn một mã đề trong 800 đề CA4 hoặc mở Phòng Luyện Viết Tự Luận!</div>';
+      return;
+    }
+
+    const savedSectionHtml = savedEssays.length
+      ? `
+        <h2 style="margin:0 0 12px;font-size:18px;color:var(--navy-900);">Bài viết Tự luận đã lưu (${savedEssays.length} bài)</h2>
+        ${savedEssays
+          .map((s) => {
+            const dtStr = new Date(s.updatedAt).toLocaleString('vi-VN');
+            return `
+              <div class="review-question-item is-correct">
+                <div class="question-meta-row">
+                  <strong>ĐỀ TỰ LUẬN #${String(s.essayIdx + 1).padStart(3, '0')} — ${escapeHtml(s.title)}</strong>
+                  <span class="time-hint">Lưu lúc ${escapeHtml(dtStr)}</span>
+                </div>
+                <p style="margin:6px 0 10px;font-size:14px;">
+                  <strong>Số từ đã viết:</strong> ${s.wordCount} / 500 từ tối thiểu
+                  ${s.wordCount >= 500 ? '<span class="badge badge-emerald" style="margin-left:6px;">Đạt chuẩn độ dài</span>' : '<span class="badge badge-crimson" style="margin-left:6px;">Chưa đủ 500 từ</span>'}
+                </p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button class="btn btn-primary btn-sm" data-view-essay-solution="${s.essayIdx}">Xem bài đã lưu &amp; Đáp án chi tiết</button>
+                  <button class="btn btn-outline btn-sm" data-practice-essay="${s.essayIdx}">Mở viết tiếp bài này</button>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
+      `
+      : '';
+
+    const fullExamHtml = history.length
+      ? `
+        <h2 style="margin:${savedEssays.length ? '24px' : '0'} 0 12px;font-size:18px;color:var(--navy-900);">Lịch sử Bài thi thử đầy đủ (${history.length} lượt)</h2>
+        ${history
+          .map((h, idx) => {
+            const dt = new Date(h.completedAt);
+            const dateStr = dt.toLocaleString('vi-VN');
+            return `
+              <div class="review-question-item is-correct">
+                <div class="question-meta-row">
+                  <strong>${escapeHtml(h.examCode)} — ${escapeHtml(h.essayTitle)}</strong>
+                  <span class="time-hint">${escapeHtml(dateStr)} • ${h.elapsedMinutes} phút</span>
+                </div>
+                <p style="margin:4px 0 10px;font-size:14px;">
+                  ${h.candidateSbd ? `<strong>SBD:</strong> ${escapeHtml(h.candidateSbd)} &nbsp;|&nbsp; ` : ''}
+                  <strong>Trắc nghiệm:</strong> ${h.mcqCorrect}/${h.mcqTotal} câu đúng (<strong>${Number(h.mcqScore).toFixed(2)}/70đ</strong>) &nbsp;|&nbsp;
+                  <strong>Tự luận đã viết:</strong> ${h.essayWordCount} từ
+                </p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button class="btn btn-primary btn-sm" data-view-history-full="${idx}">Xem lại Trắc nghiệm &amp; Tự luận (Đầy đủ đáp án)</button>
+                  <button class="btn btn-outline btn-sm" data-view-history-essay="${idx}">Mở nhanh Đáp án Tự luận</button>
+                  ${h.examId ? `<button class="btn btn-outline btn-sm" data-start-exam="${escapeHtml(h.examId)}">Thi lại mã đề này</button>` : ''}
+                  <button class="btn btn-outline-danger btn-sm" data-delete-history="${idx}">Xóa</button>
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
+      `
+      : '';
+
+    container.innerHTML = savedSectionHtml + fullExamHtml;
+  }
+
+  // ==================== CALCULATOR IN STRUCTURE VIEW ====================
+  function initAdmissionCalculator() {
+    const ids = ['calc-essay', 'calc-mcq', 'calc-bonus'];
+    const recalc = () => {
+      const e = Math.min(30, Math.max(0, parseFloat($('calc-essay').value) || 0));
+      const m = Math.min(70, Math.max(0, parseFloat($('calc-mcq').value) || 0));
+      const b = Math.min(5, Math.max(0, parseFloat($('calc-bonus').value) || 0));
+      const dxt = ((e + m) * 3) / 10 + b;
+      $('calc-output').textContent = dxt.toFixed(2);
+    };
+    ids.forEach((id) => {
+      const el = $(id);
+      if (el) el.addEventListener('input', recalc);
+    });
+    recalc();
+  }
+
+  // ==================== GLOBAL EVENTS & INIT ====================
+  function bindEvents() {
+    document.addEventListener('click', (e) => {
+      const viewTrigger = e.target.closest('[data-view]');
+      if (viewTrigger) {
+        switchView(viewTrigger.dataset.view);
+        return;
+      }
+
+      const startBtn = e.target.closest('[data-start-exam]');
+      if (startBtn) {
+        openExamCheckin(startBtn.dataset.startExam);
+        return;
+      }
+
+      const essayPracticeBtn = e.target.closest('[data-practice-essay]');
+      if (essayPracticeBtn) {
+        startStandaloneEssayPractice(parseInt(essayPracticeBtn.dataset.practiceEssay, 10));
+        return;
+      }
+
+      const viewEssaySolBtn = e.target.closest('[data-view-essay-solution]');
+      if (viewEssaySolBtn) {
+        openEssaySolutionModal(parseInt(viewEssaySolBtn.dataset.viewEssaySolution, 10));
+        return;
+      }
+
+      const viewHistFullBtn = e.target.closest('[data-view-history-full]');
+      if (viewHistFullBtn) {
+        openHistoryFullReview(parseInt(viewHistFullBtn.dataset.viewHistoryFull, 10));
+        return;
+      }
+
+      const delHistBtn = e.target.closest('[data-delete-history]');
+      if (delHistBtn) {
+        const idx = parseInt(delHistBtn.dataset.deleteHistory, 10);
+        const list = getHistory().slice();
+        if (idx >= 0 && idx < list.length) {
+          list.splice(idx, 1);
+          persistHistory(list);
+          renderHistoryView();
+        }
+        return;
+      }
+
+      const viewHistEssayBtn = e.target.closest('[data-view-history-essay]');
+      if (viewHistEssayBtn) {
+        const idx = parseInt(viewHistEssayBtn.dataset.viewHistoryEssay, 10);
+        const hist = getHistory()[idx];
+        if (!hist) return;
+        const bank = window.CA4_ESSAY_BANK || [];
+        let essayIdx = bank.findIndex((es) => es.title === hist.essayTitle);
+        if (essayIdx < 0 && hist.examId && typeof window.getCA4ExamById === 'function') {
+          const ex = window.getCA4ExamById(hist.examId);
+          if (ex && ex.essay) {
+            essayIdx = bank.findIndex((es) => es.title === ex.essay.title);
+          }
+        }
+        if (essayIdx >= 0) {
+          openEssaySolutionModal(essayIdx, hist.essayText || '', hist.essayWordCount || 0, true);
+        }
+        return;
+      }
+
+      const topicBtn = e.target.closest('[data-topic-id]');
+      if (topicBtn) {
+        startTopicQuiz(topicBtn.dataset.topicId);
+        return;
+      }
+
+      const pageBtn = e.target.closest('[data-page]');
+      if (pageBtn && !pageBtn.disabled) {
+        state.currentPage = parseInt(pageBtn.dataset.page, 10);
+        renderExamDirectory();
+        return;
+      }
+
+      const essayPageBtn = e.target.closest('[data-essay-page]');
+      if (essayPageBtn && !essayPageBtn.disabled) {
+        state.essayBankPage = parseInt(essayPageBtn.dataset.essayPage, 10);
+        renderEssayBankView();
+        return;
+      }
+
+      const essayTopicTab = e.target.closest('#essay-topic-tabs [data-essay-topic]');
+      if (essayTopicTab) {
+        state.essayTopicFilter = essayTopicTab.dataset.essayTopic || 'all';
+        state.essayBankPage = 1;
+        renderEssayBankView();
+        return;
+      }
+
+      const examStatusTab = e.target.closest('#exam-status-tabs [data-exam-status]');
+      if (examStatusTab) {
+        state.examStatusFilter = examStatusTab.dataset.examStatus || 'all';
+        state.currentPage = 1;
+        renderExamDirectory();
+        return;
+      }
+
+      if (e.target.closest('[data-resume-draft]')) {
+        resumeDraftExam();
+        return;
+      }
+
+      if (e.target.closest('[data-discard-draft]')) {
+        clearDraft();
+        renderExamDirectory();
+        showToast('Đã xóa phiên thi nháp.');
+        return;
+      }
+
+      const jumpBtn = e.target.closest('[data-jump-idx]');
+      if (jumpBtn) {
+        state.currentQuestionIndex = parseInt(jumpBtn.dataset.jumpIdx, 10);
+        state.mcqFilter = 'all';
+        renderMcqPhase();
+        return;
+      }
+
+      const filterTab = e.target.closest('.mcq-filter-tabs [data-part]');
+      if (filterTab) {
+        state.mcqFilter = filterTab.dataset.part;
+        const filtered = getFilteredQuestionIndices();
+        if (filtered.length && !filtered.includes(state.currentQuestionIndex)) {
+          state.currentQuestionIndex = filtered[0];
+        }
+        renderMcqPhase();
+      }
+    });
+
+    $('brand-home').addEventListener('click', () => switchView('home'));
+    $('strict-mode-toggle').addEventListener('change', (e) => {
+      state.strictMode = e.target.checked;
+    });
+
+    const debouncedExamSearch = debounce((val) => {
+      state.searchQuery = val;
+      state.currentPage = 1;
+      renderExamDirectory();
+    }, 100);
+    $('exam-search-input').addEventListener('input', (e) => {
+      debouncedExamSearch(e.target.value);
+    });
+
+    const essaySearchEl = $('essay-bank-search');
+    if (essaySearchEl) {
+      const debouncedEssaySearch = debounce((val) => {
+        state.essayBankQuery = val;
+        state.essayBankPage = 1;
+        renderEssayBankView();
+      }, 100);
+      essaySearchEl.addEventListener('input', (e) => {
+        debouncedEssaySearch(e.target.value);
+      });
+    }
+
+    const essayStatusEl = $('essay-status-filter');
+    if (essayStatusEl) {
+      essayStatusEl.addEventListener('change', (e) => {
+        state.essayStatusFilter = e.target.value || 'all';
+        state.essayBankPage = 1;
+        renderEssayBankView();
+      });
+    }
+
+    const randomEssayBtn = $('btn-random-essay');
+    if (randomEssayBtn) {
+      randomEssayBtn.addEventListener('click', () => {
+        const indexed = getEssaySearchIndex();
+        const pool =
+          state.essayTopicFilter === 'all'
+            ? indexed
+            : indexed.filter((item) => item.category === state.essayTopicFilter);
+        if (!pool.length) return;
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+        startStandaloneEssayPractice(picked.idx);
+      });
+    }
+
+    $('btn-random-exam').addEventListener('click', () => {
+      const total = window.CA4_TOTAL_EXAM_CODES || 800;
+      const rand = Math.floor(Math.random() * total) + 1;
+      openExamCheckin('exam-' + rand);
+    });
+
+    $('btn-confirm-start-exam').addEventListener('click', launchExamFromCheckin);
+
+    // Topbar tools
+    $('btn-font-dec').addEventListener('click', () => {
+      state.fontSizePx = Math.max(13, state.fontSizePx - 1);
+      applyExamFontSize();
+    });
+    $('btn-font-inc').addEventListener('click', () => {
+      state.fontSizePx = Math.min(20, state.fontSizePx + 1);
+      applyExamFontSize();
+    });
+    $('btn-fullscreen').addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen && document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    // Essay controls
+    $('essay-textarea').addEventListener('input', () => {
+      updateWordCounterUI();
+      scheduleSaveDraft();
+    });
+    $('essay-textarea').addEventListener('blur', flushDraftSave);
+    window.addEventListener('beforeunload', flushDraftSave);
+
+    $('btn-toggle-outline').addEventListener('click', () => {
+      $('essay-outline-box').classList.toggle('hidden');
+    });
+
+    const insertTplBtn = $('btn-insert-essay-template');
+    if (insertTplBtn) {
+      insertTplBtn.addEventListener('click', () => {
+        if (state.essayLocked) return;
+        const area = $('essay-textarea');
+        const title = (state.activeExam && state.activeExam.essay && state.activeExam.essay.title) || 'vấn đề nghị luận';
+        const tpl =
+          `MỞ BÀI:\n- Dẫn dắt bối cảnh thực tiễn và trích dẫn ngữ liệu đề bài.\n- Nêu vấn đề nghị luận: ${title}.\n\n` +
+          `THÂN BÀI:\n1. Giải thích khái niệm & nhận thức cốt lõi:\n...\n\n` +
+          `2. Phân tích ý nghĩa, thực trạng & dẫn chứng thực tế:\n...\n\n` +
+          `3. Bàn luận mở rộng, phản đề & liên hệ trách nhiệm lực lượng CAND / bản thân:\n...\n\n` +
+          `KẾT BÀI:\n- Khẳng định lại giá trị vấn đề và thông điệp hành động của người dự tuyển Văn bằng 2 CAND.\n`;
+        const doInsert = () => {
+          area.value = tpl;
+          updateWordCounterUI();
+          scheduleSaveDraft();
+          showToast('Đã chèn khung bố cục 3 phần chuẩn BCA.');
+        };
+        if (area.value.trim().length > 0) {
+          showModal('Chèn khung dàn ý vào bài viết?', '<p>Nội dung hiện tại trong khung soạn thảo sẽ được thay bằng khung bố cục 3 phần.</p>', [
+            { label: 'Hủy', className: 'btn btn-outline' },
+            { label: 'Chèn khung mẫu', className: 'btn btn-primary', onClick: doInsert }
+          ]);
+        } else {
+          doInsert();
+        }
+      });
+    }
+
+    const copyEssayBtn = $('btn-copy-essay');
+    if (copyEssayBtn) {
+      copyEssayBtn.addEventListener('click', () => {
+        const txt = ($('essay-textarea') && $('essay-textarea').value) || '';
+        if (!txt.trim()) {
+          showToast('Chưa có nội dung bài viết để sao chép.');
+          return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(() => showToast('Đã sao chép bài viết vào Clipboard!')).catch(() => {});
+        } else {
+          $('essay-textarea').select && $('essay-textarea').select();
+          document.execCommand && document.execCommand('copy');
+          showToast('Đã sao chép bài viết!');
+        }
+      });
+    }
+
+    const dlEssayBtn = $('btn-download-essay');
+    if (dlEssayBtn) {
+      dlEssayBtn.addEventListener('click', () => {
+        const txt = ($('essay-textarea') && $('essay-textarea').value) || '';
+        if (!txt.trim()) {
+          showToast('Chưa có nội dung bài viết để tải về.');
+          return;
+        }
+        const title = (state.activeExam && state.activeExam.essay && state.activeExam.essay.title) || 'Bai-tu-luan-CA4';
+        const header = `${title}\nSố từ: ${state.essayWordCount} từ\n${'='.repeat(50)}\n\n`;
+        const blob = new Blob([header + txt], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ca4-tu-luan-${new Date().toISOString().slice(0, 10)}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Đã tải xuống file bài Tự luận (.txt).');
+      });
+    }
+
+    $('btn-submit-essay').addEventListener('click', () => {
+      flushDraftSave();
+      handleRequestSubmitEssay();
+    });
+    $('btn-save-essay-only').addEventListener('click', () => {
+      flushDraftSave();
+      finishEssayPracticeOnly();
+    });
+
+    // MCQ navigation controls
+    $('btn-prev-q').addEventListener('click', () => {
+      const filtered = getFilteredQuestionIndices();
+      const pos = filtered.indexOf(state.currentQuestionIndex);
+      if (pos > 0) {
+        state.currentQuestionIndex = filtered[pos - 1];
+        renderMcqPhase();
+      }
+    });
+
+    $('btn-next-q').addEventListener('click', () => {
+      const filtered = getFilteredQuestionIndices();
+      const pos = filtered.indexOf(state.currentQuestionIndex);
+      if (pos >= 0 && pos < filtered.length - 1) {
+        state.currentQuestionIndex = filtered[pos + 1];
+        renderMcqPhase();
+      }
+    });
+
+    $('btn-clear-q').addEventListener('click', () => {
+      const curQ = state.activeExam.questions[state.currentQuestionIndex];
+      delete state.answers[curQ.id];
+      renderMcqPhase();
+      saveDraft();
+    });
+
+    $('btn-flag-q').addEventListener('click', () => {
+      const curQ = state.activeExam.questions[state.currentQuestionIndex];
+      state.flagged[curQ.id] = !state.flagged[curQ.id];
+      renderMcqPhase();
+      saveDraft();
+    });
+
+    $('btn-submit-exam').addEventListener('click', handleRequestSubmitFullExam);
+
+    $('btn-exit-exam').addEventListener('click', () => {
+      showModal(
+        'Thoát khỏi phòng thi?',
+        '<p>Nếu thoát ngay bây giờ, phiên làm bài hiện tại sẽ dừng lại. Bạn có chắc chắn muốn quay về trang chủ?</p>',
+        [
+          { label: 'Tiếp tục làm bài', className: 'btn btn-outline' },
+          {
+            label: 'Thoát về trang chủ',
+            className: 'btn btn-danger',
+            onClick: () => {
+              stopTimer();
+              clearDraft();
+              switchView('home');
+            }
+          }
+        ]
+      );
+    });
+
+    const exportBtn = $('btn-export-history');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', () => {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          candidate: state.candidate,
+          fullExams: getHistory(),
+          savedEssays: getSavedEssaysList()
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ca4-lich-su-on-thi-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+    }
+
+    const importBtn = $('btn-import-history');
+    const importInput = $('import-history-file');
+    if (importBtn && importInput) {
+      importBtn.addEventListener('click', () => {
+        importInput.value = '';
+        importInput.click();
+      });
+      importInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || '{}'));
+            let addedExams = 0;
+            let addedEssays = 0;
+            if (Array.isArray(parsed.fullExams)) {
+              const cur = getHistory().slice();
+              const seen = new Set(cur.map((h) => `${h.completedAt}|${h.examCode}`));
+              parsed.fullExams.forEach((h) => {
+                if (!h || !h.examCode || !h.completedAt) return;
+                const key = `${h.completedAt}|${h.examCode}`;
+                if (!seen.has(key)) {
+                  seen.add(key);
+                  cur.push(h);
+                  addedExams++;
+                }
+              });
+              cur.sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+              persistHistory(cur);
+            }
+            if (Array.isArray(parsed.savedEssays)) {
+              const map = Object.assign({}, getSavedEssaysMap());
+              parsed.savedEssays.forEach((s) => {
+                if (!s || typeof s.essayIdx !== 'number' || !s.text) return;
+                const k = String(s.essayIdx);
+                const prev = map[k];
+                if (!prev || new Date(s.updatedAt || 0) > new Date(prev.updatedAt || 0)) {
+                  map[k] = s;
+                  addedEssays++;
+                }
+              });
+              savedEssaysCache = map;
+              localStorage.setItem(STORAGE_SAVED_ESSAYS_KEY, JSON.stringify(map));
+              updateHistoryCountBadge();
+            }
+            renderHistoryView();
+            renderExamDirectory();
+            showToast(`Đã khôi phục +${addedExams} lượt thi và +${addedEssays} bài Tự luận.`);
+          } catch (err) {
+            showToast('File JSON sao lưu không hợp lệ.');
+          }
+        };
+        reader.readAsText(file, 'utf8');
+      });
+    }
+
+    $('btn-clear-history').addEventListener('click', () => {
+      showModal('Xóa lịch sử thi?', '<p>Thao tác này sẽ xóa toàn bộ lịch sử bài đã nộp lưu trên trình duyệt.</p>', [
+        { label: 'Hủy', className: 'btn btn-outline' },
+        {
+          label: 'Xóa tất cả',
+          className: 'btn btn-danger',
+          onClick: () => {
+            historyCache = [];
+            savedEssaysCache = {};
+            localStorage.removeItem(STORAGE_HISTORY_KEY);
+            localStorage.removeItem(STORAGE_SAVED_ESSAYS_KEY);
+            updateHistoryCountBadge();
+            renderHistoryView();
+          }
+        }
+      ]);
+    });
+
+    $('modal-close-x').addEventListener('click', hideModal);
+    $('modal-backdrop').addEventListener('click', (e) => {
+      if (e.target === $('modal-backdrop')) hideModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const modalOpen = !$('modal-backdrop').classList.contains('hidden');
+      if (e.key === 'Escape' && modalOpen) {
+        hideModal();
+        return;
+      }
+      if (modalOpen) return;
+
+      const tag = (document.activeElement && document.activeElement.tagName) || '';
+      const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if (isTyping) return;
+
+      if (state.currentView === 'exam-mcq' && state.activeExam) {
+        if (e.key === 'ArrowLeft') {
+          $('btn-prev-q').click();
+        } else if (e.key === 'ArrowRight') {
+          $('btn-next-q').click();
+        } else if (String(e.key).toLowerCase() === 'f') {
+          $('btn-flag-q').click();
+        } else {
+          const curQ = state.activeExam.questions[state.currentQuestionIndex];
+          if (curQ && curQ.type !== 'short') {
+            const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
+            const oi = keyMap[String(e.key).toLowerCase()];
+            if (typeof oi === 'number' && curQ.options && oi < curQ.options.length) {
+              state.answers[curQ.id] = oi;
+              renderMcqPhase();
+              saveDraft();
+            }
+          }
+        }
+      } else if (state.currentView === 'topic-practice' && state.topicQuiz) {
+        if (e.key === 'ArrowLeft' && $('btn-topic-prev') && !$('btn-topic-prev').disabled) {
+          $('btn-topic-prev').click();
+        } else if (e.key === 'ArrowRight' && $('btn-topic-next') && !$('btn-topic-next').disabled) {
+          $('btn-topic-next').click();
+        } else if (!state.topicQuiz.passedCurrent) {
+          const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
+          const oi = keyMap[String(e.key).toLowerCase()];
+          if (typeof oi === 'number') {
+            const optEl = document.querySelector(`[data-topic-opt="${oi}"]`);
+            if (optEl) optEl.click();
+          }
+        }
+      }
+    });
+  }
+
+  function init() {
+    window.CA4_BRIDGE = {
+      state: state,
+      getHistory: getHistory,
+      persistHistory: persistHistory,
+      saveHistoryItem: saveHistoryItem,
+      getSavedEssaysMap: getSavedEssaysMap,
+      getSavedEssaysList: getSavedEssaysList,
+      getTopicProgressMap: getTopicProgressMap,
+      saveTopicProgress: saveTopicProgress,
+      resetTopicProgress: resetTopicProgress,
+      isShortAnswerCorrect: isShortAnswerCorrect,
+      countVietnameseWords: countVietnameseWords,
+      countParagraphs: countParagraphs,
+      stripVietnameseAccents: stripVietnameseAccents,
+      normalizeShortAnswer: normalizeShortAnswer,
+      escapeHtml: escapeHtml,
+      formatTimer: formatTimer,
+      showToast: showToast,
+      showModal: showModal,
+      hideModal: hideModal,
+      switchView: switchView,
+      openExamCheckin: openExamCheckin,
+      startExam: startExam,
+      startStandaloneEssayPractice: startStandaloneEssayPractice,
+      renderEssayPhase: renderEssayPhase,
+      updateWordCounterUI: updateWordCounterUI,
+      scheduleSaveDraft: scheduleSaveDraft,
+      renderMcqPhase: renderMcqPhase,
+      evaluateExamMcq: evaluateExamMcq,
+      renderExamDirectory: renderExamDirectory,
+      extractMemoryAnchors: extractMemoryAnchors,
+      buildRecallHint: buildRecallHint,
+      emitCA4Event: emitCA4Event
+    };
+    loadCandidateProfile();
+    updateHistoryCountBadge();
+    renderExamDirectory();
+    initAdmissionCalculator();
+    bindEvents();
+    emitCA4Event('ca4:ready', {});
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

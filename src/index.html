@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0c2340" />
+  <meta name="description" content="Website ôn thi Văn bằng 2 Công an nhân dân Tổ hợp CA4 chuẩn cấu trúc Bộ Công an: Đề tham khảo BCA 6/2026, 800 mã đề không trùng lặp, Tự luận 500+ từ đếm từ tự động và 3.000+ câu Trắc nghiệm cập nhật pháp luật 2025-2026." />
+  <title>Ôn Thi Tổ Hợp CA4 — Văn Bằng 2 Công An Nhân Dân (Chuẩn Cấu Trúc BCA)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c2340'/%3E%3Crect x='5' y='5' width='54' height='54' rx='10' fill='%23dc2626' stroke='%23f59e0b' stroke-width='3'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='Arial,sans-serif' font-weight='800' font-size='22' fill='%23fde68a'%3ECA4%3C/text%3E%3C/svg%3E" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
+  <link rel="preload" as="style" href="css/styles.css" />
+  <link rel="preload" as="script" href="data/ca4_bank.bundle.js" />
+  <link rel="preload" as="script" href="data/exams.js" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top Navigation Bar (Dashboard / Normal Mode) -->
+    <header id="main-header" class="site-header">
+      <div class="container header-inner">
+        <div class="brand" id="brand-home" role="button" tabindex="0">
+          <div class="brand-emblem" aria-hidden="true">
+            <span>CA4</span>
+          </div>
+          <div class="brand-text">
+            <strong>HỆ THỐNG ÔN THI VĂN BẰNG 2 CAND</strong>
+            <span>Mã bài thi CA4 • Nghị luận XH &amp; Lý luận Nhà nước – Pháp luật</span>
+          </div>
+        </div>
+        <nav class="main-nav" aria-label="Điều hướng chính">
+          <button class="nav-btn active" data-view="home">Trang chủ</button>
+          <button class="nav-btn" data-view="structure">Cấu trúc BCA</button>
+          <button class="nav-btn" data-view="essay-bank">Luyện Tự luận</button>
+          <button class="nav-btn" data-view="topic-practice">Luyện Trắc nghiệm</button>
+          <button class="nav-btn" data-view="smart-hub">Kho ôn &amp; Phân tích <span id="mistake-nav-badge" class="nav-mini-badge hidden">0</span></button>
+          <button class="nav-btn" data-view="history">Lịch sử (<span id="history-count">0</span>)</button>
+          <button id="btn-theme-toggle" class="nav-btn theme-toggle-btn" title="Chuyển giao diện Sáng / Tối">🌙 Tối</button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Exam Top Bar (Visible during Active Exam / Essay / MCQ) -->
+    <header id="exam-header" class="exam-topbar hidden">
+      <div class="container exam-topbar-inner">
+        <div class="exam-identity">
+          <span class="badge badge-gold">BÀI THI: CA4</span>
+          <span class="badge badge-crimson" id="exam-code-bar">MÃ ĐỀ: CA4-001</span>
+          <div class="candidate-strip">
+            <strong id="topbar-candidate-name">NGUYỄN VĂN AN</strong>
+            <span>SBD: <b id="topbar-candidate-sbd">BCA260418</b> • <span id="topbar-candidate-school">Học viện ANND</span></span>
+          </div>
+        </div>
+
+        <div class="exam-phase-steps" aria-label="Tiến trình bài thi">
+          <div id="step-essay" class="phase-step active">
+            <span class="step-num">1</span>
+            <span>Tự luận (60p • 30đ)</span>
+          </div>
+          <span class="step-arrow">→</span>
+          <div id="step-mcq" class="phase-step">
+            <span class="step-num">2</span>
+            <span>Trắc nghiệm (90p • 70đ)</span>
+          </div>
+          <span class="step-arrow">→</span>
+          <div id="step-result" class="phase-step">
+            <span class="step-num">3</span>
+            <span>Xác nhận KQ</span>
+          </div>
+        </div>
+
+        <div class="exam-timer-box">
+          <div class="exam-tools-mini">
+            <button id="btn-font-dec" class="btn-tool-mini" title="Giảm cỡ chữ">A-</button>
+            <button id="btn-font-inc" class="btn-tool-mini" title="Tăng cỡ chữ">A+</button>
+            <button id="btn-sound-toggle" class="btn-tool-mini" title="Bật/tắt âm báo 5 phút cuối">🔔</button>
+            <button id="btn-exam-theme-toggle" class="btn-tool-mini" title="Chuyển giao diện Sáng / Tối">🌙</button>
+            <button id="btn-shortcut-help" class="btn-tool-mini" title="Phím tắt phòng thi (?)">?</button>
+            <button id="btn-fullscreen" class="btn-tool-mini" title="Toàn màn hình">⛶</button>
+          </div>
+          <div class="timer-meta">
+            <span id="timer-label">Thời gian Phần I (Tự luận)</span>
+            <strong id="exam-timer" class="timer-digits">60:00</strong>
+          </div>
+          <button id="btn-exit-exam" class="btn btn-outline-light btn-sm" title="Thoát phòng thi">Thoát</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content" class="main-content">
+      <!-- ==================== VIEW: HOME ==================== -->
+      <section id="view-home" class="view active">
+        <div class="hero">
+          <div class="container hero-grid">
+            <div class="hero-copy">
+              <div class="hero-pill">
+                <span class="dot"></span>
+                Bám sát cấu trúc thi trên máy tính của Bộ Công an (150 phút • 100 điểm)
+              </div>
+              <h1>Mô phỏng phòng thi chuẩn <span class="highlight">Tổ hợp CA4</span> Văn bằng 2 Công an</h1>
+              <p class="hero-desc">
+                Thi <strong>Tự luận Nghị luận xã hội trước</strong> với bộ đếm số từ chính xác theo thời gian thực (mốc chuẩn tối thiểu 500 chữ), hoàn tất nộp phần tự luận mới chuyển sang <strong>60 câu Trắc nghiệm Lý luận Nhà nước &amp; Pháp luật</strong> theo đúng 3 dạng thức của Bộ Công an.
+              </p>
+              <div class="hero-actions">
+                <button class="btn btn-primary btn-lg" data-start-exam="exam-ref-2026">
+                  🎯 Thi Đề Tham Khảo BCA 6/2026
+                </button>
+                <button class="btn btn-outline btn-lg" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.35);" data-start-exam="exam-1">
+                  Làm Đề CA4-001
+                </button>
+                <button class="btn btn-outline btn-lg" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.35);" id="btn-hero-quick-exam">
+                  ⚡ Thi nhanh / Chỉ Trắc nghiệm
+                </button>
+                <button class="btn btn-secondary btn-lg" data-view="structure">
+                  Ma trận cấu trúc CA4
+                </button>
+              </div>
+              <div class="hero-metrics">
+                <div class="metric-item">
+                  <strong>800 mã đề</strong>
+                  <span>Không trùng lặp (CA4-001..800)</span>
+                </div>
+                <div class="metric-item">
+                  <strong>60p → 90p</strong>
+                  <span>Tự luận trước • Trắc nghiệm sau</span>
+                </div>
+                <div class="metric-item">
+                  <strong>100 điểm</strong>
+                  <span>30đ Tự luận + 70đ (60 câu TN)</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="hero-card">
+              <div class="card-header-seal">
+                <span>QUY TRÌNH THI TRÊN MÁY TÍNH — CA4</span>
+              </div>
+              <ol class="flow-checklist">
+                <li>
+                  <div class="flow-badge">Giai đoạn 1</div>
+                  <div>
+                    <strong>Làm Phần I: Tự luận bắt buộc (30 điểm)</strong>
+                    <p>Đọc ngữ liệu &amp; viết bài nghị luận xã hội. Hệ thống <em>đếm số từ tự động</em>, cảnh báo mốc tối thiểu 500 chữ và lưu nháp liên tục.</p>
+                  </div>
+                </li>
+                <li>
+                  <div class="flow-badge">Chuyển phần</div>
+                  <div>
+                    <strong>Nộp Tự luận &amp; Mở khóa Trắc nghiệm</strong>
+                    <p>Ở chế độ chuẩn BCA, sau khi xác nhận nộp Phần I, bài tự luận được khóa để bước sang Phần II (không quay lại sửa Phần I).</p>
+                  </div>
+                </li>
+                <li>
+                  <div class="flow-badge">Giai đoạn 2</div>
+                  <div>
+                    <strong>Làm Phần II: Trắc nghiệm CA4 (70 điểm)</strong>
+                    <p>Hoàn thành 60 câu Lý luận Nhà nước &amp; Pháp luật: Câu 1–48 (4 lựa chọn), Câu 49–54 (2 chùm ngữ liệu), Câu 55–60 (trả lời ngắn).</p>
+                  </div>
+                </li>
+                <li>
+                  <div class="flow-badge">Kết thúc</div>
+                  <div>
+                    <strong>Chấm điểm &amp; Quy đổi ĐXT thang 30</strong>
+                    <p>Chấm tức thì 60 câu trắc nghiệm, tự đánh giá rubric tự luận 30đ và tính Điểm xét tuyển theo công thức <code>ĐXT = BTBCA × 3/10 + Điểm cộng</code>.</p>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <div class="container section-block">
+          <div id="resume-draft-banner" class="resume-draft-banner hidden"></div>
+          <div id="study-stats-strip" class="study-stats-strip"></div>
+          <div id="daily-goal-strip" class="daily-goal-strip"></div>
+
+          <div class="section-heading">
+            <div>
+              <h2>Ngân Hàng 800 Mã Đề Thi Thử Chuẩn BCA (CA4-001 → CA4-800)</h2>
+              <p id="bank-stats-subtitle">Kho dữ liệu độc lập: 400 đề Tự luận Nghị luận XH + 600+ câu 4 lựa chọn + 30 nhóm ngữ liệu (90 câu) + 60 câu trả lời ngắn.</p>
+            </div>
+            <label class="mode-toggle" for="strict-mode-toggle">
+              <input type="checkbox" id="strict-mode-toggle" checked />
+              <span class="toggle-track"></span>
+              <span class="toggle-text">Chế độ thi chuẩn BCA (khóa Phần I khi sang Phần II)</span>
+            </label>
+          </div>
+
+          <div class="exam-toolbar-500">
+            <div class="search-code-group">
+              <input
+                type="text"
+                id="exam-search-input"
+                class="exam-search-input"
+                placeholder="Tìm mã đề (vd: 389, CA4-799) hoặc chủ đề tự luận..."
+              />
+              <button id="btn-random-exam" class="btn btn-secondary">🎲 Bốc ngẫu nhiên 1 trong 800 đề</button>
+              <button id="btn-quick-exam-toolbar" class="btn btn-outline">⚡ Thi nhanh / Tùy chỉnh</button>
+            </div>
+            <div class="exam-filter-meta">
+              <span id="exam-count-summary">Hiển thị 800 mã đề không trùng lặp (CA4-001 – CA4-800)</span>
+            </div>
+          </div>
+
+          <div id="exam-status-tabs" class="mcq-filter-tabs" style="margin-bottom:14px;">
+            <button class="filter-tab active" data-exam-status="all">Tất cả mã đề</button>
+            <button class="filter-tab" data-exam-status="todo">Chưa thi</button>
+            <button class="filter-tab" data-exam-status="done">Đã hoàn thành</button>
+          </div>
+
+          <div id="official-ref-spotlight" style="margin-bottom:18px;"></div>
+          <div id="exam-cards-grid" class="cards-grid"></div>
+          <div id="exam-pagination" class="pagination-bar"></div>
+        </div>
+
+        <div class="container section-block">
+          <div class="section-heading">
+            <div>
+              <h2>Công Cụ Ôn Tập Chuyên Sâu</h2>
+              <p>Rèn riêng kỹ năng viết Nghị luận xã hội đếm từ hoặc củng cố từng chuyên đề Lý luận Nhà nước và Pháp luật.</p>
+            </div>
+          </div>
+          <div class="feature-grid">
+            <article class="feature-card">
+              <div class="feature-icon">✍️</div>
+              <h3>Phòng Luyện Viết Tự Luận (Đếm từ Real-time)</h3>
+              <p>451 đề nghị luận xã hội riêng biệt (gồm Đề tham khảo BCA 6/2026 &amp; 6 chuyên đề CAVB2 CAND). Đếm từ tự động, lưu bài &amp; bài văn mẫu 5 đoạn.</p>
+              <button class="btn btn-outline" data-view="essay-bank">Mở kho đề Tự luận</button>
+            </article>
+            <article class="feature-card">
+              <div class="feature-icon">⚖️</div>
+              <h3>Ngân Hàng Trắc Nghiệm Theo Chuyên Đề</h3>
+              <p>Phân tách rõ phần Nhà nước học, Pháp luật học, Dạng câu hỏi nhóm ngữ liệu (49–54) và Trả lời ngắn (55–60). Có giải thích chi tiết cơ sở lý luận ngay khi chọn.</p>
+              <button class="btn btn-outline" data-view="topic-practice">Luyện theo chuyên đề</button>
+            </article>
+            <article class="feature-card">
+              <div class="feature-icon">📊</div>
+              <h3>Bảng Quy Đổi Điểm Xét Tuyển BCA</h3>
+              <p>Tính nhanh điểm xét tuyển thang 30 từ kết quả thi thử CA4 (thang 100) kết hợp điểm ưu tiên khu vực, đối tượng và điểm thưởng của Bộ Công an.</p>
+              <button class="btn btn-outline" data-view="structure">Xem công thức &amp; Ma trận</button>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: STRUCTURE ==================== -->
+      <section id="view-structure" class="view hidden">
+        <div class="container section-block">
+          <div class="breadcrumb">
+            <button class="link-btn" data-view="home">← Về trang chủ</button>
+          </div>
+          <div class="panel">
+            <h1>Cấu Trúc Đề Thi Đánh Giá Tuyển Sinh Văn Bằng 2 Bộ Công An — Mã CA4</h1>
+            <p class="lead">Áp dụng theo hình thức thi trên máy tính của Bộ Công an dành cho thí sinh đã có bằng đại học ngoài ngành dự tuyển vào các học viện, trường Công an nhân dân với tổ hợp CA4.</p>
+
+            <div class="info-banner">
+              <strong>Tổng thời gian:</strong> 150 phút &nbsp;|&nbsp;
+              <strong>Tổng điểm:</strong> 100 điểm &nbsp;|&nbsp;
+              <strong>Tỷ trọng nhận thức:</strong> 20% Nhận biết – 30% Thông hiểu – 50% Vận dụng
+            </div>
+
+            <div class="structure-grid">
+              <div class="struct-box">
+                <div class="struct-tag">PHẦN I • BẮT BUỘC</div>
+                <h2>Tự luận: Nghị luận xã hội</h2>
+                <ul>
+                  <li><strong>Số lượng:</strong> 01 câu tự luận dựa trên một đoạn văn bản ngữ liệu.</li>
+                  <li><strong>Điểm tối đa:</strong> 30 / 100 điểm.</li>
+                  <li><strong>Thời gian phân bổ gợi ý:</strong> 60 phút.</li>
+                  <li><strong>Yêu cầu dung lượng:</strong> Viết bài văn nghị luận xã hội hoàn chỉnh, tối thiểu <strong>500 chữ</strong>.</li>
+                  <li><strong>Nội dung trọng tâm:</strong> Vấn đề chính trị, kinh tế, văn hóa - xã hội, đạo đức cách mạng, tư tưởng Hồ Chí Minh, Sáu điều Bác Hồ dạy CAND, trách nhiệm công dân và hội nhập.</li>
+                </ul>
+              </div>
+
+              <div class="struct-box">
+                <div class="struct-tag struct-tag-blue">PHẦN II • CHUYÊN NGÀNH CA4</div>
+                <h2>Trắc nghiệm: Lý luận Nhà nước và Pháp luật</h2>
+                <ul>
+                  <li><strong>Số lượng:</strong> 60 câu hỏi trắc nghiệm trên máy tính.</li>
+                  <li><strong>Điểm tối đa:</strong> 70 / 100 điểm.</li>
+                  <li><strong>Thời gian phân bổ gợi ý:</strong> 90 phút.</li>
+                  <li><strong>Dạng thức 1 (Câu 1 – 48):</strong> 48 câu hỏi trắc nghiệm khách quan 4 lựa chọn (A, B, C, D).</li>
+                  <li><strong>Dạng thức 2 (Câu 49 – 54):</strong> 02 nhóm câu hỏi theo ngữ liệu/tình huống pháp lý (Nhóm 1: câu 49–51; Nhóm 2: câu 52–54).</li>
+                  <li><strong>Dạng thức 3 (Câu 55 – 60):</strong> 06 câu hỏi trắc nghiệm trả lời ngắn (điền thuật ngữ, khái niệm, số lượng chính xác).</li>
+                </ul>
+              </div>
+            </div>
+
+            <h3>Ma Trận Kiến Thức Trọng Tâm Môn Lý Luận Nhà Nước &amp; Pháp Luật</h3>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>STT</th>
+                    <th>Chuyên đề kiến thức</th>
+                    <th>Nội dung cốt lõi cần nắm vững</th>
+                    <th>Mức độ hay gặp</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>1</td>
+                    <td>Nguồn gốc, bản chất, chức năng Nhà nước</td>
+                    <td>Học thuyết Mác – Lênin, 5 đặc trưng cơ bản của Nhà nước, tính giai cấp &amp; tính xã hội, chức năng đối nội – đối ngoại.</td>
+                    <td>Nhận biết, Thông hiểu</td>
+                  </tr>
+                  <tr>
+                    <td>2</td>
+                    <td>Kiểu, hình thức &amp; Bộ máy Nhà nước (cập nhật 2025–2026)</td>
+                    <td>Chính thể quân chủ/cộng hòa, bộ máy Nhà nước theo Nghị quyết 203/2025/QH15 &amp; 202/2025/QH15: 34 đơn vị cấp tỉnh, chính quyền 2 cấp (Luật 72/2025/QH15), Công an 3 cấp, Chính phủ 14 Bộ &amp; 3 cơ quan ngang bộ, TAND/VKSND 3 cấp (Luật 81 &amp; 82/2025/QH15).</td>
+                    <td>Thông hiểu, Vận dụng</td>
+                  </tr>
+                  <tr>
+                    <td>3</td>
+                    <td>Nguồn gốc, bản chất, thuộc tính &amp; VBQPPL (Luật 64 &amp; 87/2025/QH15)</td>
+                    <td>3 thuộc tính cơ bản, tập quán pháp – án lệ – văn bản quy phạm pháp luật, hệ thống 15 khoản Điều 4 (Nghị quyết Chính phủ, Quyết định Chủ tịch UBND cấp tỉnh, Nghị quyết HĐND &amp; Quyết định UBND cấp xã, bỏ cấp huyện).</td>
+                    <td>Nhận biết, Vận dụng</td>
+                  </tr>
+                  <tr>
+                    <td>4</td>
+                    <td>Quy phạm pháp luật &amp; Quan hệ pháp luật</td>
+                    <td>Cấu trúc 3 bộ phận (Giả định, Quy định, Chế tài); chủ thể, năng lực pháp luật &amp; năng lực hành vi, nội dung, khách thể, sự kiện pháp lý.</td>
+                    <td>Thông hiểu, Vận dụng</td>
+                  </tr>
+                  <tr>
+                    <td>5</td>
+                    <td>Thực hiện pháp luật, Vi phạm pháp luật &amp; Trách nhiệm pháp lý</td>
+                    <td>4 hình thức thực hiện pháp luật (tuân thủ, thi hành, sử dụng, áp dụng), 4 yếu tố cấu thành VPPL (lỗi cố ý/vô ý), truy cứu TNPL, pháp chế XHCN.</td>
+                    <td>Vận dụng cao &amp; Tình huống</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Công Thức Tính Điểm Xét Tuyển (ĐXT) Văn Bằng 2 Công An</h3>
+            <div class="formula-card">
+              <div class="formula-math">ĐXT = (Điểm bài thi BCA × 3 / 10) + Điểm ưu tiên (KV, ĐT) + Điểm thưởng (nếu có)</div>
+              <div class="calculator-grid">
+                <div class="calc-field">
+                  <label for="calc-essay">Điểm Tự luận (0 – 30)</label>
+                  <input type="number" id="calc-essay" min="0" max="30" step="0.25" value="22" />
+                </div>
+                <div class="calc-field">
+                  <label for="calc-mcq">Điểm Trắc nghiệm (0 – 70)</label>
+                  <input type="number" id="calc-mcq" min="0" max="70" step="0.25" value="56" />
+                </div>
+                <div class="calc-field">
+                  <label for="calc-bonus">Điểm cộng ưu tiên + thưởng</label>
+                  <input type="number" id="calc-bonus" min="0" max="5" step="0.05" value="0.5" />
+                </div>
+                <div class="calc-result-box">
+                  <span>Điểm xét tuyển quy đổi (thang 30)</span>
+                  <strong id="calc-output">23.90</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: ESSAY PRACTICE BANK ==================== -->
+      <section id="view-essay-bank" class="view hidden">
+        <div class="container section-block">
+          <div class="breadcrumb">
+            <button class="link-btn" data-view="home">← Về trang chủ</button>
+          </div>
+          <div class="section-heading">
+            <div>
+              <h1>Phòng Luyện Viết Tự Luận Nghị Luận Xã Hội (CA4)</h1>
+              <p id="essay-bank-subtitle">451 đề nghị luận xã hội riêng biệt (30 điểm • tối thiểu 500 chữ) phân theo 6 chuyên đề CAVB2 CA4, có bộ đếm từ tự động và dàn ý chấm điểm.</p>
+            </div>
+          </div>
+          <div class="exam-toolbar-500">
+            <div class="search-code-group">
+              <input type="text" id="essay-bank-search" class="exam-search-input" placeholder="Tìm nhanh trong 451 đề Tự luận theo chủ đề hoặc số thứ tự..." />
+              <select id="essay-status-filter" class="exam-search-input" style="max-width:190px;flex:0 0 auto;">
+                <option value="all">Tất cả trạng thái</option>
+                <option value="saved">Đã viết / Có bài lưu</option>
+                <option value="unsaved">Chưa viết bài</option>
+              </select>
+              <button id="btn-random-essay" class="btn btn-secondary">🎲 Bốc ngẫu nhiên đề Tự luận</button>
+            </div>
+            <div class="exam-filter-meta">
+              <span id="essay-bank-summary">Hiển thị 451 đề Tự luận</span>
+            </div>
+          </div>
+          <div id="essay-topic-tabs" class="mcq-filter-tabs" style="margin-bottom:14px;flex-wrap:wrap;"></div>
+          <div id="essay-bank-list" class="cards-grid"></div>
+          <div id="essay-bank-pagination" class="pagination-bar"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: TOPIC PRACTICE ==================== -->
+      <section id="view-topic-practice" class="view hidden">
+        <div class="container section-block">
+          <div class="breadcrumb">
+            <button class="link-btn" data-view="home">← Về trang chủ</button>
+          </div>
+          <div class="section-heading">
+            <div>
+              <h1>Luyện Trắc Nghiệm Theo Chuyên Đề — Lý Luận Nhà Nước &amp; Pháp Luật</h1>
+              <p>Chọn chuyên đề để luyện tập nhanh, xem đáp án và giải thích chi tiết ngay sau từng câu.</p>
+            </div>
+          </div>
+          <div id="topic-cards-grid" class="cards-grid"></div>
+          <div id="topic-quiz-container" class="hidden"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: HISTORY ==================== -->
+      <section id="view-history" class="view hidden">
+        <div class="container section-block">
+          <div class="breadcrumb">
+            <button class="link-btn" data-view="home">← Về trang chủ</button>
+          </div>
+          <div class="section-heading">
+            <div>
+              <h1>Lịch Sử Bài Thi Đã Nộp</h1>
+              <p>Xem lại toàn bộ bài Tự luận, 60 câu Trắc nghiệm, đáp án chuẩn và giải thích pháp lý của các lần thi đã nộp.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btn-export-history" class="btn btn-outline btn-sm">⬇ Xuất sao lưu (.json)</button>
+              <button id="btn-import-history" class="btn btn-outline btn-sm">⬆ Nhập khôi phục (.json)</button>
+              <input type="file" id="import-history-file" accept=".json,application/json" class="hidden" />
+              <button id="btn-clear-history" class="btn btn-outline-danger btn-sm">Xóa tất cả</button>
+            </div>
+          </div>
+          <div id="history-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: PRE-EXAM CHECKIN (BCA SOFTWARE STYLE) ==================== -->
+      <section id="view-exam-checkin" class="view hidden">
+        <div class="container section-block">
+          <div class="breadcrumb">
+            <button class="link-btn" data-view="home">← Quay lại chọn mã đề khác</button>
+          </div>
+          <div class="checkin-card">
+            <div class="checkin-header">
+              <div class="checkin-seal">BỘ CÔNG AN • CỤC ĐÀO TẠO (MÔ PHỎNG)</div>
+              <h1>XÁC NHẬN THÔNG TIN THÍ SINH TRƯỚC KHI VÀO THI</h1>
+              <p>Kỳ thi đánh giá tuyển sinh Đại học chính quy tuyển mới (Văn bằng 2 CAND) trên máy tính</p>
+            </div>
+
+            <div class="checkin-body">
+              <div class="checkin-info-grid">
+                <div class="checkin-form-pane">
+                  <h3>Thông tin Thẻ dự thi</h3>
+                  <div class="form-field">
+                    <label for="chk-name">Họ và tên thí sinh</label>
+                    <input type="text" id="chk-name" value="NGUYỄN VĂN AN" />
+                  </div>
+                  <div class="form-row-2">
+                    <div class="form-field">
+                      <label for="chk-sbd">Số báo danh (SBD)</label>
+                      <input type="text" id="chk-sbd" value="BCA260418" />
+                    </div>
+                    <div class="form-field">
+                      <label for="chk-room">Phòng thi / Máy số</label>
+                      <input type="text" id="chk-room" value="P.04 - Máy 18" />
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label for="chk-school">Hội đồng thi / Trường CAND đăng ký</label>
+                    <select id="chk-school">
+                      <option value="Học viện An ninh nhân dân">Học viện An ninh nhân dân (C500)</option>
+                      <option value="Học viện Cảnh sát nhân dân">Học viện Cảnh sát nhân dân (CSND)</option>
+                      <option value="Trường ĐH An ninh nhân dân">Trường Đại học An ninh nhân dân (T04)</option>
+                      <option value="Trường ĐH Cảnh sát nhân dân">Trường Đại học Cảnh sát nhân dân (T05)</option>
+                      <option value="Học viện Chính trị CAND">Học viện Chính trị Công an nhân dân</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="checkin-exam-pane">
+                  <h3>Thông tin Đề thi được cấp</h3>
+                  <div class="assigned-code-box">
+                    <span>MÃ ĐỀ THI CỦA BẠN</span>
+                    <strong id="chk-exam-code">CA4-001</strong>
+                    <small id="chk-exam-essay-title">Nghị luận xã hội + Lý luận Nhà nước &amp; Pháp luật</small>
+                  </div>
+                  <ul class="checkin-rules">
+                    <li><strong>Phần I — Tự luận bắt buộc (30 điểm):</strong> Thời gian tối đa <strong>60 phút</strong>. Gõ trực tiếp trên máy tính, yêu cầu <strong>tối thiểu 500 chữ</strong>. Hết 60 phút hoặc bấm nộp, Phần I sẽ khóa tự động.</li>
+                    <li><strong>Phần II — Trắc nghiệm CA4 (70 điểm):</strong> Thời gian tối đa <strong>90 phút</strong>, gồm <strong>60 câu</strong> (Câu 1–48 đơn; 49–54 nhóm ngữ liệu; 55–60 trả lời ngắn).</li>
+                    <li><strong>Lưu ý:</strong> Trong chế độ thi chuẩn BCA, sau khi chuyển sang Phần II sẽ không thể quay lại sửa bài Tự luận Phần I.</li>
+                  </ul>
+                </div>
+              </div>
+
+              <label class="checkin-agree" for="chk-agree-box">
+                <input type="checkbox" id="chk-agree-box" checked />
+                <span>Tôi xác nhận đúng thông tin cá nhân trên Thẻ dự thi và sẵn sàng bắt đầu làm bài thi <strong>Phần I (Tự luận — 60 phút)</strong>.</span>
+              </label>
+
+              <div class="checkin-actions">
+                <button class="btn btn-outline" data-view="home">Chọn mã đề khác</button>
+                <button id="btn-confirm-start-exam" class="btn btn-danger btn-lg">
+                  Bắt đầu làm bài Phần I (Tự luận • 60:00) →
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: EXAM PHASE 1 (ESSAY FIRST) ==================== -->
+      <section id="view-exam-essay" class="view hidden">
+        <div class="container exam-workspace">
+          <div class="essay-layout">
+            <!-- Left column: Prompt & Guidelines -->
+            <aside class="essay-prompt-pane">
+              <div class="pane-header">
+                <span class="badge badge-crimson">PHẦN I: TỰ LUẬN BẮT BUỘC (30 ĐIỂM)</span>
+                <span class="time-hint">Gợi ý: 60 phút</span>
+              </div>
+              <h2 id="essay-topic-title">Đề bài nghị luận xã hội</h2>
+
+              <div class="stimulus-box">
+                <div class="stimulus-label">Ngữ liệu trích dẫn</div>
+                <blockquote id="essay-stimulus-text"></blockquote>
+                <cite id="essay-stimulus-source"></cite>
+              </div>
+
+              <div class="prompt-question-box">
+                <strong>Yêu cầu đề bài:</strong>
+                <p id="essay-question-text"></p>
+              </div>
+
+              <div class="essay-guidelines">
+                <h4>Quy định làm bài trên máy tính BCA</h4>
+                <ul>
+                  <li>Độ dài yêu cầu tối thiểu: <strong id="essay-min-words-label">500</strong> từ.</li>
+                  <li>Trình bày rõ bố cục 3 phần (Mở bài, Thân bài, Kết bài), lập luận chặt chẽ, liên hệ thực tiễn lực lượng CAND.</li>
+                  <li>Bắt buộc hoàn thành và nộp Phần I trước khi mở khóa Phần II (Trắc nghiệm 60 câu).</li>
+                </ul>
+              </div>
+
+              <div class="accordion-outline">
+                <button id="btn-toggle-outline" class="btn btn-outline btn-sm full-width">
+                  Xem gợi ý dàn ý (chỉ dùng khi tự ôn)
+                </button>
+                <div id="essay-outline-box" class="outline-content hidden"></div>
+              </div>
+            </aside>
+
+            <!-- Right column: Editor + Real-time Word Counter -->
+            <div class="essay-editor-pane">
+              <div class="editor-toolbar">
+                <div class="word-stats-bar" aria-live="polite">
+                  <div class="stat-pill stat-primary">
+                    <span>Số từ đã gõ:</span>
+                    <strong id="word-count-value">0</strong>
+                    <span class="stat-target">/ <span id="word-count-target">500</span> từ tối thiểu</span>
+                  </div>
+                  <div class="stat-pill">
+                    <span>Ký tự:</span>
+                    <strong id="char-count-value">0</strong>
+                  </div>
+                  <div class="stat-pill">
+                    <span>Đoạn văn:</span>
+                    <strong id="para-count-value">0</strong>
+                  </div>
+                </div>
+                <div id="word-status-badge" class="word-status-badge status-warn">
+                  Chưa đạt mốc 500 từ
+                </div>
+              </div>
+
+              <div class="word-progress-track" title="Tiến độ đạt mốc tối thiểu 500 từ">
+                <div id="word-progress-fill" class="word-progress-fill" style="width: 0%;"></div>
+              </div>
+
+              <div class="essay-pacing-pill" id="essay-pacing-pill">
+                <span>🎯 Bố cục gợi ý ≥ 500 từ: <strong>Mở bài</strong> (~80 từ) • <strong>Thân bài 3 luận điểm</strong> (~360 từ) • <strong>Kết bài</strong> (~60 từ)</span>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;margin-left:auto;">
+                  <button type="button" id="btn-insert-essay-template" class="btn btn-outline btn-sm hidden">📝 Chèn khung 3 phần</button>
+                  <button type="button" id="btn-essay-snapshots" class="btn btn-outline btn-sm">🕘 Phiên bản (<span id="snapshot-count-badge">0</span>)</button>
+                  <button type="button" id="btn-copy-essay" class="btn btn-outline btn-sm">📋 Sao chép bài</button>
+                  <button type="button" id="btn-download-essay" class="btn btn-outline btn-sm">⬇ Tải (.txt)</button>
+                  <button type="button" id="btn-print-essay" class="btn btn-outline btn-sm">🖨 In / PDF</button>
+                </div>
+              </div>
+
+              <div id="essay-smart-analyzer" class="essay-smart-analyzer"></div>
+
+              <textarea
+                id="essay-textarea"
+                class="essay-textarea"
+                placeholder="Nhập bài làm nghị luận xã hội của bạn tại đây... Hệ thống tự động đếm chính xác số từ tiếng Việt theo thời gian thực và tự lưu nháp."
+                spellcheck="false"
+              ></textarea>
+
+              <div class="editor-footer">
+                <div class="autosave-indicator">
+                  <span class="save-dot"></span>
+                  <span id="autosave-text">Sẵn sàng lưu nháp tự động</span>
+                </div>
+                <div class="editor-actions">
+                  <button id="btn-save-essay-only" class="btn btn-outline hidden">Lưu bài &amp; Xem bài mẫu</button>
+                  <button id="btn-submit-essay" class="btn btn-primary btn-lg">
+                    Nộp Tự luận &amp; Chuyển sang Trắc nghiệm →
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: EXAM PHASE 2 (MCQ 60 QUESTIONS) ==================== -->
+      <section id="view-exam-mcq" class="view hidden">
+        <div class="container exam-workspace">
+          <div class="mcq-layout">
+            <!-- Left / Main Question Area -->
+            <div class="mcq-main-pane">
+              <div class="mcq-section-banner">
+                <div>
+                  <span class="badge badge-navy">PHẦN II: TRẮC NGHIỆM CHUYÊN NGÀNH CA4 (70 ĐIỂM)</span>
+                  <h2 id="mcq-part-title">Phần A — Trắc nghiệm khách quan 4 lựa chọn (Câu 1 – 48)</h2>
+                </div>
+                <div class="mcq-progress-text">
+                  Đã trả lời: <strong id="mcq-answered-count">0</strong> / <strong id="mcq-total-count">60</strong> câu
+                </div>
+              </div>
+
+              <div class="mcq-filter-tabs" role="tablist">
+                <button class="filter-tab active" data-part="all">Tất cả (60)</button>
+                <button class="filter-tab" data-part="single">Dạng 1: 4 lựa chọn (1–48)</button>
+                <button class="filter-tab" data-part="group">Dạng 2: Nhóm ngữ liệu (49–54)</button>
+                <button class="filter-tab" data-part="short">Dạng 3: Trả lời ngắn (55–60)</button>
+              </div>
+
+              <!-- Current Question / Group Card -->
+              <div id="mcq-question-stage" class="mcq-question-stage"></div>
+
+              <div class="mcq-nav-footer">
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button id="btn-prev-q" class="btn btn-outline">← Câu trước</button>
+                  <button id="btn-clear-q" class="btn btn-outline">✕ Xóa chọn</button>
+                </div>
+                <button id="btn-flag-q" class="btn btn-outline-warning">⚑ Đánh dấu xem lại</button>
+                <button id="btn-next-q" class="btn btn-primary">Câu tiếp theo →</button>
+              </div>
+            </div>
+
+            <!-- Right Sidebar: Question Navigator -->
+            <aside class="mcq-sidebar">
+              <div class="sidebar-card">
+                <div class="sidebar-header">
+                  <h3>Bảng câu hỏi (60 câu)</h3>
+                  <span class="essay-locked-pill" id="essay-locked-badge">Phần I Tự luận: Đã nộp &amp; Khóa</span>
+                </div>
+
+                <div class="nav-legend">
+                  <span><i class="leg leg-current"></i> Đang xem</span>
+                  <span><i class="leg leg-done"></i> Đã làm</span>
+                  <span><i class="leg leg-flag"></i> Xem lại</span>
+                  <span><i class="leg leg-empty"></i> Chưa làm</span>
+                </div>
+
+                <div class="nav-group-label">Dạng 1: Câu 1 – 48 (4 lựa chọn)</div>
+                <div id="nav-grid-single" class="question-nav-grid"></div>
+
+                <div class="nav-group-label">Dạng 2: Câu 49 – 54 (Nhóm ngữ liệu)</div>
+                <div id="nav-grid-group" class="question-nav-grid"></div>
+
+                <div class="nav-group-label">Dạng 3: Câu 55 – 60 (Trả lời ngắn)</div>
+                <div id="nav-grid-short" class="question-nav-grid"></div>
+
+                <div class="sidebar-submit-area">
+                  <button id="btn-submit-exam" class="btn btn-danger full-width btn-lg">
+                    Nộp toàn bộ bài thi CA4
+                  </button>
+                  <p class="submit-note">Kiểm tra kỹ các câu trả lời ngắn (55–60) trước khi nộp bài.</p>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: SMART HUB (MISTAKES, FLASHCARDS, SEARCH, ANALYTICS) ==================== -->
+      <section id="view-smart-hub" class="view hidden">
+        <div class="container section-block">
+          <div class="breadcrumb">
+            <button class="link-btn" data-view="home">← Về trang chủ</button>
+          </div>
+          <div class="section-heading" style="margin-bottom:14px;">
+            <div>
+              <h1>Trung Tâm Ôn Luyện Thông Minh &amp; Phân Tích Năng Lực CA4</h1>
+              <p>Tổng hợp câu hay sai toàn hệ thống, Flashcard mốc pháp luật 2025–2026, tra cứu nhanh 3.031 câu hỏi và biểu đồ tiến bộ cá nhân.</p>
+            </div>
+          </div>
+          <div id="smart-hub-tabs" class="mcq-filter-tabs smart-hub-tabs" role="tablist">
+            <button class="filter-tab active" data-hub-tab="mistakes">🔥 Kho câu hay sai (<span id="hub-mistake-count">0</span>)</button>
+            <button class="filter-tab" data-hub-tab="flashcards">🃏 Flashcard ghi nhớ</button>
+            <button class="filter-tab" data-hub-tab="search">🔍 Tra cứu 3.031 câu</button>
+            <button class="filter-tab" data-hub-tab="analytics">📈 Phân tích năng lực</button>
+          </div>
+          <div id="smart-hub-stage"></div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW: EXAM RESULT & REVIEW ==================== -->
+      <section id="view-exam-result" class="view hidden">
+        <div class="container section-block">
+          <div id="result-summary-root"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Custom Modal Dialog -->
+    <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3 id="modal-title">Xác nhận</h3>
+          <button id="modal-close-x" class="modal-close" aria-label="Đóng">×</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+        <div id="modal-footer" class="modal-footer"></div>
+      </div>
+    </div>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong>Ôn Thi Tổ Hợp CA4 — Văn Bằng 2 Công An Nhân Dân</strong>
+          <p>Mô phỏng cấu trúc bài thi máy tính của Bộ Công an: 150 phút | 100 điểm (30đ Tự luận bắt buộc + 70đ Trắc nghiệm Lý luận Nhà nước &amp; Pháp luật).</p>
+        </div>
+        <div class="footer-note">
+          Lưu ý: Nội dung câu hỏi và đáp án phục vụ mục đích ôn tập, mô phỏng chuẩn cấu trúc tuyển sinh CAND.
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script src="data/ca4_bank.bundle.js" defer></script>
+  <script src="data/exams.js" defer></script>
+  <script src="js/app.js" defer></script>
+  <script src="js/upgrades.js" defer></script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
