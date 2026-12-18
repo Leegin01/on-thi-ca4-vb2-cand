@@ -46,11 +46,13 @@
     mistakeTopicFilter: 'all',
     mistakeDrill: null, // { items, idx, wrongAttempts, shortAttempts, passedCurrent, revealedAnswer, userVal }
     // Flashcard state
-    fcDeck: 'updates2025',
+    fcDeck: 'bca2026_1000',
     fcFilter: 'all',
-    fcOrder: null,
+    fcSubFilter: 'all',
+    fcSessionQueue: null,
     fcIdx: 0,
     fcFlipped: false,
+    fcShowOptions: false,
     // Search state
     searchQuery: '',
     searchTopic: 'all',
@@ -64,7 +66,9 @@
 
   let allQuestionsCache = null;
   let questionByKeyCache = null;
+  let questionByPromptCache = null;
   let searchIndexCache = null;
+  let bca1000DeckCache = null;
 
   function B() {
     return window.CA4_BRIDGE;
@@ -102,11 +106,25 @@
     }
   }
 
+  function fnv1aHash(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return (h >>> 0).toString(36);
+  }
+
   function makeQuestionKey(q) {
-    const norm = B().stripVietnameseAccents(String((q && q.prompt) || '').toLowerCase())
+    const promptNorm = B().stripVietnameseAccents(String((q && q.prompt) || '').toLowerCase())
       .replace(/[^a-z0-9]+/g, ' ')
       .trim();
-    return norm.slice(0, 180);
+    const tail = q && q.type === 'short'
+      ? B().stripVietnameseAccents(String(q.displayAnswer || '').toLowerCase()).trim()
+      : (Array.isArray(q && q.options) ? q.options.map((o) => B().stripVietnameseAccents(String(o || '').toLowerCase()).trim()).sort().join('|') : '');
+    const passNorm = q && q.passage ? B().stripVietnameseAccents(String(q.passage).toLowerCase()).slice(0, 80) : '';
+    const full = promptNorm + '||' + tail + '||' + passNorm;
+    return promptNorm.slice(0, 60) + '#' + fnv1aHash(full);
   }
 
   // ==================== THEME & AUDIO & SHORTCUTS ====================
@@ -324,6 +342,7 @@
     if (!bank) return;
     const list = [];
     const byKey = new Map();
+    const byPrompt = new Map();
 
     const addItem = (q, extra) => {
       if (!q || !q.prompt) return;
@@ -332,6 +351,11 @@
       item._qKey = key;
       list.push(item);
       if (!byKey.has(key)) byKey.set(key, item);
+      const pKey = B().stripVietnameseAccents(String(item.prompt || '').toLowerCase())
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim()
+        .slice(0, 180);
+      if (!byPrompt.has(pKey)) byPrompt.set(pKey, item);
     };
 
     (bank.singlePool || []).forEach((q, i) => addItem(q, { type: 'single', _uid: 'S-' + i }));
@@ -354,6 +378,7 @@
 
     allQuestionsCache = list;
     questionByKeyCache = byKey;
+    questionByPromptCache = byPrompt;
   }
 
   function getSearchIndex() {
@@ -450,11 +475,11 @@
       if (!p || !Array.isArray(p.mistakePrompts)) return;
       const ts = p.updatedAt ? new Date(p.updatedAt).getTime() : 1;
       p.mistakePrompts.forEach((prompt) => {
-        const key = B().stripVietnameseAccents(String(prompt || '').toLowerCase())
+        const pKey = B().stripVietnameseAccents(String(prompt || '').toLowerCase())
           .replace(/[^a-z0-9]+/g, ' ')
           .trim()
           .slice(0, 180);
-        const q = questionByKeyCache && questionByKeyCache.get(key);
+        const q = questionByPromptCache && questionByPromptCache.get(pKey);
         if (q) recordMiss(q, topicNames[tid] || 'Luyện chuyên đề', ts);
       });
     });
@@ -698,7 +723,143 @@
     }
   }
 
-  // ==================== FLASHCARD ENGINE ====================
+  // ==================== FLASHCARD ENGINE (1.000 CÂU CHUẨN 6/2026 BCA) ====================
+  function fcMulberry32(seed) {
+    let t = seed >>> 0;
+    return function () {
+      t += 0x6d2b79f5;
+      let r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function fcDeterministicShuffle(arr, seed) {
+    const copy = arr.slice();
+    const rng = fcMulberry32(seed);
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = copy[i];
+      copy[i] = copy[j];
+      copy[j] = tmp;
+    }
+    return copy;
+  }
+
+  function buildBca2026Deck1000() {
+    if (bca1000DeckCache) return bca1000DeckCache;
+    ensureBankIndexes();
+    const bank = window.CA4_MASTER_BANK;
+    if (!bank) return [];
+
+    const usedKeys = new Set();
+    const singlePicked = [];
+    const groupPicked = [];
+    const shortPicked = [];
+    const levelCounts = { 'Nhận biết': 0, 'Thông hiểu': 0, 'Vận dụng': 0 };
+    const singleTarget = { 'Nhận biết': 160, 'Thông hiểu': 240, 'Vận dụng': 400 }; // 20% - 30% - 50% of 800
+
+    const pushUnique = (targetArr, q, extra) => {
+      if (!q || !q.prompt) return false;
+      const item = Object.assign({}, q, extra || {});
+      const key = item._qKey || makeQuestionKey(item);
+      if (usedKeys.has(key)) return false;
+      usedKeys.add(key);
+      item._qKey = key;
+      targetArr.push(item);
+      return true;
+    };
+
+    // 1. Anchor with the 60 official questions from Đề tham khảo BCA 6/2026
+    const refQuestions = (window.CA4_OFFICIAL_REF_2026 && window.CA4_OFFICIAL_REF_2026.questions) || [];
+    refQuestions.forEach((rq, idx) => {
+      const extra = { _isRef2026: true, _uid: 'FC-REF-' + idx };
+      if (rq.type === 'short') {
+        pushUnique(shortPicked, rq, extra);
+      } else if (rq.type === 'group') {
+        pushUnique(groupPicked, rq, extra);
+      } else {
+        if (pushUnique(singlePicked, rq, extra)) {
+          if (levelCounts[rq.level] !== undefined) levelCounts[rq.level]++;
+        }
+      }
+    });
+
+    // 2. Fill Single-choice up to 800 (160 Nhận biết, 240 Thông hiểu, 400 Vận dụng)
+    // Prioritize 2025-2026 updates first, then deterministically balance Nhà nước học & Pháp luật học
+    const shuffledSingles = fcDeterministicShuffle(bank.singlePool || [], 20260601);
+    const single2025 = shuffledSingles.filter((q) => q.is2025Update);
+    const singleRegular = shuffledSingles.filter((q) => !q.is2025Update);
+    const orderedSingles = single2025.concat(singleRegular);
+
+    ['Nhận biết', 'Thông hiểu', 'Vận dụng'].forEach((lv) => {
+      for (let i = 0; i < orderedSingles.length && levelCounts[lv] < singleTarget[lv]; i++) {
+        const q = orderedSingles[i];
+        if (q.level !== lv) continue;
+        if (pushUnique(singlePicked, q, { type: 'single', _uid: 'FC-S-' + i })) {
+          levelCounts[lv]++;
+        }
+      }
+    });
+
+    // Fallback if any level came short
+    for (let i = 0; i < orderedSingles.length && singlePicked.length < 800; i++) {
+      pushUnique(singlePicked, orderedSingles[i], { type: 'single', _uid: 'FC-SF-' + i });
+    }
+
+    // 3. Fill Group-passage up to 100 (10%) keeping passage questions grouped together
+    const shuffledGroups = fcDeterministicShuffle(bank.groupPool || [], 20260602);
+    const orderedGroups = shuffledGroups
+      .filter((g) => g.is2025Update)
+      .concat(shuffledGroups.filter((g) => !g.is2025Update));
+
+    for (let gi = 0; gi < orderedGroups.length && groupPicked.length < 100; gi++) {
+      const g = orderedGroups[gi];
+      const gQs = g.questions || [];
+      for (let qi = 0; qi < gQs.length && groupPicked.length < 100; qi++) {
+        pushUnique(groupPicked, gQs[qi], {
+          type: 'group',
+          groupTitle: g.groupTitle,
+          passage: g.passage,
+          is2025Update: Boolean(gQs[qi].is2025Update || g.is2025Update),
+          _uid: 'FC-G-' + gi + '-' + qi
+        });
+      }
+    }
+
+    // 4. Fill Short-answer up to 100 (10%), prioritizing 2025-2026 updates & "nhận định đúng" items
+    const shuffledShort = fcDeterministicShuffle(bank.shortPool || [], 20260603);
+    const isCountPattern = (q) => /bao nhiêu nhận định|nhận định đúng/i.test(q.prompt || '');
+    const orderedShort = shuffledShort
+      .filter((q) => q.is2025Update || isCountPattern(q))
+      .concat(shuffledShort.filter((q) => !q.is2025Update && !isCountPattern(q)));
+
+    for (let si = 0; si < orderedShort.length && shortPicked.length < 100; si++) {
+      pushUnique(shortPicked, orderedShort[si], { type: 'short', _uid: 'FC-T-' + si });
+    }
+
+    // Order cards cleanly: 60 official BCA 6/2026 anchor cards first, then structured remaining cards
+    const allPicked = singlePicked.concat(groupPicked, shortPicked);
+    const refFirst = allPicked.filter((q) => q._isRef2026);
+    const restSingle = singlePicked.filter((q) => !q._isRef2026);
+    const restGroup = groupPicked.filter((q) => !q._isRef2026);
+    const restShort = shortPicked.filter((q) => !q._isRef2026);
+
+    bca1000DeckCache = refFirst.concat(restSingle, restGroup, restShort);
+    return bca1000DeckCache;
+  }
+
+  function getFlashcardEntry(progMap, qKey) {
+    const raw = progMap[qKey];
+    if (!raw) return { status: 'new', reps: 0, dueAt: 0 };
+    if (typeof raw === 'string') return { status: raw, reps: raw === 'mastered' ? 1 : 0, dueAt: 0 };
+    return {
+      status: raw.status || 'new',
+      reps: Number(raw.reps) || 0,
+      dueAt: Number(raw.dueAt) || 0
+    };
+  }
+
   function getStarredMap() {
     return readJsonStorage(STORAGE_STARRED_KEY, {});
   }
@@ -726,6 +887,7 @@
   function getFlashcardDeckItems(deckId) {
     ensureBankIndexes();
     const list = allQuestionsCache || [];
+    if (deckId === 'bca2026_1000') return buildBca2026Deck1000();
     if (deckId === 'updates2025') return list.filter((q) => q.is2025Update);
     if (deckId === 'short') return list.filter((q) => q.type === 'short');
     if (deckId === 'mistakes') return getMistakeStats().all.filter((m) => !m.isResolved).map((m) => m.question);
@@ -733,32 +895,64 @@
       const starred = getStarredMap();
       return list.filter((q) => Boolean(starred[q._qKey]));
     }
-    return list.filter((q) => q.type === 'single').slice(0, 200);
+    return list.filter((q) => q.type === 'single').slice(0, 500);
   }
 
   function getFilteredFlashcardItems() {
     const progMap = getFlashcardProgressMap();
     const rawItems = getFlashcardDeckItems(upState.fcDeck);
-    const filtered = rawItems.filter((q) => {
-      const status = progMap[q._qKey] || 'new';
-      if (upState.fcFilter === 'todo') return status !== 'mastered';
-      if (upState.fcFilter === 'mastered') return status === 'mastered';
+
+    // Apply optional session queue order if user clicked shuffle or SRS re-queued a card
+    let ordered = rawItems;
+    if (upState.fcSessionQueue && upState.fcSessionQueue.deck === upState.fcDeck) {
+      const byKey = new Map(rawItems.map((q) => [q._qKey, q]));
+      const rebuilt = [];
+      upState.fcSessionQueue.keys.forEach((k) => {
+        const item = byKey.get(k);
+        if (item) {
+          rebuilt.push(item);
+          byKey.delete(k);
+        }
+      });
+      byKey.forEach((item) => rebuilt.push(item));
+      ordered = rebuilt;
+    }
+
+    const subFiltered = ordered.filter((q) => {
+      if (upState.fcSubFilter === 'single') return q.type === 'single';
+      if (upState.fcSubFilter === 'group') return q.type === 'group';
+      if (upState.fcSubFilter === 'short') return q.type === 'short';
+      if (upState.fcSubFilter === '2025') return Boolean(q.is2025Update);
+      if (upState.fcSubFilter === 'ref2026') return Boolean(q._isRef2026);
       return true;
     });
-    return { rawItems, filtered, progMap };
+
+    const filtered = subFiltered.filter((q) => {
+      const entry = getFlashcardEntry(progMap, q._qKey);
+      if (upState.fcFilter === 'todo') return entry.status !== 'mastered';
+      if (upState.fcFilter === 'review') return entry.status === 'learning' || entry.status === 'review';
+      if (upState.fcFilter === 'mastered') return entry.status === 'mastered';
+      return true;
+    });
+    return { rawItems, subFiltered, filtered, progMap };
   }
 
   function renderFlashcardTab(stage) {
     const esc = B().escapeHtml;
-    const { rawItems, filtered, progMap } = getFilteredFlashcardItems();
+    const { rawItems, subFiltered, filtered, progMap } = getFilteredFlashcardItems();
 
-    const masteredCount = rawItems.filter((q) => progMap[q._qKey] === 'mastered').length;
+    const masteredCount = rawItems.filter((q) => getFlashcardEntry(progMap, q._qKey).status === 'mastered').length;
+    const reviewCount = rawItems.filter((q) => {
+      const st = getFlashcardEntry(progMap, q._qKey).status;
+      return st === 'learning' || st === 'review';
+    }).length;
+    const isBca1000 = upState.fcDeck === 'bca2026_1000';
 
     let cardHtml = '';
     if (!filtered.length) {
       cardHtml = `
         <div class="panel" style="text-align:center;">
-          ${rawItems.length === 0 ? 'Bộ thẻ này hiện đang trống. Hãy làm bài hoặc đánh dấu ☆ từ mục Tra cứu để thêm thẻ!' : 'Bạn đã thuộc hết tất cả thẻ trong bộ lọc này!'}
+          ${rawItems.length === 0 ? 'Bộ thẻ này hiện đang trống. Hãy làm bài hoặc đánh dấu ☆ từ mục Tra cứu để thêm thẻ!' : 'Không có thẻ nào trong bộ lọc hiện tại — bạn đã thuộc hết phần này!'}
         </div>
       `;
     } else {
@@ -770,33 +964,64 @@
           ? q.displayAnswer
           : `${letters[q.answer]}. ${(q.options && q.options[q.answer]) || ''}`;
       const anchors = B().extractMemoryAnchors(q);
-      const status = progMap[q._qKey] || 'new';
+      const entry = getFlashcardEntry(progMap, q._qKey);
+      const status = entry.status;
       const statusBadge =
         status === 'mastered'
-          ? '<span class="badge badge-emerald">Đã thuộc</span>'
+          ? `<span class="badge badge-emerald">Đã thuộc (${entry.reps} lượt)</span>`
           : status === 'review'
           ? '<span class="badge badge-gold">Cần ôn lại</span>'
+          : status === 'learning'
+          ? '<span class="badge badge-crimson">Chưa nhớ — Ôn sớm</span>'
           : '<span class="badge badge-navy">Thẻ mới</span>';
+
+      const typeLabel = q.type === 'short' ? 'Dạng 3: Trả lời ngắn' : q.type === 'group' ? 'Dạng 2: Ngữ liệu' : 'Dạng 1: 4 lựa chọn';
+      const optionsPreviewHtml =
+        q.type !== 'short' && Array.isArray(q.options) && upState.fcShowOptions
+          ? `<div class="options-list" style="margin:10px 0 4px;gap:6px;">
+              ${q.options
+                .map(
+                  (o, oi) => `<div class="option-item is-readonly" style="padding:7px 10px;font-size:13px;"><span class="option-letter">${letters[oi]}</span><span>${esc(o)}</span></div>`
+                )
+                .join('')}
+            </div>`
+          : '';
 
       cardHtml = `
         <div class="flashcard-wrap">
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#64748b;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#64748b;">
             <span>Thẻ <strong>${upState.fcIdx + 1} / ${filtered.length}</strong> • Bấm vào thẻ hoặc phím <code>Space</code> để lật</span>
-            ${statusBadge}
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input type="number" id="fc-jump-input" class="topic-jump-input" min="1" max="${filtered.length}" value="${upState.fcIdx + 1}" style="width:72px;" />
+              <button id="btn-fc-jump" class="btn btn-outline btn-sm">Đến</button>
+              ${statusBadge}
+            </div>
           </div>
           <div class="flashcard-scene">
             <div id="fc-card-el" class="flashcard-card ${upState.fcFlipped ? 'is-flipped' : ''}">
               <div class="flashcard-face is-front">
-                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                  <span class="badge badge-navy">${esc(q.topic || 'CA4')} • ${esc(q.level || '')}</span>
-                  ${q.is2025Update ? '<span class="badge badge-gold">Cập nhật 2025–2026</span>' : ''}
+                <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <span class="badge badge-navy">${esc(q.topic || 'CA4')} • ${esc(q.level || '')}</span>
+                    <span class="badge" style="background:var(--slate-100);color:var(--slate-700);">${esc(typeLabel)}</span>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    ${q._isRef2026 ? '<span class="badge badge-crimson">Đề 6/2026 BCA</span>' : ''}
+                    ${q.is2025Update ? '<span class="badge badge-gold">Cập nhật 2025–2026</span>' : ''}
+                  </div>
                 </div>
                 <div>
-                  ${q.passage ? `<p style="font-size:12.8px;color:#64748b;margin:8px 0;"><em>Ngữ liệu: ${esc(q.passage.slice(0, 220))}${q.passage.length > 220 ? '...' : ''}</em></p>` : ''}
+                  ${q.passage ? `<p style="font-size:12.8px;color:#64748b;margin:8px 0;"><em>Ngữ liệu: ${esc(q.passage.slice(0, 260))}${q.passage.length > 260 ? '...' : ''}</em></p>` : ''}
                   <div class="flashcard-prompt">${esc(q.prompt)}</div>
+                  ${optionsPreviewHtml}
                 </div>
-                <div style="font-size:12.5px;color:#64748b;">
-                  ${anchors.length ? 'Từ khóa neo: ' + anchors.map((a) => `<span class="memory-tag">${esc(a)}</span>`).join(' ') : 'Nhấn để xem đáp án &amp; giải thích pháp lý'}
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:#64748b;">
+                  <div>${anchors.length ? 'Từ khóa neo: ' + anchors.map((a) => `<span class="memory-tag">${esc(a)}</span>`).join(' ') : 'Nhấn để xem đáp án &amp; giải thích pháp lý'}</div>
+                  ${
+                    q.type !== 'short'
+                      ? `<button type="button" id="btn-fc-toggle-opts" class="btn btn-outline btn-sm">${upState.fcShowOptions ? '🙈 Ẩn A/B/C/D' : '👁 Xem 4 phương án'}</button>`
+                      : ''
+                  }
                 </div>
               </div>
               <div class="flashcard-face is-back">
@@ -808,7 +1033,10 @@
                   <div class="flashcard-answer-box">${esc(coreAns)}</div>
                   <p style="margin:0;font-size:13.8px;line-height:1.6;">${esc(q.explanation || '')}</p>
                 </div>
-                <div style="font-size:12px;color:#64748b;">Đánh giá mức độ ghi nhớ của bạn bằng 3 nút bên dưới.</div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#64748b;">
+                  <span>Chọn mức độ nhớ (1–3) để Spaced Repetition tự xếp lịch ôn lại.</span>
+                  <button type="button" class="btn btn-outline btn-sm" data-star-q="${esc(q._qKey)}">${isStarredQuestion(q._qKey) ? '★ Đã lưu' : '☆ Lưu thẻ'}</button>
+                </div>
               </div>
             </div>
           </div>
@@ -819,7 +1047,7 @@
               <button id="btn-fc-next" class="btn btn-outline btn-sm">Sau →</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-outline-danger btn-sm" data-fc-rate="learning" data-fc-key="${esc(q._qKey)}">1. Chưa nhớ</button>
+              <button class="btn btn-outline-danger btn-sm" data-fc-rate="learning" data-fc-key="${esc(q._qKey)}">1. Chưa nhớ (lặp sớm)</button>
               <button class="btn btn-secondary btn-sm" data-fc-rate="review" data-fc-key="${esc(q._qKey)}">2. Cần ôn lại</button>
               <button class="btn btn-primary btn-sm" data-fc-rate="mastered" data-fc-key="${esc(q._qKey)}">3. Đã thuộc ✓</button>
             </div>
@@ -828,32 +1056,60 @@
       `;
     }
 
+    const deckMetaText = isBca1000
+      ? `Chuẩn cấu trúc <strong>Đề 6/2026 BCA</strong>: <strong>800 câu 4 lựa chọn</strong> (20% Biết • 30% Hiểu • 50% Vận dụng) + <strong>100 câu nhóm ngữ liệu</strong> + <strong>100 câu trả lời ngắn</strong> • Đã thuộc: <strong>${masteredCount}/1000</strong>`
+      : `Bộ hiện tại: <strong>${masteredCount}/${rawItems.length}</strong> thẻ đã thuộc.`;
+
     stage.innerHTML = `
       <div class="panel" style="margin-bottom:16px;">
         <div class="section-heading" style="margin-bottom:12px;">
           <div>
             <h2 style="margin:0 0 4px;">Flashcard Ghi Nhớ Siêu Tốc (Spaced Repetition)</h2>
-            <p style="margin:0;">Bộ hiện tại: <strong>${masteredCount}/${rawItems.length}</strong> thẻ đã thuộc.</p>
+            <p style="margin:0;">${deckMetaText}</p>
           </div>
-          <button id="btn-fc-shuffle" class="btn btn-outline btn-sm">🔀 Trộn ngẫu nhiên</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="btn-fc-shuffle" class="btn btn-outline btn-sm">🔀 Trộn ngẫu nhiên</button>
+            <button id="btn-fc-reset-order" class="btn btn-outline btn-sm" title="Khôi phục thứ tự chuẩn ban đầu">↺ Thứ tự chuẩn</button>
+          </div>
         </div>
-        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;flex-direction:column;gap:10px;">
           <div class="mcq-filter-tabs" style="margin:0;">
+            <button class="filter-tab ${upState.fcDeck === 'bca2026_1000' ? 'active' : ''}" data-fc-deck="bca2026_1000">🎯 1.000 câu Chuẩn 6/2026 BCA</button>
             <button class="filter-tab ${upState.fcDeck === 'updates2025' ? 'active' : ''}" data-fc-deck="updates2025">Pháp luật 2025–2026</button>
             <button class="filter-tab ${upState.fcDeck === 'short' ? 'active' : ''}" data-fc-deck="short">Trả lời ngắn (55–60)</button>
             <button class="filter-tab ${upState.fcDeck === 'mistakes' ? 'active' : ''}" data-fc-deck="mistakes">Từ Kho câu sai</button>
             <button class="filter-tab ${upState.fcDeck === 'starred' ? 'active' : ''}" data-fc-deck="starred">Đã lưu ☆</button>
-            <button class="filter-tab ${upState.fcDeck === 'core' ? 'active' : ''}" data-fc-deck="core">Lý luận cốt lõi</button>
+            <button class="filter-tab ${upState.fcDeck === 'core' ? 'active' : ''}" data-fc-deck="core">Lý luận cốt lõi (500)</button>
           </div>
-          <div class="mcq-filter-tabs" style="margin:0;">
-            <button class="filter-tab ${upState.fcFilter === 'all' ? 'active' : ''}" data-fc-filter="all">Tất cả (${rawItems.length})</button>
-            <button class="filter-tab ${upState.fcFilter === 'todo' ? 'active' : ''}" data-fc-filter="todo">Chưa thuộc (${rawItems.length - masteredCount})</button>
-            <button class="filter-tab ${upState.fcFilter === 'mastered' ? 'active' : ''}" data-fc-filter="mastered">Đã thuộc (${masteredCount})</button>
+          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div class="mcq-filter-tabs" style="margin:0;">
+              <button class="filter-tab ${upState.fcSubFilter === 'all' ? 'active' : ''}" data-fc-sub="all">Mọi dạng (${rawItems.length})</button>
+              <button class="filter-tab ${upState.fcSubFilter === 'ref2026' ? 'active' : ''}" data-fc-sub="ref2026">Đề gốc 6/2026</button>
+              <button class="filter-tab ${upState.fcSubFilter === 'single' ? 'active' : ''}" data-fc-sub="single">Dạng 1 (1–48)</button>
+              <button class="filter-tab ${upState.fcSubFilter === 'group' ? 'active' : ''}" data-fc-sub="group">Dạng 2 (49–54)</button>
+              <button class="filter-tab ${upState.fcSubFilter === 'short' ? 'active' : ''}" data-fc-sub="short">Dạng 3 (55–60)</button>
+              <button class="filter-tab ${upState.fcSubFilter === '2025' ? 'active' : ''}" data-fc-sub="2025">Mốc 2025–2026</button>
+            </div>
+            <div class="mcq-filter-tabs" style="margin:0;">
+              <button class="filter-tab ${upState.fcFilter === 'all' ? 'active' : ''}" data-fc-filter="all">Tất cả (${subFiltered.length})</button>
+              <button class="filter-tab ${upState.fcFilter === 'todo' ? 'active' : ''}" data-fc-filter="todo">Chưa thuộc (${subFiltered.filter((q) => getFlashcardEntry(progMap, q._qKey).status !== 'mastered').length})</button>
+              <button class="filter-tab ${upState.fcFilter === 'review' ? 'active' : ''}" data-fc-filter="review">Cần ôn (${reviewCount})</button>
+              <button class="filter-tab ${upState.fcFilter === 'mastered' ? 'active' : ''}" data-fc-filter="mastered">Đã thuộc (${masteredCount})</button>
+            </div>
           </div>
         </div>
       </div>
       ${cardHtml}
     `;
+    const jumpInp = $('fc-jump-input');
+    if (jumpInp) {
+      jumpInp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          const btn = $('btn-fc-jump');
+          if (btn) btn.click();
+        }
+      });
+    }
   }
 
   // ==================== GLOBAL QUESTION SEARCH (3.031+ QUESTIONS) ====================
@@ -1146,7 +1402,8 @@
       `;
     }
 
-    const totalFcMastered = Object.values(getFlashcardProgressMap()).filter((v) => v === 'mastered').length;
+    const fcProgMap = getFlashcardProgressMap();
+    const totalFcMastered = Object.keys(fcProgMap).filter((k) => getFlashcardEntry(fcProgMap, k).status === 'mastered').length;
     const savedEssays = B().getSavedEssaysList();
     const qualifiedEssays = savedEssays.filter((e) => e.wordCount >= 500).length;
 
@@ -1802,9 +2059,28 @@
       }
 
       // Flashcard actions
+      if (e.target.closest('#btn-fc-toggle-opts')) {
+        upState.fcShowOptions = !upState.fcShowOptions;
+        renderSmartHub();
+        return;
+      }
+
       const fcDeckBtn = e.target.closest('[data-fc-deck]');
       if (fcDeckBtn) {
         upState.fcDeck = fcDeckBtn.dataset.fcDeck;
+        upState.fcSubFilter = 'all';
+        upState.fcFilter = 'all';
+        upState.fcSessionQueue = null;
+        upState.fcIdx = 0;
+        upState.fcFlipped = false;
+        upState.fcShowOptions = false;
+        renderSmartHub();
+        return;
+      }
+
+      const fcSubBtn = e.target.closest('[data-fc-sub]');
+      if (fcSubBtn) {
+        upState.fcSubFilter = fcSubBtn.dataset.fcSub || 'all';
         upState.fcIdx = 0;
         upState.fcFlipped = false;
         renderSmartHub();
@@ -1817,6 +2093,18 @@
         upState.fcIdx = 0;
         upState.fcFlipped = false;
         renderSmartHub();
+        return;
+      }
+
+      if (e.target.closest('#btn-fc-jump')) {
+        const inp = $('fc-jump-input');
+        const { filtered } = getFilteredFlashcardItems();
+        const targetNum = parseInt(inp && inp.value, 10);
+        if (!isNaN(targetNum) && targetNum >= 1 && targetNum <= filtered.length) {
+          upState.fcIdx = targetNum - 1;
+          upState.fcFlipped = false;
+          renderSmartHub();
+        }
         return;
       }
 
@@ -1848,13 +2136,30 @@
       }
 
       if (e.target.closest('#btn-fc-shuffle')) {
-        const { filtered } = getFilteredFlashcardItems();
-        if (filtered.length) {
-          upState.fcIdx = Math.floor(Math.random() * filtered.length);
+        const { rawItems } = getFilteredFlashcardItems();
+        if (rawItems.length) {
+          const keys = rawItems.map((q) => q._qKey);
+          for (let i = keys.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const tmp = keys[i];
+            keys[i] = keys[j];
+            keys[j] = tmp;
+          }
+          upState.fcSessionQueue = { deck: upState.fcDeck, keys: keys };
+          upState.fcIdx = 0;
           upState.fcFlipped = false;
           renderSmartHub();
-          B().showToast('Đã chọn ngẫu nhiên thẻ ghi nhớ.');
+          B().showToast(`Đã xáo trộn ${rawItems.length} thẻ ghi nhớ.`);
         }
+        return;
+      }
+
+      if (e.target.closest('#btn-fc-reset-order')) {
+        upState.fcSessionQueue = null;
+        upState.fcIdx = 0;
+        upState.fcFlipped = false;
+        renderSmartHub();
+        B().showToast('Đã khôi phục thứ tự chuẩn Đề 6/2026 BCA.');
         return;
       }
 
@@ -1863,10 +2168,43 @@
         const key = fcRateBtn.dataset.fcKey;
         const rate = fcRateBtn.dataset.fcRate;
         const map = getFlashcardProgressMap();
-        map[key] = rate;
+        const prev = getFlashcardEntry(map, key);
+        const now = Date.now();
+        let nextEntry;
+        if (rate === 'learning') {
+          nextEntry = { status: 'learning', reps: 0, dueAt: now + 60 * 1000 };
+        } else if (rate === 'review') {
+          nextEntry = { status: 'review', reps: Math.max(1, prev.reps), dueAt: now + 10 * 60 * 1000 };
+        } else {
+          const nextReps = prev.reps + 1;
+          const days = Math.pow(2, Math.min(5, nextReps - 1));
+          nextEntry = { status: 'mastered', reps: nextReps, dueAt: now + days * 24 * 60 * 60 * 1000 };
+        }
+        map[key] = nextEntry;
         writeJsonStorage(STORAGE_FLASHCARD_KEY, map);
         recordDailyActivity('flashcard', 1);
-        upState.fcIdx++;
+
+        // Spaced repetition session re-queuing for 'learning' and 'review'
+        if (rate === 'learning' || rate === 'review') {
+          const { rawItems } = getFilteredFlashcardItems();
+          const curKeys =
+            upState.fcSessionQueue && upState.fcSessionQueue.deck === upState.fcDeck
+              ? upState.fcSessionQueue.keys.slice()
+              : rawItems.map((q) => q._qKey);
+          const pos = curKeys.indexOf(key);
+          if (pos >= 0) {
+            curKeys.splice(pos, 1);
+            const offset = rate === 'learning' ? 4 : 14;
+            const insertAt = Math.min(curKeys.length, pos + offset);
+            curKeys.splice(insertAt, 0, key);
+            upState.fcSessionQueue = { deck: upState.fcDeck, keys: curKeys };
+          }
+          if (upState.fcFilter === 'review') upState.fcIdx++;
+        } else {
+          if (upState.fcFilter !== 'todo' && upState.fcFilter !== 'review') {
+            upState.fcIdx++;
+          }
+        }
         upState.fcFlipped = false;
         renderSmartHub();
         return;
