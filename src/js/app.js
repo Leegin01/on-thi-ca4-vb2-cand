@@ -493,8 +493,11 @@
       btn.classList.toggle('active', btn.dataset.view === viewName);
     });
 
+    const prevView = state.currentView;
     state.currentView = viewName;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (prevView !== viewName) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
 
     if (viewName === 'home') renderExamDirectory();
     if (viewName === 'history') renderHistoryView();
@@ -509,7 +512,7 @@
         renderTopicCards();
       }
     }
-    emitCA4Event('ca4:view-changed', { viewName });
+    emitCA4Event('ca4:view-changed', { viewName, prevView });
   }
 
   // ==================== 800 EXAM DIRECTORY ====================
@@ -1440,8 +1443,9 @@
         $('mcq-answered-count').textContent = String(ansCount);
         const unansBadge = $('mcq-unanswered-badge');
         if (unansBadge) unansBadge.textContent = String(state.activeExam.questions.length - ansCount);
-        renderMcqNavigator();
-        saveDraft();
+        const navBtn = document.querySelector(`[data-jump-idx="${state.currentQuestionIndex}"]`);
+        if (navBtn) navBtn.classList.toggle('done', isQuestionAnswered(q));
+        scheduleSaveDraft();
       });
     } else {
       stage.querySelectorAll('.opt-elim-btn').forEach((btn) => {

@@ -3239,3 +3239,34 @@ html[data-theme="dark"] .ca4-highlight {
   font-size: 12px;
   font-weight: 600;
 }
+
+/* ==================== PERFORMANCE & SMOOTHNESS OPTIMIZATIONS ==================== */
+.exam-card,
+.review-question-item,
+.history-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 220px;
+}
+
+.view.active,
+.modal-card,
+.toast {
+  will-change: transform, opacity;
+}
+
+@media (max-width: 720px) {
+  .tts-floating-bar {
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    gap: 8px;
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .sw-update-banner {
+    width: calc(100% - 20px);
+    left: 10px;
+    transform: none;
+  }
+}

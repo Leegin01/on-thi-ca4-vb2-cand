@@ -333,6 +333,7 @@
           const fc = Math.max(3, Math.min(100, parseInt($('goal-fc-input').value, 10) || 10));
           writeJsonStorage(STORAGE_GOALS_KEY, { dailyMcq: mcq, dailyEssayOrFc: fc });
           renderDailyGoalStrip();
+          B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'goals' });
           B().showToast('Đã cập nhật mục tiêu ôn tập hàng ngày.');
         }
       }
@@ -418,6 +419,7 @@
     }
     writeJsonStorage(STORAGE_RESOLVED_MISTAKES_KEY, map);
     updateMistakeBadges();
+    B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'mistakes' });
   }
 
   function buildGlobalMistakeBank() {
@@ -893,6 +895,7 @@
       B().showToast('Đã lưu câu hỏi vào bộ Flashcard cá nhân!');
     }
     writeJsonStorage(STORAGE_STARRED_KEY, map);
+    B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'starred' });
   }
 
   function getFlashcardProgressMap() {
@@ -1129,7 +1132,7 @@
   }
 
   // ==================== GLOBAL QUESTION SEARCH (3.031+ QUESTIONS) ====================
-  function renderSearchTab(stage) {
+  function updateSearchResultsDom(stage) {
     const esc = B().escapeHtml;
     const idxList = getSearchIndex();
     const qNorm = B().stripVietnameseAccents(upState.searchQuery.trim().toLowerCase());
@@ -1205,7 +1208,6 @@
           .join('')
       : '<div class="panel" style="text-align:center;">Không tìm thấy câu hỏi nào phù hợp từ khóa.</div>';
 
-    // Pagination HTML
     let pagHtml = '';
     if (totalPages > 1) {
       pagHtml = `
@@ -1217,71 +1219,78 @@
       `;
     }
 
-    stage.innerHTML = `
-      <div class="exam-toolbar-500">
-        <div class="search-code-group" style="width:100%;">
-          <input type="text" id="hub-search-input" class="exam-search-input" value="${esc(upState.searchQuery)}" placeholder="Tra cứu nhanh từ khóa, số hiệu văn bản (vd: 203/2025, NQ 66, giả định, 34 tỉnh)..." />
-          <select id="hub-search-topic" class="exam-search-input" style="max-width:170px;flex:0 0 auto;">
-            <option value="all" ${upState.searchTopic === 'all' ? 'selected' : ''}>Mọi chuyên đề</option>
-            <option value="Nhà nước học" ${upState.searchTopic === 'Nhà nước học' ? 'selected' : ''}>Nhà nước học</option>
-            <option value="Pháp luật học" ${upState.searchTopic === 'Pháp luật học' ? 'selected' : ''}>Pháp luật học</option>
-          </select>
-          <select id="hub-search-type" class="exam-search-input" style="max-width:165px;flex:0 0 auto;">
-            <option value="all" ${upState.searchType === 'all' ? 'selected' : ''}>Mọi dạng câu</option>
-            <option value="single" ${upState.searchType === 'single' ? 'selected' : ''}>4 lựa chọn</option>
-            <option value="group" ${upState.searchType === 'group' ? 'selected' : ''}>Nhóm ngữ liệu</option>
-            <option value="short" ${upState.searchType === 'short' ? 'selected' : ''}>Trả lời ngắn</option>
-          </select>
-          <select id="hub-search-level" class="exam-search-input" style="max-width:155px;flex:0 0 auto;">
-            <option value="all" ${upState.searchLevel === 'all' ? 'selected' : ''}>Mọi mức độ</option>
-            <option value="Nhận biết" ${upState.searchLevel === 'Nhận biết' ? 'selected' : ''}>Nhận biết</option>
-            <option value="Thông hiểu" ${upState.searchLevel === 'Thông hiểu' ? 'selected' : ''}>Thông hiểu</option>
-            <option value="Vận dụng" ${upState.searchLevel === 'Vận dụng' ? 'selected' : ''}>Vận dụng</option>
-          </select>
-        </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:10px;flex-wrap:wrap;">
-          <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;cursor:pointer;">
-            <input type="checkbox" id="hub-search-2025" ${upState.searchOnly2025 ? 'checked' : ''} />
-            Chỉ lọc câu cập nhật pháp luật 2025–2026
-          </label>
-          <span class="exam-filter-meta">Tìm thấy <strong>${filtered.length}</strong> / ${idxList.length} câu hỏi</span>
-        </div>
-      </div>
-      ${cardsHtml}
-      ${pagHtml}
-    `;
+    const metaEl = $('hub-search-meta');
+    if (metaEl) metaEl.innerHTML = `Tìm thấy <strong>${filtered.length}</strong> / ${idxList.length} câu hỏi`;
+    const resEl = $('hub-search-results');
+    if (resEl) resEl.innerHTML = cardsHtml + pagHtml;
+  }
 
-    const inp = $('hub-search-input');
-    if (inp) {
-      let t = null;
-      inp.addEventListener('input', (e) => {
-        upState.searchQuery = e.target.value;
-        upState.searchPage = 1;
-        if (t) clearTimeout(t);
-        t = setTimeout(() => {
-          renderSearchTab(stage);
-          const newInp = $('hub-search-input');
-          if (newInp) {
-            newInp.focus();
-            newInp.setSelectionRange(newInp.value.length, newInp.value.length);
-          }
-        }, 180);
-      });
-    }
-    const bindSel = (id, key) => {
-      const el = $(id);
-      if (el) {
-        el.addEventListener('change', (e) => {
-          upState[key] = key === 'searchOnly2025' ? e.target.checked : e.target.value;
+  function renderSearchTab(stage) {
+    const esc = B().escapeHtml;
+    const hasShell = Boolean($('hub-search-input') && $('hub-search-results'));
+    if (!hasShell) {
+      stage.innerHTML = `
+        <div class="exam-toolbar-500">
+          <div class="search-code-group" style="width:100%;">
+            <input type="text" id="hub-search-input" class="exam-search-input" value="${esc(upState.searchQuery)}" placeholder="Tra cứu nhanh từ khóa, số hiệu văn bản (vd: 203/2025, NQ 66, giả định, 34 tỉnh)..." />
+            <select id="hub-search-topic" class="exam-search-input" style="max-width:170px;flex:0 0 auto;">
+              <option value="all" ${upState.searchTopic === 'all' ? 'selected' : ''}>Mọi chuyên đề</option>
+              <option value="Nhà nước học" ${upState.searchTopic === 'Nhà nước học' ? 'selected' : ''}>Nhà nước học</option>
+              <option value="Pháp luật học" ${upState.searchTopic === 'Pháp luật học' ? 'selected' : ''}>Pháp luật học</option>
+            </select>
+            <select id="hub-search-type" class="exam-search-input" style="max-width:165px;flex:0 0 auto;">
+              <option value="all" ${upState.searchType === 'all' ? 'selected' : ''}>Mọi dạng câu</option>
+              <option value="single" ${upState.searchType === 'single' ? 'selected' : ''}>4 lựa chọn</option>
+              <option value="group" ${upState.searchType === 'group' ? 'selected' : ''}>Nhóm ngữ liệu</option>
+              <option value="short" ${upState.searchType === 'short' ? 'selected' : ''}>Trả lời ngắn</option>
+            </select>
+            <select id="hub-search-level" class="exam-search-input" style="max-width:155px;flex:0 0 auto;">
+              <option value="all" ${upState.searchLevel === 'all' ? 'selected' : ''}>Mọi mức độ</option>
+              <option value="Nhận biết" ${upState.searchLevel === 'Nhận biết' ? 'selected' : ''}>Nhận biết</option>
+              <option value="Thông hiểu" ${upState.searchLevel === 'Thông hiểu' ? 'selected' : ''}>Thông hiểu</option>
+              <option value="Vận dụng" ${upState.searchLevel === 'Vận dụng' ? 'selected' : ''}>Vận dụng</option>
+            </select>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;width:100%;gap:10px;flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="hub-search-2025" ${upState.searchOnly2025 ? 'checked' : ''} />
+              Chỉ lọc câu cập nhật pháp luật 2025–2026
+            </label>
+            <span id="hub-search-meta" class="exam-filter-meta"></span>
+          </div>
+        </div>
+        <div id="hub-search-results"></div>
+      `;
+
+      const inp = $('hub-search-input');
+      if (inp) {
+        let t = null;
+        inp.addEventListener('input', (e) => {
+          upState.searchQuery = e.target.value;
           upState.searchPage = 1;
-          renderSearchTab(stage);
+          if (t) clearTimeout(t);
+          t = setTimeout(() => {
+            updateSearchResultsDom(stage);
+          }, 150);
         });
       }
-    };
-    bindSel('hub-search-topic', 'searchTopic');
-    bindSel('hub-search-type', 'searchType');
-    bindSel('hub-search-level', 'searchLevel');
-    bindSel('hub-search-2025', 'searchOnly2025');
+      const bindSel = (id, key) => {
+        const el = $(id);
+        if (el) {
+          el.addEventListener('change', (e) => {
+            upState[key] = key === 'searchOnly2025' ? e.target.checked : e.target.value;
+            upState.searchPage = 1;
+            updateSearchResultsDom(stage);
+          });
+        }
+      };
+      bindSel('hub-search-topic', 'searchTopic');
+      bindSel('hub-search-type', 'searchType');
+      bindSel('hub-search-level', 'searchLevel');
+      bindSel('hub-search-2025', 'searchOnly2025');
+    }
+
+    updateSearchResultsDom(stage);
   }
 
   // ==================== ANALYTICS DASHBOARD (INLINE SVG + MASTERY) ====================
@@ -1859,6 +1868,9 @@
 
   function normalizeVietnameseForSpeech(text) {
     let s = String(text || '');
+    // Strip markdown artifacts and expand fill-in-the-blank runs cleanly
+    s = s.replace(/[*`#]/g, '');
+    s = s.replace(/_{2,}|\.{3,}|…+/g, ', chỗ trống, ');
     // Expand law numbers first before date/month patterns so 64/2025/QH15 is never parsed as month/year
     s = s.replace(/\b(\d+)\/(\d{4})\/QH(\d+)\b/gi, 'số $1 năm $2 Quốc hội khóa $3');
     s = s.replace(/\b(\d+)-NQ\/TW\b/gi, 'số $1 Nghị quyết Trung ương');
@@ -1866,6 +1878,12 @@
     s = s.replace(/(?:\bngày\s+)?\b0?([12]?\d|3[01])\/0?(1[0-2]|[1-9])\/(\d{4})\b/gi, 'ngày $1 tháng $2 năm $3');
     // Expand month/year like 6/2026 or 12/2026 (months 1-12 only, without duplicating leading "tháng")
     s = s.replace(/(?:\btháng\s+)?\b0?(1[0-2]|[1-9])\/(\d{4})(?!\/)\b/gi, 'tháng $1 năm $2');
+    // Expand percentages, scores, ranges, and word slashes
+    s = s.replace(/(\d+(?:[.,]\d+)?)\s*%/g, '$1 phần trăm');
+    s = s.replace(/(\d+(?:[.,]\d+)?)\s*đ\b/gi, '$1 điểm');
+    s = s.replace(/(\d+)\s*[–—-]\s*(\d+)/g, '$1 đến $2');
+    s = s.replace(/\s*&\s*/g, ' và ');
+    s = s.replace(/([A-Za-zÀ-ỹ]+)\/([A-Za-zÀ-ỹ]+)/g, '$1 hoặc $2');
     // Expand common Vietnamese legal & exam abbreviations
     const abbrs = [
       [/\bVBQPPL\b/g, 'văn bản quy phạm pháp luật'],
@@ -2474,25 +2492,42 @@
       <p style="margin:0 0 8px;font-size:13px;color:#64748b;">Ghi chú nhanh dàn ý Tự luận, từ khóa hoặc nháp phép đếm nhận định (tự động lưu theo mã đề <strong>${B().escapeHtml((active && active.code) || 'CA4')}</strong>).</p>
       <textarea id="ca4-scratchpad-area" rows="9" style="width:100%;padding:12px;border-radius:8px;border:1.5px solid var(--slate-300);font-family:inherit;font-size:14px;" placeholder="Ghi nháp ý tưởng, dẫn chứng hoặc loại trừ phương án...">${B().escapeHtml(curText)}</textarea>
     `;
+    let scratchTimer = null;
+    const flushScratch = () => {
+      if (scratchTimer) {
+        clearTimeout(scratchTimer);
+        scratchTimer = null;
+      }
+      const a = $('ca4-scratchpad-area');
+      if (a) {
+        all[examKey] = a.value;
+        writeJsonStorage(STORAGE_SCRATCHPAD_KEY, all);
+      }
+    };
     B().showModal('📝 Sổ nháp phòng thi CA4', html, [
       {
         label: 'Xóa nháp',
         className: 'btn btn-outline-danger btn-sm',
         onClick: () => {
+          if (scratchTimer) {
+            clearTimeout(scratchTimer);
+            scratchTimer = null;
+          }
           delete all[examKey];
           writeJsonStorage(STORAGE_SCRATCHPAD_KEY, all);
           B().showToast('Đã xóa sổ nháp.');
         }
       },
-      { label: 'Đóng & Lưu', className: 'btn btn-primary' }
+      { label: 'Đóng & Lưu', className: 'btn btn-primary', onClick: flushScratch }
     ]);
     const area = $('ca4-scratchpad-area');
     if (area) {
       area.focus();
       area.addEventListener('input', () => {
-        all[examKey] = area.value;
-        writeJsonStorage(STORAGE_SCRATCHPAD_KEY, all);
+        if (scratchTimer) clearTimeout(scratchTimer);
+        scratchTimer = setTimeout(flushScratch, 280);
       });
+      area.addEventListener('blur', flushScratch);
     }
   }
 
@@ -2949,6 +2984,7 @@
         map[key] = nextEntry;
         writeJsonStorage(STORAGE_FLASHCARD_KEY, map);
         recordDailyActivity('flashcard', 1);
+        B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'flashcard' });
 
         // Spaced repetition session re-queuing for 'learning' and 'review'
         if (rate === 'learning' || rate === 'review') {
@@ -3063,8 +3099,11 @@
     });
 
     document.addEventListener('ca4:view-changed', (e) => {
-      stopVietnameseSpeech();
-      const vn = e.detail && e.detail.viewName;
+      const det = e.detail || {};
+      if (!det.prevView || det.prevView !== det.viewName) {
+        stopVietnameseSpeech();
+      }
+      const vn = det.viewName;
       if (vn === 'home') {
         renderDailyGoalStrip();
         updateMistakeBadges();
@@ -3082,12 +3121,29 @@
       }
     });
 
+    document.addEventListener('ca4:data-synced', () => {
+      renderDailyGoalStrip();
+      updateMistakeBadges();
+      if (B().state.currentView === 'smart-hub') {
+        const activeEl = document.activeElement;
+        const isTypingInSearch = activeEl && activeEl.id === 'hub-search-input';
+        if (!isTypingInSearch && !upState.mistakeDrill) {
+          renderSmartHub();
+        }
+      }
+    });
+
+    let essayInputTimer = null;
     document.addEventListener('ca4:essay-input', (e) => {
       const d = e.detail || {};
-      renderEssayAnalyzer($('essay-smart-analyzer'), d.text || '', d.essay);
-      if (d.text && d.text.trim().length >= 20) {
-        saveEssaySnapshot(getSnapshotsKey(), d.text, false);
-      }
+      if (essayInputTimer) clearTimeout(essayInputTimer);
+      essayInputTimer = setTimeout(() => {
+        essayInputTimer = null;
+        renderEssayAnalyzer($('essay-smart-analyzer'), d.text || '', d.essay);
+        if (d.text && d.text.trim().length >= 20) {
+          saveEssaySnapshot(getSnapshotsKey(), d.text, false);
+        }
+      }, 240);
     });
 
     document.addEventListener('ca4:essay-saved', () => {

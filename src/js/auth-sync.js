@@ -189,7 +189,7 @@
       if (typeof B().renderTopicCards === 'function') B().renderTopicCards();
     }
     renderSyncStatusBar();
-    if (typeof B().emitCA4Event === 'function') B().emitCA4Event('ca4:view-changed', { viewName: v });
+    if (typeof B().emitCA4Event === 'function') B().emitCA4Event('ca4:data-synced', { viewName: v });
   }
 
   // ==================== AUTH SESSION MANAGEMENT ====================
@@ -1669,6 +1669,7 @@
     });
     document.addEventListener('ca4:essay-saved', scheduleCloudSync);
     document.addEventListener('ca4:topic-answered', scheduleCloudSync);
+    document.addEventListener('ca4:study-updated', scheduleCloudSync);
 
     window.addEventListener('storage', (e) => {
       if (e.key === STORAGE_TOKEN_KEY || e.key === STORAGE_USER_KEY) {
