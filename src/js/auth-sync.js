@@ -1,0 +1,1451 @@
+(function () {
+  'use strict';
+
+  const STORAGE_TOKEN_KEY = 'ca4_auth_token_v1';
+  const STORAGE_USER_KEY = 'ca4_auth_user_v1';
+  const STORAGE_SESSION_ID_KEY = 'ca4_auth_sid_v1';
+  const STORAGE_LAST_SYNC_KEY = 'ca4_last_sync_ts_v1';
+  const STORAGE_DRAFT_CLEARED_KEY = 'ca4_draft_cleared_at_v1';
+  const PROD_API_ORIGIN = 'https://on-thi-ca4-vb2-cand.vercel.app';
+
+  const authState = {
+    apiBase: location.hostname.endsWith('.vercel.app') ? '' : PROD_API_ORIGIN,
+    token: null,
+    user: null,
+    sessionId: null,
+    sessions: [],
+    systemConfig: null,
+    customExams: [],
+    syncStatus: 'idle', // 'idle' | 'syncing' | 'synced' | 'offline' | 'error'
+    lastSyncAt: 0,
+    adminTab: 'overview',
+    adminData: null,
+    adminUserQuery: '',
+    bc: null
+  };
+
+  let syncTimer = null;
+  let periodicTimer = null;
+
+  function B() {
+    return window.CA4_BRIDGE;
+  }
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function readLS(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function writeLS(key, val) {
+    try {
+      localStorage.setItem(key, JSON.stringify(val));
+    } catch {
+      // Ignore
+    }
+  }
+
+  async function detectLocalApiBase() {
+    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+      try {
+        const res = await fetch('/api/health', { method: 'GET' });
+        if (res.ok) {
+          const j = await res.json().catch(() => null);
+          if (j && j.ok) {
+            authState.apiBase = '';
+            return;
+          }
+        }
+      } catch {
+        // Fallback to Vercel prod API
+      }
+      authState.apiBase = PROD_API_ORIGIN;
+    }
+  }
+
+  async function apiFetch(path, options) {
+    const opts = Object.assign({}, options || {});
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+    if (authState.token) {
+      headers.Authorization = 'Bearer ' + authState.token;
+    }
+    opts.headers = headers;
+    const res = await fetch(authState.apiBase + path, opts);
+    const data = await res.json().catch(() => ({ ok: false, error: 'Phản hồi máy chủ không hợp lệ.' }));
+    if (!res.ok) {
+      if (res.status === 401 && authState.token) {
+        clearAuthSession(false);
+        renderAuthUI();
+        B().showToast(data.error || 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
+      }
+      const err = new Error(data.error || `HTTP ${res.status}`);
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  // ==================== BROADCAST CHANNEL (MULTI-TAB SYNC) ====================
+  function initBroadcastChannel() {
+    if (typeof BroadcastChannel === 'undefined') return;
+    try {
+      authState.bc = new BroadcastChannel('ca4_session_sync_v1');
+      authState.bc.onmessage = (ev) => {
+        const msg = ev && ev.data;
+        if (!msg || !msg.type) return;
+        if (msg.type === 'auth_changed') {
+          loadStoredAuth();
+          renderAuthUI();
+          if (authState.token) pullCloudSync(true);
+        } else if (msg.type === 'local_updated') {
+          B().invalidateCaches();
+          B().loadCandidateProfile();
+          B().updateHistoryCountBadge();
+          refreshVisibleViews();
+        }
+      };
+    } catch {
+      // Ignore
+    }
+  }
+
+  function broadcastMessage(type, payload) {
+    if (!authState.bc) return;
+    try {
+      authState.bc.postMessage({ type, payload: payload || {}, ts: Date.now() });
+    } catch {
+      // Ignore
+    }
+  }
+
+  function refreshVisibleViews() {
+    const v = B().state.currentView;
+    if (v === 'home') {
+      B().renderExamDirectory();
+      renderCustomExamsBanner();
+    } else if (v === 'history') {
+      B().renderHistoryView();
+    } else if (v === 'essay-bank') {
+      B().renderEssayBankView();
+    } else if (v === 'topic-practice') {
+      B().renderTopicCards();
+    }
+    renderSyncStatusBar();
+    B().emitCA4Event('ca4:view-changed', { viewName: v });
+  }
+
+  // ==================== AUTH SESSION MANAGEMENT ====================
+  function loadStoredAuth() {
+    authState.token = localStorage.getItem(STORAGE_TOKEN_KEY) || null;
+    authState.user = readLS(STORAGE_USER_KEY, null);
+    authState.sessionId = localStorage.getItem(STORAGE_SESSION_ID_KEY) || null;
+    authState.lastSyncAt = Number(localStorage.getItem(STORAGE_LAST_SYNC_KEY)) || 0;
+  }
+
+  function setAuthSession(token, user, sessionId, sessions) {
+    authState.token = token;
+    authState.user = user;
+    authState.sessionId = sessionId || authState.sessionId;
+    if (Array.isArray(sessions)) authState.sessions = sessions;
+    localStorage.setItem(STORAGE_TOKEN_KEY, token);
+    writeLS(STORAGE_USER_KEY, user);
+    if (authState.sessionId) localStorage.setItem(STORAGE_SESSION_ID_KEY, authState.sessionId);
+
+    // Sync candidate profile from account
+    if (user) {
+      B().state.candidate = {
+        name: user.displayName || user.username.toUpperCase(),
+        sbd: user.sbd || B().state.candidate.sbd,
+        room: user.room || B().state.candidate.room,
+        school: user.school || B().state.candidate.school
+      };
+      B().saveCandidateProfile();
+    }
+    broadcastMessage('auth_changed');
+  }
+
+  function clearAuthSession(notifyBroadcast) {
+    authState.token = null;
+    authState.user = null;
+    authState.sessionId = null;
+    authState.sessions = [];
+    authState.adminData = null;
+    authState.syncStatus = 'idle';
+    localStorage.removeItem(STORAGE_TOKEN_KEY);
+    localStorage.removeItem(STORAGE_USER_KEY);
+    localStorage.removeItem(STORAGE_SESSION_ID_KEY);
+    if (B().state.currentView === 'admin') {
+      B().switchView('home');
+    }
+    if (notifyBroadcast !== false) broadcastMessage('auth_changed');
+  }
+
+  function isAdmin() {
+    return Boolean(authState.user && authState.user.role === 'admin');
+  }
+
+  // ==================== LOCAL <-> CLOUD SYNC ENGINE ====================
+  function collectLocalSnapshot() {
+    const extraData = {};
+    B().emitCA4Event('ca4:collect-export', { extraData });
+    return {
+      version: Number(localStorage.getItem('ca4_sync_version_v1')) || 1,
+      candidate: B().state.candidate,
+      fullExams: B().getHistory(),
+      savedEssays: B().getSavedEssaysList(),
+      topicProgress: B().getTopicProgressMap(),
+      activeDraft: B().getActiveDraft(),
+      clearDraft: !B().getActiveDraft(),
+      draftClearedAt: Number(localStorage.getItem(STORAGE_DRAFT_CLEARED_KEY)) || 0,
+      flashcardProgress: extraData.flashcardProgress || {},
+      resolvedMistakes: extraData.resolvedMistakes || {},
+      starredFlashcards: extraData.starredFlashcards || {},
+      dailyActivity: extraData.dailyActivity || {},
+      studyGoals: extraData.studyGoals || null,
+      essaySnapshots: extraData.essaySnapshots || {},
+      prefs: {
+        theme: document.documentElement.getAttribute('data-theme') || 'light',
+        fontSizePx: B().state.fontSizePx,
+        strictMode: B().state.strictMode
+      }
+    };
+  }
+
+  function applyCloudSnapshot(serverData) {
+    if (!serverData || typeof serverData !== 'object') return;
+    if (serverData.version) localStorage.setItem('ca4_sync_version_v1', String(serverData.version));
+
+    if (serverData.candidate && serverData.candidate.name) {
+      B().state.candidate = Object.assign({}, B().state.candidate, serverData.candidate);
+      B().saveCandidateProfile();
+    }
+
+    if (Array.isArray(serverData.fullExams)) {
+      B().persistHistory(serverData.fullExams);
+    }
+
+    if (Array.isArray(serverData.savedEssays)) {
+      const map = {};
+      serverData.savedEssays.forEach((e) => {
+        if (e && typeof e.essayIdx === 'number') map[String(e.essayIdx)] = e;
+      });
+      writeLS('ca4_saved_essays_v1', map);
+    }
+
+    if (serverData.topicProgress && typeof serverData.topicProgress === 'object') {
+      writeLS('ca4_topic_progress_v1', serverData.topicProgress);
+    }
+
+    // Active draft sync across devices/tabs
+    const localDraft = B().getActiveDraft();
+    const serverDraft = serverData.activeDraft;
+    const clearedAt = Number(serverData.draftClearedAt) || 0;
+    if (serverDraft && (!localDraft || (serverDraft.savedAt || 0) > (localDraft.savedAt || 0))) {
+      writeLS('ca4_active_draft_v1', serverDraft);
+    } else if (!serverDraft && localDraft && clearedAt > (localDraft.savedAt || 0)) {
+      localStorage.removeItem('ca4_active_draft_v1');
+    }
+
+    B().emitCA4Event('ca4:restore-import', {
+      extraData: {
+        flashcardProgress: serverData.flashcardProgress,
+        resolvedMistakes: serverData.resolvedMistakes,
+        starredFlashcards: serverData.starredFlashcards,
+        dailyActivity: serverData.dailyActivity,
+        studyGoals: serverData.studyGoals,
+        essaySnapshots: serverData.essaySnapshots
+      }
+    });
+
+    B().invalidateCaches();
+    B().updateHistoryCountBadge();
+  }
+
+  async function pushCloudSync(silent) {
+    if (!authState.token) return;
+    authState.syncStatus = 'syncing';
+    renderSyncStatusBar();
+    try {
+      const activeCode = (B().state.activeExam && B().state.activeExam.code) || null;
+      const res = await apiFetch('/api/sync', {
+        method: 'POST',
+        body: JSON.stringify({
+          data: collectLocalSnapshot(),
+          currentView: B().state.currentView,
+          examCode: activeCode
+        })
+      });
+      if (res && res.ok) {
+        applyCloudSnapshot(res.data);
+        if (Array.isArray(res.sessions)) authState.sessions = res.sessions;
+        if (res.user) {
+          authState.user = res.user;
+          writeLS(STORAGE_USER_KEY, res.user);
+        }
+        authState.syncStatus = 'synced';
+        authState.lastSyncAt = Date.now();
+        localStorage.setItem(STORAGE_LAST_SYNC_KEY, String(authState.lastSyncAt));
+        refreshVisibleViews();
+        if (!silent) B().showToast('✓ Đã đồng bộ dữ liệu phiên làm việc lên đám mây.');
+      }
+    } catch (err) {
+      authState.syncStatus = err.status ? 'error' : 'offline';
+      renderSyncStatusBar();
+      if (!silent) B().showToast('Không thể đồng bộ: ' + err.message);
+    }
+  }
+
+  async function pullCloudSync(silent) {
+    if (!authState.token) return;
+    authState.syncStatus = 'syncing';
+    renderSyncStatusBar();
+    try {
+      const qs = new URLSearchParams({
+        currentView: B().state.currentView || 'home',
+        examCode: (B().state.activeExam && B().state.activeExam.code) || ''
+      });
+      const res = await apiFetch('/api/sync?' + qs.toString(), { method: 'GET' });
+      if (res && res.ok) {
+        if (res.user) {
+          authState.user = res.user;
+          writeLS(STORAGE_USER_KEY, res.user);
+        }
+        if (Array.isArray(res.sessions)) authState.sessions = res.sessions;
+        if (res.data) {
+          // Push local-only changes merged with server if local has items, else just apply server
+          const hasLocal = B().getHistory().length > 0 || B().getSavedEssaysList().length > 0 || Boolean(B().getActiveDraft());
+          if (hasLocal && !silent) {
+            await pushCloudSync(true);
+            return;
+          }
+          applyCloudSnapshot(res.data);
+        } else {
+          await pushCloudSync(true);
+          return;
+        }
+        authState.syncStatus = 'synced';
+        authState.lastSyncAt = Date.now();
+        localStorage.setItem(STORAGE_LAST_SYNC_KEY, String(authState.lastSyncAt));
+        renderAuthUI();
+        refreshVisibleViews();
+      }
+    } catch (err) {
+      authState.syncStatus = err.status ? 'error' : 'offline';
+      renderSyncStatusBar();
+    }
+  }
+
+  function scheduleCloudSync() {
+    broadcastMessage('local_updated');
+    if (!authState.token) return;
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      syncTimer = null;
+      pushCloudSync(true);
+    }, 2200);
+  }
+
+  // ==================== BOOTSTRAP & CUSTOM EXAMS ====================
+  function buildCustomExamObject(meta) {
+    const bank = window.CA4_MASTER_BANK;
+    const essays = window.CA4_ESSAY_BANK || [];
+    if (!bank || !meta) return null;
+    const essay = essays[meta.essayIdx] || essays[0];
+
+    let seed = Number(meta.seed) || 20261219;
+    const rng = () => {
+      seed += 0x6d2b79f5;
+      let r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+    const pick = (arr, n) => {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const t = copy[i];
+        copy[i] = copy[j];
+        copy[j] = t;
+      }
+      return copy.slice(0, Math.min(n, copy.length));
+    };
+
+    const nb = pick(bank.singlePool.filter((q) => q.level === 'Nhận biết'), 10);
+    const th = pick(bank.singlePool.filter((q) => q.level === 'Thông hiểu'), 14);
+    const vd = pick(bank.singlePool.filter((q) => q.level === 'Vận dụng'), 24);
+    const singles = pick([].concat(nb, th, vd), 48).map((q, i) => Object.assign({}, q, { id: i + 1, type: 'single' }));
+
+    const grps = pick((bank.groupPool || []).filter((g) => g.questions && g.questions.length === 3), 2);
+    const groups = [];
+    let gid = 49;
+    grps.forEach((g, gi) => {
+      g.questions.forEach((gq) => {
+        groups.push(Object.assign({}, gq, {
+          id: gid++,
+          type: 'group',
+          groupId: 'CG' + (gi + 1),
+          groupTitle: g.groupTitle || `Nhóm ngữ liệu ${gi + 1}`,
+          passage: g.passage
+        }));
+      });
+    });
+
+    const shorts = pick(bank.shortPool || [], 6).map((s, i) => Object.assign({}, s, { id: 55 + i, type: 'short' }));
+
+    return {
+      id: meta.id,
+      code: meta.code,
+      title: meta.title,
+      subtitle: meta.note || 'Đề thi do Quản trị viên công bố',
+      mcqOnly: Boolean(meta.mcqOnly),
+      essayMinutes: Number(meta.essayMinutes) || 60,
+      mcqMinutes: Number(meta.mcqMinutes) || 90,
+      essayMaxScore: 30,
+      mcqMaxScore: 70,
+      essay: essay,
+      questions: singles.concat(groups, shorts)
+    };
+  }
+
+  function installCustomExamResolver() {
+    const orig = window.getCA4ExamById;
+    if (typeof orig !== 'function' || orig._ca4Wrapped) return;
+    const wrapped = function (idOrIdx) {
+      if (typeof idOrIdx === 'string' && idOrIdx.startsWith('custom-')) {
+        const meta = authState.customExams.find((c) => c.id === idOrIdx);
+        if (meta) return buildCustomExamObject(meta);
+      }
+      return orig(idOrIdx);
+    };
+    wrapped._ca4Wrapped = true;
+    window.getCA4ExamById = wrapped;
+  }
+
+  async function loadBootstrap() {
+    try {
+      const res = await apiFetch('/api/bootstrap', { method: 'GET' });
+      if (res && res.ok) {
+        authState.systemConfig = res.config || null;
+        authState.customExams = Array.isArray(res.customExams) ? res.customExams : [];
+        if (authState.systemConfig && typeof authState.systemConfig.defaultStrictMode === 'boolean') {
+          const tog = $('strict-mode-toggle');
+          if (tog && B().state.examPhase === 'idle') {
+            tog.checked = authState.systemConfig.defaultStrictMode;
+            B().state.strictMode = authState.systemConfig.defaultStrictMode;
+          }
+        }
+        renderAnnouncementBanner();
+        renderCustomExamsBanner();
+      }
+    } catch {
+      // Offline / static fallback
+    }
+  }
+
+  // ==================== HEADER, BANNERS & SYNC BAR UI ====================
+  function renderAuthUI() {
+    const esc = B().escapeHtml;
+    const btn = $('btn-account-portal');
+    const adminNav = $('nav-btn-admin');
+
+    if (adminNav) {
+      adminNav.classList.toggle('hidden', !isAdmin());
+    }
+
+    if (btn) {
+      if (authState.user) {
+        const roleTag = isAdmin()
+          ? '<span class="account-role-tag is-admin">ADMIN</span>'
+          : '<span class="account-role-tag">THÍ SINH</span>';
+        btn.innerHTML = `${isAdmin() ? '🛡' : '👤'} ${esc(authState.user.displayName || authState.user.username)} ${roleTag}`;
+      } else {
+        btn.innerHTML = '👤 Đăng nhập / Đồng bộ';
+      }
+    }
+    renderSyncStatusBar();
+    renderAnnouncementBanner();
+  }
+
+  function renderAnnouncementBanner() {
+    const root = $('system-announcement-root');
+    if (!root) return;
+    const cfg = authState.systemConfig;
+    const esc = B().escapeHtml;
+    if (!cfg || (!cfg.announcement && !cfg.maintenanceMode)) {
+      root.innerHTML = '';
+      return;
+    }
+    const maintHtml = cfg.maintenanceMode
+      ? `<div class="system-announcement-banner">
+          <div>
+            <strong>⚠ HỆ THỐNG ĐANG BẢO TRÌ / TẠM ĐÓNG PHÒNG THI</strong>
+            <div style="font-size:13px;opacity:0.95;">${isAdmin() ? 'Bạn đang truy cập với quyền Admin.' : 'Vui lòng quay lại sau khi Quản trị viên mở lại hệ thống.'}</div>
+          </div>
+        </div>`
+      : '';
+    const annHtml = cfg.announcement
+      ? `<div class="system-announcement-banner" style="${cfg.announcementType === 'info' ? 'background:linear-gradient(135deg,#0c2340,#1d4e89);' : cfg.announcementType === 'warning' ? 'background:linear-gradient(135deg,#92400e,#b45309);' : ''}">
+          <div>
+            <strong style="font-size:13.5px;">📢 THÔNG BÁO TỪ QUẢN TRỊ VIÊN:</strong>
+            <span style="font-size:13.5px;margin-left:6px;">${esc(cfg.announcement)}</span>
+          </div>
+          <span class="badge badge-gold">${cfg.updatedAt ? new Date(cfg.updatedAt).toLocaleDateString('vi-VN') : 'Mới'}</span>
+        </div>`
+      : '';
+    root.innerHTML = maintHtml + annHtml;
+  }
+
+  function renderCustomExamsBanner() {
+    const box = $('custom-exams-banner');
+    if (!box) return;
+    const list = authState.customExams || [];
+    if (!list.length) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    const esc = B().escapeHtml;
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div class="panel" style="border-left:4px solid var(--crimson-600);">
+        <div class="section-heading" style="margin-bottom:10px;">
+          <div>
+            <h3 style="margin:0;">📌 Đề Thi Tuyển Chọn Do Quản Trị Viên Công Bố (${list.length})</h3>
+            <p style="margin:2px 0 0;font-size:13px;">Các mã đề được Admin thiết lập riêng cho đợt ôn luyện.</p>
+          </div>
+        </div>
+        <div class="cards-grid">
+          ${list
+            .map(
+              (ex) => `
+            <article class="exam-card">
+              <div>
+                <div class="exam-card-top">
+                  <span class="badge badge-crimson">${esc(ex.code)}</span>
+                  <span class="time-hint">${ex.mcqOnly ? `${ex.mcqMinutes}p • Chỉ TN` : `${ex.essayMinutes}p + ${ex.mcqMinutes}p`}</span>
+                </div>
+                <h3>${esc(ex.title)}</h3>
+                <p>${esc(ex.note || 'Đề thi tổng hợp chuẩn ma trận Bộ Công an CA4')}</p>
+              </div>
+              <button class="btn btn-primary full-width" data-start-exam="${esc(ex.id)}">Vào thi ${esc(ex.code)} →</button>
+            </article>
+          `
+            )
+            .join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSyncStatusBar() {
+    const bar = $('sync-status-bar');
+    if (!bar) return;
+    const esc = B().escapeHtml;
+    if (!authState.user) {
+      bar.innerHTML = `
+        <div>
+          <span class="sync-dot is-offline"></span>
+          <strong>Chế độ Khách (Lưu cục bộ trên trình duyệt)</strong> — Đăng nhập tài khoản để đồng bộ bài làm giữa nhiều máy và nhận đề thi từ Quản trị viên.
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-bar-login">🔐 Đăng nhập / Đăng ký</button>
+        </div>
+      `;
+      return;
+    }
+
+    const activeSessCount = (authState.sessions || []).filter(
+      (s) => !s.revoked && Date.now() - (s.lastSeenAt || 0) < 24 * 60 * 60 * 1000
+    ).length;
+    const lastStr = authState.lastSyncAt
+      ? new Date(authState.lastSyncAt).toLocaleTimeString('vi-VN')
+      : 'Chưa đồng bộ';
+    const dotCls = authState.syncStatus === 'syncing' ? 'is-syncing' : authState.syncStatus === 'offline' ? 'is-offline' : '';
+
+    bar.innerHTML = `
+      <div>
+        <span class="sync-dot ${dotCls}"></span>
+        <strong>${esc(authState.user.displayName)}</strong> (${esc(authState.user.sbd || authState.user.username)}) •
+        Vai trò: <strong>${isAdmin() ? 'Quản trị viên (Admin)' : 'Thí sinh'}</strong> •
+        Đồng bộ gần nhất: <strong>${esc(lastStr)}</strong> •
+        Phiên thiết bị đang mở: <strong>${Math.max(1, activeSessCount)}</strong>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-sm" id="btn-sync-now">🔄 Đồng bộ ngay</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-manage-sessions">📱 Phiên &amp; Tài khoản</button>
+        ${isAdmin() ? '<button type="button" class="btn btn-secondary btn-sm" data-view="admin">🛡 Mở trang Quản trị</button>' : ''}
+      </div>
+    `;
+  }
+
+  // ==================== LOGIN / REGISTER / ACCOUNT MODALS ====================
+  function openAuthModal(defaultTab) {
+    if (authState.user) {
+      openAccountPortalModal();
+      return;
+    }
+    const allowReg = !authState.systemConfig || authState.systemConfig.allowRegistration !== false;
+    let mode = defaultTab === 'register' && allowReg ? 'register' : 'login';
+
+    const renderForm = () => {
+      const body =
+        mode === 'login'
+          ? `
+          <div style="display:grid;gap:12px;">
+            <div class="mcq-filter-tabs" style="margin:0;">
+              <button type="button" class="filter-tab active" data-auth-mode="login">Đăng nhập</button>
+              ${allowReg ? '<button type="button" class="filter-tab" data-auth-mode="register">Đăng ký thí sinh mới</button>' : ''}
+            </div>
+            <div class="form-field">
+              <label for="auth-login-user">Tên đăng nhập</label>
+              <input type="text" id="auth-login-user" placeholder="vd: admin hoặc nguyenvanan" autocomplete="username" />
+            </div>
+            <div class="form-field">
+              <label for="auth-login-pass">Mật khẩu</label>
+              <input type="password" id="auth-login-pass" placeholder="Nhập mật khẩu..." autocomplete="current-password" />
+            </div>
+            <div id="auth-error-box" class="hidden" style="color:#b91c1c;font-size:13px;font-weight:600;"></div>
+            <div class="info-notice-box" style="margin:0;font-size:12.5px;">
+              <strong>Tài khoản Admin mặc định lần đầu:</strong> <code>admin</code> / <code>Ca4Admin@2026</code> (hãy đổi mật khẩu sau khi đăng nhập trong mục Tài khoản).
+            </div>
+          </div>
+        `
+          : `
+          <div style="display:grid;gap:10px;">
+            <div class="mcq-filter-tabs" style="margin:0;">
+              <button type="button" class="filter-tab" data-auth-mode="login">Đăng nhập</button>
+              <button type="button" class="filter-tab active" data-auth-mode="register">Đăng ký thí sinh mới</button>
+            </div>
+            <div class="form-row-2">
+              <div class="form-field">
+                <label for="auth-reg-user">Tên đăng nhập (không dấu)</label>
+                <input type="text" id="auth-reg-user" placeholder="vd: thisinh01" />
+              </div>
+              <div class="form-field">
+                <label for="auth-reg-pass">Mật khẩu (≥6 ký tự)</label>
+                <input type="password" id="auth-reg-pass" placeholder="Tối thiểu 6 ký tự" />
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-field">
+                <label for="auth-reg-name">Họ và tên</label>
+                <input type="text" id="auth-reg-name" placeholder="NGUYỄN VĂN AN" />
+              </div>
+              <div class="form-field">
+                <label for="auth-reg-sbd">Số báo danh</label>
+                <input type="text" id="auth-reg-sbd" placeholder="BCA260418" />
+              </div>
+            </div>
+            <div class="form-field">
+              <label for="auth-reg-school">Trường CAND dự tuyển</label>
+              <select id="auth-reg-school">
+                <option value="Học viện An ninh nhân dân">Học viện An ninh nhân dân (C500)</option>
+                <option value="Học viện Cảnh sát nhân dân">Học viện Cảnh sát nhân dân (CSND)</option>
+                <option value="Trường ĐH An ninh nhân dân">Trường Đại học An ninh nhân dân (T04)</option>
+                <option value="Trường ĐH Cảnh sát nhân dân">Trường Đại học Cảnh sát nhân dân (T05)</option>
+                <option value="Học viện Chính trị CAND">Học viện Chính trị Công an nhân dân</option>
+              </select>
+            </div>
+            <div id="auth-error-box" class="hidden" style="color:#b91c1c;font-size:13px;font-weight:600;"></div>
+          </div>
+        `;
+
+      B().showModal(
+        mode === 'login' ? 'Đăng nhập hệ thống CA4' : 'Đăng ký tài khoản Thí sinh CA4',
+        body,
+        [
+          { label: 'Đóng', className: 'btn btn-outline' },
+          {
+            label: mode === 'login' ? 'Đăng nhập & Đồng bộ' : 'Tạo tài khoản',
+            className: 'btn btn-primary',
+            keepOpen: true,
+            onClick: async () => {
+              const errBox = $('auth-error-box');
+              if (errBox) errBox.classList.add('hidden');
+              try {
+                if (mode === 'login') {
+                  const res = await apiFetch('/api/auth', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      action: 'login',
+                      username: ($('auth-login-user') && $('auth-login-user').value) || '',
+                      password: ($('auth-login-pass') && $('auth-login-pass').value) || ''
+                    })
+                  });
+                  setAuthSession(res.token, res.user, res.sessionId, res.sessions);
+                  B().hideModal();
+                  renderAuthUI();
+                  await pullCloudSync(true);
+                  B().showToast(`Xin chào ${res.user.displayName} (${res.user.role === 'admin' ? 'Admin' : 'Thí sinh'})!`);
+                } else {
+                  const res = await apiFetch('/api/auth', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      action: 'register',
+                      username: ($('auth-reg-user') && $('auth-reg-user').value) || '',
+                      password: ($('auth-reg-pass') && $('auth-reg-pass').value) || '',
+                      displayName: ($('auth-reg-name') && $('auth-reg-name').value) || '',
+                      sbd: ($('auth-reg-sbd') && $('auth-reg-sbd').value) || '',
+                      school: ($('auth-reg-school') && $('auth-reg-school').value) || ''
+                    })
+                  });
+                  setAuthSession(res.token, res.user, res.sessionId, res.sessions);
+                  B().hideModal();
+                  renderAuthUI();
+                  await pushCloudSync(true);
+                  B().showToast('Đăng ký tài khoản thành công & đã đồng bộ dữ liệu!');
+                }
+              } catch (err) {
+                if (errBox) {
+                  errBox.textContent = err.message || 'Thao tác thất bại.';
+                  errBox.classList.remove('hidden');
+                }
+              }
+            }
+          }
+        ]
+      );
+
+      const mb = $('modal-body');
+      if (mb) {
+        mb.querySelectorAll('[data-auth-mode]').forEach((t) => {
+          t.addEventListener('click', () => {
+            mode = t.dataset.authMode;
+            renderForm();
+          });
+        });
+        const passInp = $('auth-login-pass') || $('auth-reg-pass');
+        if (passInp) {
+          passInp.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') {
+              const primaryBtn = $('modal-footer') && $('modal-footer').querySelector('.btn-primary');
+              if (primaryBtn) primaryBtn.click();
+            }
+          });
+        }
+      }
+    };
+    renderForm();
+  }
+
+  async function openAccountPortalModal() {
+    if (!authState.user) {
+      openAuthModal('login');
+      return;
+    }
+    try {
+      const res = await apiFetch('/api/auth?view=sessions&currentView=' + encodeURIComponent(B().state.currentView), { method: 'GET' });
+      if (res && res.sessions) authState.sessions = res.sessions;
+      if (res && res.user) {
+        authState.user = res.user;
+        writeLS(STORAGE_USER_KEY, res.user);
+      }
+    } catch {
+      // Show cached sessions if offline
+    }
+
+    const u = authState.user;
+    const esc = B().escapeHtml;
+    const sessionsHtml = (authState.sessions || []).length
+      ? authState.sessions
+          .map((s) => {
+            const isCurrent = s.sessionId === authState.sessionId;
+            return `
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--slate-200);border-radius:8px;">
+                <div style="font-size:12.8px;">
+                  <strong>${esc(s.deviceLabel || 'Thiết bị')}</strong> ${isCurrent ? '<span class="badge badge-emerald">Thiết bị này</span>' : ''} ${s.revoked ? '<span class="badge badge-crimson">Đã ngắt</span>' : ''}
+                  <div style="color:#64748b;">Hoạt động: ${new Date(s.lastSeenAt || Date.now()).toLocaleString('vi-VN')} • Mục: <code>${esc(s.currentView || 'home')}</code>${s.activeExamCode ? ` • Đề: <strong>${esc(s.activeExamCode)}</strong>` : ''}</div>
+                </div>
+                ${!s.revoked && !isCurrent ? `<button type="button" class="btn btn-outline-danger btn-sm" data-revoke-my-sess="${esc(s.sessionId)}">Ngắt phiên</button>` : ''}
+              </div>
+            `;
+          })
+          .join('')
+      : '<p style="margin:0;font-size:13px;color:#64748b;">Chưa có phiên nào khác.</p>';
+
+    const body = `
+      <div style="display:grid;gap:14px;">
+        <div class="essay-solution-section" style="margin:0;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div>
+              <h4 style="margin:0;">${esc(u.displayName)} (@${esc(u.username)})</h4>
+              <div style="font-size:13px;color:#475569;margin-top:4px;">SBD: <strong>${esc(u.sbd || '—')}</strong> • ${esc(u.school || '')}</div>
+            </div>
+            <span class="badge ${isAdmin() ? 'badge-crimson' : 'badge-navy'}">${isAdmin() ? 'QUẢN TRỊ VIÊN (ADMIN)' : 'THÍ SINH (USER)'}</span>
+          </div>
+        </div>
+
+        <div class="essay-solution-section" style="margin:0;">
+          <h4 style="margin:0 0 8px;">📱 Phiên làm việc đang đồng bộ</h4>
+          <div style="display:grid;gap:6px;">${sessionsHtml}</div>
+        </div>
+
+        <div class="essay-solution-section" style="margin:0;">
+          <h4 style="margin:0 0 8px;">🔑 Đổi mật khẩu</h4>
+          <div class="form-row-2">
+            <input type="password" id="acc-old-pass" placeholder="Mật khẩu hiện tại" />
+            <input type="password" id="acc-new-pass" placeholder="Mật khẩu mới (≥6 ký tự)" />
+          </div>
+          <button type="button" id="btn-acc-change-pass" class="btn btn-outline btn-sm" style="margin-top:8px;">Cập nhật mật khẩu</button>
+        </div>
+      </div>
+    `;
+
+    B().showModal(
+      'Tài khoản & Đồng bộ đa thiết bị',
+      body,
+      [
+        {
+          label: '🚪 Đăng xuất',
+          className: 'btn btn-outline-danger',
+          onClick: async () => {
+            try {
+              await apiFetch('/api/auth', { method: 'POST', body: JSON.stringify({ action: 'logout' }) });
+            } catch {
+              // Ignore
+            }
+            clearAuthSession(true);
+            renderAuthUI();
+            B().showToast('Đã đăng xuất tài khoản.');
+          }
+        },
+        {
+          label: '🔄 Đồng bộ ngay',
+          className: 'btn btn-secondary',
+          onClick: () => pushCloudSync(false)
+        },
+        { label: 'Đóng', className: 'btn btn-primary' }
+      ],
+      true
+    );
+
+    const mb = $('modal-body');
+    if (mb) {
+      mb.querySelectorAll('[data-revoke-my-sess]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          try {
+            const res = await apiFetch('/api/auth', {
+              method: 'POST',
+              body: JSON.stringify({ action: 'revoke_session', sessionId: btn.dataset.revokeMySess })
+            });
+            authState.sessions = res.sessions || [];
+            openAccountPortalModal();
+            B().showToast('Đã ngắt phiên thiết bị.');
+          } catch (err) {
+            B().showToast(err.message);
+          }
+        });
+      });
+      const chgBtn = $('btn-acc-change-pass');
+      if (chgBtn) {
+        chgBtn.addEventListener('click', async () => {
+          const oldPassword = ($('acc-old-pass') && $('acc-old-pass').value) || '';
+          const newPassword = ($('acc-new-pass') && $('acc-new-pass').value) || '';
+          try {
+            const res = await apiFetch('/api/auth', {
+              method: 'POST',
+              body: JSON.stringify({ action: 'change_password', oldPassword, newPassword })
+            });
+            if (res.token) setAuthSession(res.token, res.user, authState.sessionId);
+            B().showToast('Đổi mật khẩu thành công!');
+            if ($('acc-old-pass')) $('acc-old-pass').value = '';
+            if ($('acc-new-pass')) $('acc-new-pass').value = '';
+          } catch (err) {
+            B().showToast(err.message);
+          }
+        });
+      }
+    }
+  }
+
+  // ==================== ADMIN CONSOLE VIEW ====================
+  async function loadAndRenderAdmin(forceFetch) {
+    if (!isAdmin()) {
+      B().showToast('Bạn không có quyền truy cập trang Quản trị (Admin).');
+      B().switchView('home');
+      return;
+    }
+    const stage = $('admin-stage');
+    if (!stage) return;
+
+    document.querySelectorAll('#admin-tabs [data-admin-tab]').forEach((t) => {
+      t.classList.toggle('active', t.dataset.adminTab === authState.adminTab);
+    });
+
+    if (forceFetch || !authState.adminData) {
+      stage.innerHTML = '<div class="panel" style="text-align:center;">Đang tải dữ liệu quản trị từ máy chủ...</div>';
+      try {
+        const res = await apiFetch('/api/admin', { method: 'GET' });
+        authState.adminData = res;
+      } catch (err) {
+        stage.innerHTML = `<div class="panel" style="color:#b91c1c;">Lỗi tải dữ liệu Admin: ${B().escapeHtml(err.message)}</div>`;
+        return;
+      }
+    }
+
+    const d = authState.adminData;
+    const esc = B().escapeHtml;
+
+    if (authState.adminTab === 'overview') {
+      const subsHtml = (d.recentSubmissions || []).length
+        ? `<div class="admin-table-wrap"><table class="admin-table">
+            <thead><tr><th>Thí sinh</th><th>SBD</th><th>Mã đề</th><th>Trắc nghiệm</th><th>Tự luận</th><th>Thời gian</th></tr></thead>
+            <tbody>
+              ${d.recentSubmissions
+                .map(
+                  (s) => `
+                <tr>
+                  <td><strong>${esc(s.displayName)}</strong><br/><small>@${esc(s.username)}</small></td>
+                  <td><code>${esc(s.sbd || '—')}</code></td>
+                  <td><span class="badge badge-navy">${esc(s.examCode)}</span></td>
+                  <td><strong>${Number(s.mcqScore).toFixed(2)}/70đ</strong> (${s.mcqCorrect}/${s.mcqTotal})</td>
+                  <td>${s.essayWordCount} từ</td>
+                  <td>${new Date(s.completedAt).toLocaleString('vi-VN')}</td>
+                </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table></div>`
+        : '<p style="color:#64748b;">Chưa có bài thi nào được nộp từ các tài khoản.</p>';
+
+      const logsHtml = (d.auditLogs || []).length
+        ? `<ul style="margin:0;padding-left:18px;font-size:13px;display:grid;gap:6px;">
+            ${d.auditLogs
+              .slice(0, 20)
+              .map(
+                (l) => `<li><code>${new Date(l.ts).toLocaleString('vi-VN')}</code> • <strong>${esc(l.actor)}</strong> → <strong>${esc(l.action)}</strong> (${esc(l.target)}): ${esc(l.detail)}</li>`
+              )
+              .join('')}
+          </ul>`
+        : '<p style="color:#64748b;">Chưa có nhật ký quản trị.</p>';
+
+      stage.innerHTML = `
+        <div class="study-stats-strip">
+          <div class="study-stat-card"><span>Tổng tài khoản</span><strong>${d.stats.totalUsers}</strong><small>${d.stats.adminCount} Admin • ${d.stats.totalUsers - d.stats.adminCount} Thí sinh</small></div>
+          <div class="study-stat-card is-emerald"><span>Phiên thiết bị 24h</span><strong>${d.stats.activeSessionsTotal}</strong><small>Đang kết nối đồng bộ</small></div>
+          <div class="study-stat-card is-crimson"><span>Tổng bài thi đã nộp</span><strong>${d.stats.totalExamsSubmitted}</strong><small>Tất cả tài khoản</small></div>
+          <div class="study-stat-card is-gold"><span>Điểm TB Trắc nghiệm</span><strong>${d.stats.systemAvgMcq.toFixed(1)}đ</strong><small>Thang 70 điểm</small></div>
+        </div>
+        <div class="panel" style="margin-bottom:18px;">
+          <h3 style="margin-top:0;">📋 Bài thi mới nộp toàn hệ thống</h3>
+          ${subsHtml}
+        </div>
+        <div class="panel">
+          <h3 style="margin-top:0;">📜 Nhật ký hoạt động &amp; Phân quyền</h3>
+          ${logsHtml}
+        </div>
+      `;
+      return;
+    }
+
+    if (authState.adminTab === 'users') {
+      const qNorm = B().stripVietnameseAccents(authState.adminUserQuery.trim().toLowerCase());
+      const users = (d.users || []).filter((u) => {
+        if (!qNorm) return true;
+        const hay = B().stripVietnameseAccents(`${u.username} ${u.displayName} ${u.sbd} ${u.school}`.toLowerCase());
+        return hay.includes(qNorm);
+      });
+
+      stage.innerHTML = `
+        <div class="panel" style="margin-bottom:18px;">
+          <h3 style="margin-top:0;">➕ Tạo tài khoản mới &amp; Phân quyền</h3>
+          <div class="calculator-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));">
+            <div class="calc-field"><label>Tên đăng nhập</label><input type="text" id="adm-new-user" placeholder="thisinh02" /></div>
+            <div class="calc-field"><label>Mật khẩu</label><input type="text" id="adm-new-pass" placeholder="≥6 ký tự" /></div>
+            <div class="calc-field"><label>Họ tên</label><input type="text" id="adm-new-name" placeholder="TRẦN VĂN B" /></div>
+            <div class="calc-field"><label>Số báo danh</label><input type="text" id="adm-new-sbd" placeholder="BCA260501" /></div>
+            <div class="calc-field"><label>Phân quyền</label>
+              <select id="adm-new-role"><option value="user">Thí sinh (user)</option><option value="admin">Quản trị (admin)</option></select>
+            </div>
+          </div>
+          <button type="button" id="btn-adm-create-user" class="btn btn-primary btn-sm" style="margin-top:12px;">Tạo tài khoản</button>
+        </div>
+
+        <div class="panel">
+          <div class="section-heading" style="margin-bottom:12px;">
+            <h3 style="margin:0;">👥 Danh sách tài khoản (${users.length})</h3>
+            <input type="text" id="adm-user-search" class="exam-search-input" style="max-width:300px;" value="${esc(authState.adminUserQuery)}" placeholder="Tìm username, họ tên, SBD..." />
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Trạng thái</th><th>Tiến độ</th><th>Phiên ĐB</th><th>Thao tác</th></tr></thead>
+              <tbody>
+                ${users
+                  .map(
+                    (u) => `
+                  <tr>
+                    <td><strong>${esc(u.displayName)}</strong><br/><small>@${esc(u.username)} • SBD: ${esc(u.sbd || '—')}</small></td>
+                    <td><span class="badge ${u.role === 'admin' ? 'badge-crimson' : 'badge-navy'}">${u.role === 'admin' ? 'ADMIN' : 'THÍ SINH'}</span></td>
+                    <td><span class="badge ${u.status === 'locked' ? 'badge-gold' : 'badge-emerald'}">${u.status === 'locked' ? 'Đã khóa' : 'Hoạt động'}</span></td>
+                    <td>${u.examCount} bài • TB: ${u.avgMcq.toFixed(1)}đ<br/><small>${u.hasActiveDraft ? `Đang thi: ${esc(u.activeDraftCode)}` : `${u.essayCount} bài tự luận`}</small></td>
+                    <td>${u.activeSessionsCount} phiên<br/><small>${u.lastSyncAt ? new Date(u.lastSyncAt).toLocaleString('vi-VN') : 'Chưa đồng bộ'}</small></td>
+                    <td>
+                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <button class="btn btn-outline btn-sm" data-adm-detail="${esc(u.username)}">Xem</button>
+                        ${
+                          u.username !== authState.user.username
+                            ? `<button class="btn btn-outline btn-sm" data-adm-role="${esc(u.username)}" data-next-role="${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Hạ User' : 'Lên Admin'}</button>
+                               <button class="btn btn-outline btn-sm" data-adm-lock="${esc(u.username)}" data-next-status="${u.status === 'locked' ? 'active' : 'locked'}">${u.status === 'locked' ? 'Mở khóa' : 'Khóa'}</button>`
+                            : ''
+                        }
+                        <button class="btn btn-outline btn-sm" data-adm-resetpw="${esc(u.username)}">Đổi MK</button>
+                        <button class="btn btn-outline btn-sm" data-adm-revoke="${esc(u.username)}">Ngắt phiên</button>
+                        ${u.username !== 'admin' && u.username !== authState.user.username ? `<button class="btn btn-outline-danger btn-sm" data-adm-del="${esc(u.username)}">Xóa</button>` : ''}
+                      </div>
+                    </td>
+                  </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (authState.adminTab === 'exams') {
+      const essays = window.CA4_ESSAY_BANK || [];
+      const essayOptions = essays
+        .slice(0, 80)
+        .map((es, idx) => `<option value="${idx}">#${idx + 1}: ${esc(es.title.slice(0, 75))}</option>`)
+        .join('');
+
+      stage.innerHTML = `
+        <div class="panel" style="margin-bottom:18px;">
+          <h3 style="margin-top:0;">📝 Tạo &amp; Công bố Đề thi tùy chỉnh cho Thí sinh</h3>
+          <div class="calculator-grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));">
+            <div class="calc-field"><label>Mã đề</label><input type="text" id="adm-ex-code" placeholder="CA4-VIP-01" /></div>
+            <div class="calc-field"><label>Tên đề thi</label><input type="text" id="adm-ex-title" placeholder="Đề kiểm tra tuần 1" /></div>
+            <div class="calc-field"><label>Chủ đề Tự luận</label><select id="adm-ex-essay">${essayOptions}</select></div>
+            <div class="calc-field"><label>Thời gian TL / TN (phút)</label>
+              <div style="display:flex;gap:6px;">
+                <input type="number" id="adm-ex-emin" value="60" min="15" max="120" />
+                <input type="number" id="adm-ex-mmin" value="90" min="15" max="120" />
+              </div>
+            </div>
+          </div>
+          <div style="margin-top:10px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
+            <input type="text" id="adm-ex-note" class="exam-search-input" placeholder="Ghi chú hướng dẫn cho thí sinh..." />
+            <label style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;">
+              <input type="checkbox" id="adm-ex-mcqonly" /> Chỉ thi Trắc nghiệm
+            </label>
+            <button type="button" id="btn-adm-save-exam" class="btn btn-primary">Công bố đề thi</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3 style="margin-top:0;">Danh sách đề thi đã công bố (${(d.customExams || []).length})</h3>
+          ${
+            (d.customExams || []).length
+              ? `<div class="cards-grid">${d.customExams
+                  .map(
+                    (ex) => `
+                  <article class="exam-card">
+                    <div>
+                      <div class="exam-card-top">
+                        <span class="badge badge-crimson">${esc(ex.code)}</span>
+                        <span class="time-hint">${ex.mcqOnly ? 'Chỉ TN' : `${ex.essayMinutes}p + ${ex.mcqMinutes}p`}</span>
+                      </div>
+                      <h3>${esc(ex.title)}</h3>
+                      <p>${esc(ex.note || '')}</p>
+                    </div>
+                    <button class="btn btn-outline-danger btn-sm" data-adm-delexam="${esc(ex.id)}">Xóa đề này</button>
+                  </article>`
+                  )
+                  .join('')}</div>`
+              : '<p style="color:#64748b;">Chưa có đề thi tùy chỉnh nào.</p>'
+          }
+        </div>
+      `;
+      return;
+    }
+
+    if (authState.adminTab === 'config') {
+      const cfg = d.config || {};
+      stage.innerHTML = `
+        <div class="panel">
+          <h3 style="margin-top:0;">⚙ Cấu hình hệ thống &amp; Thông báo toàn trang</h3>
+          <div style="display:grid;gap:14px;">
+            <div class="form-field">
+              <label for="adm-cfg-ann">Nội dung thông báo hiển thị trên Trang chủ</label>
+              <textarea id="adm-cfg-ann" rows="3" style="width:100%;padding:10px;border-radius:8px;border:1.5px solid var(--slate-300);">${esc(cfg.announcement || '')}</textarea>
+            </div>
+            <div class="form-row-2">
+              <div class="form-field">
+                <label for="adm-cfg-type">Kiểu thông báo</label>
+                <select id="adm-cfg-type">
+                  <option value="info" ${cfg.announcementType === 'info' ? 'selected' : ''}>Xanh dương (Thông tin)</option>
+                  <option value="warning" ${cfg.announcementType === 'warning' ? 'selected' : ''}>Vàng (Nhắc nhở)</option>
+                  <option value="danger" ${cfg.announcementType === 'danger' ? 'selected' : ''}>Đỏ (Khẩn cấp)</option>
+                </select>
+              </div>
+            </div>
+            <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="adm-cfg-reg" ${cfg.allowRegistration !== false ? 'checked' : ''} />
+              Cho phép thí sinh tự đăng ký tài khoản mới
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
+              <input type="checkbox" id="adm-cfg-strict" ${cfg.defaultStrictMode !== false ? 'checked' : ''} />
+              Mặc định bật Chế độ thi chuẩn BCA (khóa Phần I khi sang Phần II)
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;color:#b91c1c;">
+              <input type="checkbox" id="adm-cfg-maint" ${cfg.maintenanceMode ? 'checked' : ''} />
+              Bật chế độ Bảo trì (hiển thị cảnh báo bảo trì cho người dùng)
+            </label>
+            <div>
+              <button type="button" id="btn-adm-save-config" class="btn btn-primary">Lưu cấu hình hệ thống</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  // ==================== EVENT BINDINGS ====================
+  function bindAuthSyncEvents() {
+    document.addEventListener('click', async (e) => {
+      if (e.target.closest('#btn-account-portal') || e.target.closest('#btn-bar-login') || e.target.closest('#btn-manage-sessions')) {
+        openAccountPortalModal();
+        return;
+      }
+
+      if (e.target.closest('#btn-sync-now')) {
+        await pushCloudSync(false);
+        return;
+      }
+
+      if (e.target.closest('#btn-admin-refresh')) {
+        await loadAndRenderAdmin(true);
+        B().showToast('Đã làm mới dữ liệu quản trị.');
+        return;
+      }
+
+      const adminTabBtn = e.target.closest('#admin-tabs [data-admin-tab]');
+      if (adminTabBtn) {
+        authState.adminTab = adminTabBtn.dataset.adminTab;
+        loadAndRenderAdmin(false);
+        return;
+      }
+
+      if (e.target.closest('#btn-adm-create-user')) {
+        try {
+          await apiFetch('/api/admin', {
+            method: 'POST',
+            body: JSON.stringify({
+              action: 'create_user',
+              username: $('adm-new-user').value,
+              password: $('adm-new-pass').value,
+              displayName: $('adm-new-name').value,
+              sbd: $('adm-new-sbd').value,
+              role: $('adm-new-role').value
+            })
+          });
+          B().showToast('Đã tạo tài khoản thành công.');
+          await loadAndRenderAdmin(true);
+        } catch (err) {
+          B().showToast(err.message);
+        }
+        return;
+      }
+
+      const roleBtn = e.target.closest('[data-adm-role]');
+      if (roleBtn) {
+        try {
+          await apiFetch('/api/admin', {
+            method: 'POST',
+            body: JSON.stringify({ action: 'update_user', username: roleBtn.dataset.admRole, role: roleBtn.dataset.nextRole })
+          });
+          B().showToast('Đã cập nhật quyền tài khoản.');
+          await loadAndRenderAdmin(true);
+        } catch (err) {
+          B().showToast(err.message);
+        }
+        return;
+      }
+
+      const lockBtn = e.target.closest('[data-adm-lock]');
+      if (lockBtn) {
+        try {
+          await apiFetch('/api/admin', {
+            method: 'POST',
+            body: JSON.stringify({ action: 'update_user', username: lockBtn.dataset.admLock, status: lockBtn.dataset.nextStatus })
+          });
+          B().showToast('Đã cập nhật trạng thái tài khoản.');
+          await loadAndRenderAdmin(true);
+        } catch (err) {
+          B().showToast(err.message);
+        }
+        return;
+      }
+
+      const resetBtn = e.target.closest('[data-adm-resetpw]');
+      if (resetBtn) {
+        const uname = resetBtn.dataset.admResetpw;
+        B().showModal(
+          `Đặt lại mật khẩu cho @${uname}`,
+          `<div class="form-field"><label>Mật khẩu mới (≥6 ký tự)</label><input type="text" id="adm-reset-pw-val" placeholder="Nhập mật khẩu mới..." /></div>`,
+          [
+            { label: 'Hủy', className: 'btn btn-outline' },
+            {
+              label: 'Xác nhận đổi',
+              className: 'btn btn-primary',
+              onClick: async () => {
+                try {
+                  await apiFetch('/api/admin', {
+                    method: 'POST',
+                    body: JSON.stringify({ action: 'update_user', username: uname, newPassword: $('adm-reset-pw-val').value })
+                  });
+                  B().showToast(`Đã đặt lại mật khẩu cho @${uname}.`);
+                  await loadAndRenderAdmin(true);
+                } catch (err) {
+                  B().showToast(err.message);
+                }
+              }
+            }
+          ]
+        );
+        return;
+      }
+
+      const revokeBtn = e.target.closest('[data-adm-revoke]');
+      if (revokeBtn) {
+        try {
+          await apiFetch('/api/admin', {
+            method: 'POST',
+            body: JSON.stringify({ action: 'revoke_user_session', username: revokeBtn.dataset.admRevoke })
+          });
+          B().showToast('Đã thu hồi toàn bộ phiên làm việc của tài khoản.');
+          await loadAndRenderAdmin(true);
+        } catch (err) {
+          B().showToast(err.message);
+        }
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-adm-del]');
+      if (delBtn) {
+        const uname = delBtn.dataset.admDel;
+        B().showModal('Xác nhận xóa tài khoản?', `<p>Xóa vĩnh viễn tài khoản <strong>@${B().escapeHtml(uname)}</strong> và toàn bộ dữ liệu thi?</p>`, [
+          { label: 'Hủy', className: 'btn btn-outline' },
+          {
+            label: 'Xóa vĩnh viễn',
+            className: 'btn btn-danger',
+            onClick: async () => {
+              try {
+                await apiFetch('/api/admin', { method: 'POST', body: JSON.stringify({ action: 'delete_user', username: uname }) });
+                B().showToast(`Đã xóa tài khoản @${uname}.`);
+                await loadAndRenderAdmin(true);
+              } catch (err) {
+                B().showToast(err.message);
+              }
+            }
+          }
+        ]);
+        return;
+      }
+
+      const detailBtn = e.target.closest('[data-adm-detail]');
+      if (detailBtn) {
+        const uname = detailBtn.dataset.admDetail;
+        try {
+          const res = await apiFetch('/api/admin?view=user_detail&username=' + encodeURIComponent(uname), { method: 'GET' });
+          const esc = B().escapeHtml;
+          const exams = (res.data && res.data.fullExams) || [];
+          const essays = (res.data && res.data.savedEssays) || [];
+          const html = `
+            <div style="display:grid;gap:12px;">
+              <div class="essay-solution-section" style="margin:0;">
+                <strong>${esc(res.user.displayName)} (@${esc(res.user.username)})</strong> • SBD: <code>${esc(res.user.sbd)}</code> • ${esc(res.user.school)}
+                <div style="font-size:13px;color:#475569;margin-top:4px;">Đã nộp: <strong>${exams.length}</strong> đề thi • Đã lưu: <strong>${essays.length}</strong> bài tự luận</div>
+              </div>
+              <div class="essay-solution-section" style="margin:0;">
+                <h4>Lịch sử nộp bài gần nhất</h4>
+                ${
+                  exams.length
+                    ? exams
+                        .slice(0, 12)
+                        .map(
+                          (ex) => `<div style="padding:6px 0;border-bottom:1px dashed var(--slate-200);font-size:13px;"><strong>${esc(ex.examCode)}</strong> — ${Number(ex.mcqScore).toFixed(2)}/70đ (${ex.mcqCorrect}/${ex.mcqTotal}) • Tự luận: ${ex.essayWordCount} từ • <span class="time-hint">${new Date(ex.completedAt).toLocaleString('vi-VN')}</span></div>`
+                        )
+                        .join('')
+                    : '<p style="margin:0;color:#64748b;">Chưa có bài thi đã nộp.</p>'
+                }
+              </div>
+            </div>
+          `;
+          B().showModal(`Hồ sơ & Lịch sử học tập: @${uname}`, html, [{ label: 'Đóng', className: 'btn btn-primary' }], true);
+        } catch (err) {
+          B().showToast(err.message);
+        }
+        return;
+      }
+
+      if (e.target.closest('#btn-adm-save-exam')) {
+        try {
+          const res = await apiFetch('/api/admin', {
+            method: 'POST',
+            body: JSON.stringify({
+              action: 'save_custom_exam',
+              exam: {
+                code: $('adm-ex-code').value,
+                title: $('adm-ex-title').value,
+                essayIdx: Number($('adm-ex-essay').value) || 0,
+                essayMinutes: Number($('adm-ex-emin').value) || 60,
+                mcqMinutes: Number($('adm-ex-mmin').value) || 90,
+                mcqOnly: Boolean($('adm-ex-mcqonly').checked),
+                note: $('adm-ex-note').value
+              }
+            })
+          });
+          authState.customExams = res.customExams || [];
+          renderCustomExamsBanner();
+          B().showToast('Đã công bố đề thi mới lên Trang chủ!');
+          await loadAndRenderAdmin(true);
+        } catch (err) {
+          B().showToast(err.message);
+        }
+        return;
+      }
+
+      const delExBtn = e.target.closest('[data-adm-delexam]');
+      if (delExBtn) {
+        try {
+          const res = await apiFetch('/api/admin', {
+            method: 'POST',
+            body: JSON.stringify({ action: 'delete_custom_exam', id: delExBtn.dataset.admDelexam })
+          });
+          authState.customExams = res.customExams || [];
+          renderCustomExamsBanner();
+          await loadAndRenderAdmin(true);
+        } catch (err) {
+          B().showToast(err.message);
+        }
+        return;
+      }
+
+      if (e.target.closest('#btn-adm-save-config')) {
+        try {
+          const res = await apiFetch('/api/admin', {
+            method: 'POST',
+            body: JSON.stringify({
+              action: 'update_config',
+              announcement: $('adm-cfg-ann').value,
+              announcementType: $('adm-cfg-type').value,
+              allowRegistration: $('adm-cfg-reg').checked,
+              defaultStrictMode: $('adm-cfg-strict').checked,
+              maintenanceMode: $('adm-cfg-maint').checked
+            })
+          });
+          authState.systemConfig = res.config;
+          renderAnnouncementBanner();
+          B().showToast('Đã lưu & phát hành cấu hình hệ thống!');
+          await loadAndRenderAdmin(true);
+        } catch (err) {
+          B().showToast(err.message);
+        }
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      if (e.target && e.target.id === 'adm-user-search') {
+        authState.adminUserQuery = e.target.value;
+        loadAndRenderAdmin(false);
+        const inp = $('adm-user-search');
+        if (inp) {
+          inp.focus();
+          inp.setSelectionRange(inp.value.length, inp.value.length);
+        }
+      }
+    });
+
+    // Guard maintenance mode for non-admins when starting exams
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (authState.systemConfig && authState.systemConfig.maintenanceMode && !isAdmin()) {
+          const startBtn = e.target.closest('[data-start-exam], #btn-random-exam, #btn-hero-quick-exam, #btn-quick-exam-toolbar');
+          if (startBtn) {
+            e.preventDefault();
+            e.stopPropagation();
+            B().showToast('Hệ thống đang bảo trì theo cài đặt của Quản trị viên. Vui lòng quay lại sau.');
+          }
+        }
+      },
+      true
+    );
+
+    // Listen to local state changes for instant cross-tab + cloud sync
+    document.addEventListener('ca4:view-changed', (e) => {
+      const vn = e.detail && e.detail.viewName;
+      if (vn === 'admin') {
+        loadAndRenderAdmin(true);
+      } else if (vn === 'home') {
+        renderSyncStatusBar();
+        renderCustomExamsBanner();
+      }
+    });
+
+    document.addEventListener('ca4:draft-saved', scheduleCloudSync);
+    document.addEventListener('ca4:draft-cleared', () => {
+      localStorage.setItem(STORAGE_DRAFT_CLEARED_KEY, String(Date.now()));
+      scheduleCloudSync();
+    });
+    document.addEventListener('ca4:exam-submitted', () => {
+      broadcastMessage('local_updated');
+      if (authState.token) pushCloudSync(true);
+    });
+    document.addEventListener('ca4:essay-saved', scheduleCloudSync);
+    document.addEventListener('ca4:topic-answered', scheduleCloudSync);
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_TOKEN_KEY || e.key === STORAGE_USER_KEY) {
+        loadStoredAuth();
+        renderAuthUI();
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && authState.token) {
+        pullCloudSync(true);
+      }
+    });
+  }
+
+  async function bootAuthSync() {
+    if (!B()) return;
+    installCustomExamResolver();
+    loadStoredAuth();
+    initBroadcastChannel();
+    renderAuthUI();
+    bindAuthSyncEvents();
+
+    await detectLocalApiBase();
+    await loadBootstrap();
+
+    if (authState.token) {
+      await pullCloudSync(true);
+    }
+
+    if (periodicTimer) clearInterval(periodicTimer);
+    periodicTimer = setInterval(() => {
+      if (document.visibilityState === 'visible' && authState.token) {
+        pullCloudSync(true);
+      }
+    }, 35000);
+  }
+
+  if (window.CA4_BRIDGE) {
+    bootAuthSync();
+  } else {
+    document.addEventListener('ca4:ready', bootAuthSync, { once: true });
+  }
+})();

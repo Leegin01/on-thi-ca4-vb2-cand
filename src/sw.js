@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ca4-vb2-cache-v20261218-2';
+const CACHE_NAME = 'ca4-vb2-cache-v20261219';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const PRECACHE_URLS = [
   './data/exams.js',
   './js/app.js',
   './js/upgrades.js',
+  './js/auth-sync.js',
   './manifest.webmanifest'
 ];
 

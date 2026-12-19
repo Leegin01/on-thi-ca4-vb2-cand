@@ -1041,9 +1041,10 @@
             </div>
           </div>
           <div class="flashcard-controls">
-            <div style="display:flex;gap:8px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button id="btn-fc-prev" class="btn btn-outline btn-sm">← Trước</button>
               <button id="btn-fc-flip" class="btn btn-outline btn-sm">🔄 Lật thẻ</button>
+              <button id="btn-fc-speak" class="btn btn-outline btn-sm" title="Đọc câu hỏi &amp; đáp án bằng giọng nói">🔊 Đọc</button>
               <button id="btn-fc-next" class="btn btn-outline btn-sm">Sau →</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1407,6 +1408,40 @@
     const savedEssays = B().getSavedEssaysList();
     const qualifiedEssays = savedEssays.filter((e) => e.wordCount >= 500).length;
 
+    // Projected ĐXT (thang 30) & Readiness Calculation
+    const recentAvgMcq = history.length
+      ? history.slice(0, 5).reduce((s, h) => s + (Number(h.mcqScore) || 0), 0) / Math.min(5, history.length)
+      : 0;
+    const estEssay = qualifiedEssays > 0 ? 22.5 : savedEssays.length > 0 ? 17.5 : 18.0;
+    const projectedDxt = history.length ? ((recentAvgMcq + estEssay) * 3) / 10 : 0;
+    const readinessPct = Math.min(
+      100,
+      Math.round(
+        (recentAvgMcq / 70) * 55 +
+          Math.min(1, totalFcMastered / 150) * 20 +
+          Math.min(1, qualifiedEssays / 5) * 15 +
+          Math.min(1, history.length / 5) * 10
+      )
+    );
+
+    // 30-Day Activity Heatmap
+    const dailyMap = getDailyMap();
+    const heatmapCells = [];
+    for (let offset = 29; offset >= 0; offset--) {
+      const dt = new Date();
+      dt.setDate(dt.getDate() - offset);
+      const dk =
+        dt.getFullYear() +
+        '-' +
+        String(dt.getMonth() + 1).padStart(2, '0') +
+        '-' +
+        String(dt.getDate()).padStart(2, '0');
+      const rec = dailyMap[dk];
+      const pts = rec ? (rec.mcq || 0) + (rec.flashcard || 0) + (rec.essay || 0) * 5 : 0;
+      const lvl = pts >= 40 ? 4 : pts >= 20 ? 3 : pts >= 8 ? 2 : pts > 0 ? 1 : 0;
+      heatmapCells.push(`<div class="heat-cell lvl-${lvl}" title="${dk}: ${pts} hoạt động"></div>`);
+    }
+
     stage.innerHTML = `
       <div class="study-stats-strip">
         <div class="study-stat-card">
@@ -1425,9 +1460,9 @@
           <small>Ôn tập ngắt quãng</small>
         </div>
         <div class="study-stat-card is-gold">
-          <span>Tự luận đạt ≥500 chữ</span>
-          <strong>${qualifiedEssays}/${savedEssays.length}</strong>
-          <small>Bài luyện viết đã lưu</small>
+          <span>Dự báo ĐXT (thang 30)</span>
+          <strong>${history.length ? projectedDxt.toFixed(2) + 'đ' : '—'}</strong>
+          <small>Mức độ sẵn sàng: ${readinessPct}% • Tự luận đạt ≥500 chữ: ${qualifiedEssays}/${savedEssays.length}</small>
         </div>
       </div>
 
@@ -1435,6 +1470,13 @@
         <div class="panel">
           <h3 style="margin-top:0;">📈 Biểu đồ điểm Trắc nghiệm (Thang 70đ)</h3>
           ${buildScoreSvgChart(history)}
+          <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--slate-200);">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-bottom:8px;">
+              <strong>📅 Tần suất ôn luyện 30 ngày gần nhất</strong>
+              <span class="time-hint">Ít → Nhiều</span>
+            </div>
+            <div class="heatmap-grid">${heatmapCells.join('')}</div>
+          </div>
         </div>
         <div class="panel">
           <h3 style="margin-top:0;">🎯 Tỷ lệ đúng theo Dạng thức &amp; Mức độ</h3>
@@ -1661,6 +1703,125 @@
           }
         });
       });
+    }
+  }
+
+  // ==================== CITATIONS DRAWER & VIETNAMESE TTS ====================
+  const CAND_CITATIONS = [
+    {
+      tag: 'Tư tưởng Hồ Chí Minh & CAND',
+      title: 'Sáu điều Bác Hồ dạy Công an nhân dân (11/3/1948)',
+      text: 'Đối với tự mình, phải cần, kiệm, liêm, chính. Đối với đồng sự, phải thân ái giúp đỡ. Đối với Chính phủ, phải tuyệt đối trung thành. Đối với Nhân dân, phải kính trọng, lễ phép. Đối với công việc, phải tận tụy. Đối với địch, phải cương quyết, khôn khéo.'
+    },
+    {
+      tag: 'Phương châm hành động',
+      title: 'Phương châm rèn luyện & phụng sự của lực lượng CAND',
+      text: 'Khắc sâu lời dạy "Danh dự là điều thiêng liêng, cao quý nhất" và tinh thần "vì nước quên thân, vì dân phục vụ", "lúc dân cần, lúc dân khó, có Công an", mỗi cán bộ, chiến sĩ giữ vững bản lĩnh chính trị, liêm chính và thượng tôn pháp luật.'
+    },
+    {
+      tag: 'Đột phá thể chế 2025',
+      title: 'Nghị quyết số 66-NQ/TW (30/4/2025) của Bộ Chính trị',
+      text: 'Thực hiện Nghị quyết số 66-NQ/TW ngày 30/4/2025 của Bộ Chính trị, đổi mới công tác xây dựng và thi hành pháp luật được xác định là "đột phá của đột phá" trong hoàn thiện thể chế phát triển đất nước trong kỷ nguyên mới.'
+    },
+    {
+      tag: 'Hiến pháp & CQĐP 2 cấp',
+      title: 'Nghị quyết 203/2025/QH15 & Luật Tổ chức CQĐP 72/2025/QH15',
+      text: 'Theo Nghị quyết 203/2025/QH15 sửa đổi Hiến pháp 2013 và Luật Tổ chức chính quyền địa phương số 72/2025/QH15, bộ máy hành chính được tinh gọn theo mô hình chính quyền 2 cấp (34 đơn vị cấp tỉnh và cấp xã), lực lượng Công an nhân dân tổ chức theo 3 cấp (Bộ – Tỉnh – Xã) nhằm gần dân, sát cơ sở và phục vụ nhân dân hiệu quả hơn.'
+    },
+    {
+      tag: 'An ninh mạng & Dữ liệu 2025–2026',
+      title: 'Luật Bảo vệ Dữ liệu cá nhân 91/2025 & Luật An ninh mạng 116/2025',
+      text: 'Trong kỷ nguyên chuyển đổi số, Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 và Luật An ninh mạng số 116/2025/QH15 (có hiệu lực từ 01/7/2026) đặt ra yêu cầu cao về bảo vệ chủ quyền số, phòng chống tội phạm công nghệ cao và nâng cao ý thức thượng tôn pháp luật trên không gian mạng của mỗi công dân.'
+    },
+    {
+      tag: 'VBQPPL 2025',
+      title: 'Luật Ban hành VBQPPL số 64/2025/QH15 & số 87/2025/QH15',
+      text: 'Theo Luật Ban hành văn bản quy phạm pháp luật năm 2025 (sửa đổi, bổ sung tại Luật số 87/2025/QH15), hệ thống VBQPPL gồm 15 khoản tại Điều 4, tăng cường thẩm quyền ban hành và kiểm soát pháp chế ở cả cấp tỉnh và cấp xã gắn với kỷ luật, kỷ cương hành chính.'
+    }
+  ];
+
+  function insertTextAtCursor(textarea, snippet) {
+    if (!textarea || textarea.disabled) return false;
+    const start = textarea.selectionStart || 0;
+    const end = textarea.selectionEnd || 0;
+    const val = textarea.value || '';
+    const prefix = start > 0 && !/\s$/.test(val.slice(0, start)) ? ' ' : '';
+    const nextVal = val.slice(0, start) + prefix + snippet + val.slice(end);
+    textarea.value = nextVal;
+    const newPos = start + prefix.length + snippet.length;
+    textarea.setSelectionRange && textarea.setSelectionRange(newPos, newPos);
+    textarea.focus && textarea.focus();
+    B().updateWordCounterUI();
+    B().scheduleSaveDraft();
+    return true;
+  }
+
+  function openEssayCitationsModal() {
+    const esc = B().escapeHtml;
+    const locked = Boolean(B().state.essayLocked);
+    const html = `
+      <p style="margin-top:0;font-size:13.5px;color:#475569;">Chọn dẫn chứng hoặc văn bản pháp lý chuẩn 2025–2026 để chèn trực tiếp vào vị trí con trỏ trong bài viết Tự luận (hoặc sao chép làm tư liệu ôn tập).</p>
+      <div style="display:grid;gap:10px;">
+        ${CAND_CITATIONS.map(
+          (c, i) => `
+          <div class="essay-solution-section" style="margin:0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <div>
+                <span class="badge badge-gold" style="margin-right:6px;">${esc(c.tag)}</span>
+                <strong>${esc(c.title)}</strong>
+              </div>
+              <div style="display:flex;gap:6px;">
+                ${!locked ? `<button type="button" class="btn btn-primary btn-sm" data-insert-citation="${i}">+ Chèn vào bài</button>` : ''}
+                <button type="button" class="btn btn-outline btn-sm" data-copy-citation="${i}">📋 Chép</button>
+              </div>
+            </div>
+            <p style="margin:0;font-size:13.5px;line-height:1.6;">${esc(c.text)}</p>
+          </div>
+        `
+        ).join('')}
+      </div>
+    `;
+    B().showModal('📚 Kho dẫn chứng & Mốc pháp luật 2025–2026 (Tự luận CA4)', html, [{ label: 'Đóng', className: 'btn btn-outline' }], true);
+
+    const mb = $('modal-body');
+    if (mb) {
+      mb.querySelectorAll('[data-insert-citation]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = CAND_CITATIONS[parseInt(btn.dataset.insertCitation, 10)];
+          const area = $('essay-textarea');
+          if (item && insertTextAtCursor(area, item.text)) {
+            B().hideModal();
+            B().showToast('Đã chèn dẫn chứng vào bài Tự luận.');
+          }
+        });
+      });
+      mb.querySelectorAll('[data-copy-citation]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = CAND_CITATIONS[parseInt(btn.dataset.copyCitation, 10)];
+          if (item && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(item.text).then(() => B().showToast('Đã sao chép dẫn chứng!')).catch(() => {});
+          }
+        });
+      });
+    }
+  }
+
+  function speakVietnameseText(text) {
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+      B().showToast('Trình duyệt hiện tại chưa hỗ trợ đọc giọng nói.');
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(String(text || '').slice(0, 600));
+      utter.lang = 'vi-VN';
+      utter.rate = 1.02;
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const viVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('vi'));
+      if (viVoice) utter.voice = viVoice;
+      window.speechSynthesis.speak(utter);
+    } catch (e) {
+      B().showToast('Không thể phát âm thanh trên trình duyệt.');
     }
   }
 
@@ -1924,6 +2085,42 @@
 
       if (e.target.closest('#btn-essay-snapshots')) {
         openSnapshotsModal();
+        return;
+      }
+
+      if (e.target.closest('#btn-essay-citations')) {
+        openEssayCitationsModal();
+        return;
+      }
+
+      if (e.target.closest('#btn-fc-speak')) {
+        const { filtered } = getFilteredFlashcardItems();
+        const q = filtered[upState.fcIdx];
+        if (q) {
+          const letters = ['A', 'B', 'C', 'D'];
+          const ans = q.type === 'short' ? q.displayAnswer : (q.options && q.options[q.answer]) || '';
+          const speech = upState.fcFlipped ? `Đáp án đúng: ${ans}. ${q.explanation || ''}` : q.prompt;
+          speakVietnameseText(speech);
+        }
+        return;
+      }
+
+      if (e.target.closest('#btn-topic-speak')) {
+        const tq = B().state.topicQuiz;
+        const q = tq && tq.filteredItems && tq.filteredItems[tq.idx];
+        if (q) speakVietnameseText(q.prompt + (tq.passedCurrent ? '. Giải thích: ' + (q.explanation || '') : ''));
+        return;
+      }
+
+      if (e.target.closest('#btn-topic-star')) {
+        const tq = B().state.topicQuiz;
+        const q = tq && tq.filteredItems && tq.filteredItems[tq.idx];
+        if (q) {
+          const key = makeQuestionKey(q);
+          toggleStarredQuestion(key);
+          const btn = $('btn-topic-star');
+          if (btn) btn.textContent = isStarredQuestion(key) ? '★ Đã lưu thẻ' : '☆ Lưu thẻ';
+        }
         return;
       }
 
@@ -2309,6 +2506,30 @@
       if (!d.isMcqOnly && d.essayText && $('result-essay-diagnostic')) {
         renderEssayAnalyzer($('result-essay-diagnostic'), d.essayText, d.exam && d.exam.essay);
       }
+    });
+
+    document.addEventListener('ca4:collect-export', (e) => {
+      const box = e.detail && e.detail.extraData;
+      if (!box) return;
+      box.flashcardProgress = readJsonStorage(STORAGE_FLASHCARD_KEY, {});
+      box.resolvedMistakes = readJsonStorage(STORAGE_RESOLVED_MISTAKES_KEY, {});
+      box.starredFlashcards = readJsonStorage(STORAGE_STARRED_KEY, {});
+      box.dailyActivity = readJsonStorage(STORAGE_DAILY_KEY, {});
+      box.studyGoals = readJsonStorage(STORAGE_GOALS_KEY, null);
+      box.essaySnapshots = readJsonStorage(STORAGE_SNAPSHOTS_KEY, {});
+    });
+
+    document.addEventListener('ca4:restore-import', (e) => {
+      const ex = e.detail && e.detail.extraData;
+      if (!ex || typeof ex !== 'object') return;
+      if (ex.flashcardProgress) writeJsonStorage(STORAGE_FLASHCARD_KEY, Object.assign({}, readJsonStorage(STORAGE_FLASHCARD_KEY, {}), ex.flashcardProgress));
+      if (ex.resolvedMistakes) writeJsonStorage(STORAGE_RESOLVED_MISTAKES_KEY, Object.assign({}, readJsonStorage(STORAGE_RESOLVED_MISTAKES_KEY, {}), ex.resolvedMistakes));
+      if (ex.starredFlashcards) writeJsonStorage(STORAGE_STARRED_KEY, Object.assign({}, readJsonStorage(STORAGE_STARRED_KEY, {}), ex.starredFlashcards));
+      if (ex.dailyActivity) writeJsonStorage(STORAGE_DAILY_KEY, Object.assign({}, readJsonStorage(STORAGE_DAILY_KEY, {}), ex.dailyActivity));
+      if (ex.studyGoals) writeJsonStorage(STORAGE_GOALS_KEY, ex.studyGoals);
+      if (ex.essaySnapshots) writeJsonStorage(STORAGE_SNAPSHOTS_KEY, Object.assign({}, readJsonStorage(STORAGE_SNAPSHOTS_KEY, {}), ex.essaySnapshots));
+      renderDailyGoalStrip();
+      updateMistakeBadges();
     });
 
     document.addEventListener('ca4:timer-tick', (e) => {

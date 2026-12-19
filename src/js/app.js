@@ -45,8 +45,10 @@
     mcqElapsedSeconds: 0,
     answers: {}, // { [questionId]: number | string }
     flagged: {}, // { [questionId]: boolean }
+    eliminated: {}, // { [questionId]: number[] }
+    autoAdvance: false,
     currentQuestionIndex: 0, // 0..59
-    mcqFilter: 'all', // 'all' | 'single' | 'group' | 'short'
+    mcqFilter: 'all', // 'all' | 'single' | 'group' | 'short' | 'unanswered' | 'flagged'
     remainingSeconds: 60 * 60,
     timerInterval: null,
     startedAt: null,
@@ -299,6 +301,7 @@
           essayLocked: state.essayLocked,
           answers: state.answers,
           flagged: state.flagged,
+          eliminated: state.eliminated,
           currentQuestionIndex: state.currentQuestionIndex,
           remainingSeconds: state.remainingSeconds,
           startedAt: state.startedAt,
@@ -306,6 +309,7 @@
         })
       );
       updateAutosaveTimestamp('Đã lưu nháp lúc ');
+      emitCA4Event('ca4:draft-saved', { examId: state.activeExam.id, examPhase: state.examPhase });
     } catch (e) {
       // Ignore
     }
@@ -334,6 +338,7 @@
     }
     try {
       localStorage.removeItem(STORAGE_DRAFT_KEY);
+      emitCA4Event('ca4:draft-cleared', {});
     } catch (e) {
       // Ignore
     }
@@ -368,6 +373,7 @@
     state.essayLocked = Boolean(d.essayLocked);
     state.answers = d.answers && typeof d.answers === 'object' ? d.answers : {};
     state.flagged = d.flagged && typeof d.flagged === 'object' ? d.flagged : {};
+    state.eliminated = d.eliminated && typeof d.eliminated === 'object' ? d.eliminated : {};
     state.currentQuestionIndex = Number(d.currentQuestionIndex) || 0;
     state.mcqFilter = 'all';
     state.remainingSeconds = Math.max(60, Number(d.remainingSeconds) || (d.examPhase === 'mcq' ? (exam.mcqMinutes || 90) * 60 : 60 * 60));
@@ -850,6 +856,7 @@
     state.mcqElapsedSeconds = 0;
     state.answers = {};
     state.flagged = {};
+    state.eliminated = {};
     state.currentQuestionIndex = 0;
     state.mcqFilter = 'all';
     state.startedAt = Date.now();
@@ -984,16 +991,21 @@
     const sEssay = $('step-essay');
     const sMcq = $('step-mcq');
     const sResult = $('step-result');
-    [sEssay, sMcq, sResult].forEach((el) => el.classList.remove('active', 'done'));
+    [sEssay, sMcq, sResult].forEach((el) => el.classList.remove('active', 'done', 'hidden'));
+
+    const isMcqOnly = Boolean(state.activeExam && state.activeExam.mcqOnly);
+    const isEssayOnly = state.examPhase === 'essay-practice';
+    if (isMcqOnly) sEssay.classList.add('hidden');
+    if (isEssayOnly) sMcq.classList.add('hidden');
 
     if (state.examPhase === 'essay' || state.examPhase === 'essay-practice') {
       sEssay.classList.add('active');
     } else if (state.examPhase === 'mcq') {
-      sEssay.classList.add('done');
+      if (!isMcqOnly) sEssay.classList.add('done');
       sMcq.classList.add('active');
     } else if (state.examPhase === 'result') {
-      sEssay.classList.add('done');
-      sMcq.classList.add('done');
+      if (!isMcqOnly) sEssay.classList.add('done');
+      if (!isEssayOnly) sMcq.classList.add('done');
       sResult.classList.add('active');
     }
   }
@@ -1283,7 +1295,13 @@
     const qs = state.activeExam.questions;
     const indices = [];
     for (let i = 0; i < qs.length; i++) {
-      if (state.mcqFilter === 'all' || qs[i].type === state.mcqFilter) {
+      const q = qs[i];
+      if (state.mcqFilter === 'all') indices.push(i);
+      else if (state.mcqFilter === 'unanswered') {
+        if (!isQuestionAnswered(q)) indices.push(i);
+      } else if (state.mcqFilter === 'flagged') {
+        if (state.flagged[q.id]) indices.push(i);
+      } else if (q.type === state.mcqFilter) {
         indices.push(i);
       }
     }
@@ -1293,8 +1311,15 @@
   function renderMcqPhase() {
     const qs = state.activeExam.questions;
     const answeredCount = qs.filter(isQuestionAnswered).length;
+    const unansweredCount = qs.length - answeredCount;
+    const flaggedCount = qs.filter((item) => Boolean(state.flagged[item.id])).length;
     $('mcq-answered-count').textContent = String(answeredCount);
     $('mcq-total-count').textContent = String(qs.length);
+
+    const unansEl = $('mcq-unanswered-badge');
+    if (unansEl) unansEl.textContent = String(unansweredCount);
+    const flagEl = $('mcq-flagged-badge');
+    if (flagEl) flagEl.textContent = String(flaggedCount);
 
     $('essay-locked-badge').textContent = state.activeExam.mcqOnly
       ? 'Chế độ Chỉ thi Trắc nghiệm'
@@ -1303,7 +1328,9 @@
       : `Phần I Tự luận (${state.essayWordCount} từ): Đã lưu`;
 
     document.querySelectorAll('.filter-tab').forEach((tab) => {
-      tab.classList.toggle('active', tab.dataset.part === state.mcqFilter);
+      if (tab.dataset.part) {
+        tab.classList.toggle('active', tab.dataset.part === state.mcqFilter);
+      }
     });
 
     const q = qs[state.currentQuestionIndex];
@@ -1365,13 +1392,16 @@
       `;
     } else {
       const selected = state.answers[q.id];
+      const elimList = (state.eliminated && state.eliminated[q.id]) || [];
       html += '<div class="options-list">';
       (q.options || []).forEach((optText, idx) => {
         const isSel = selected === idx;
+        const isElim = elimList.includes(idx) && !isSel;
         html += `
-          <div class="option-item ${isSel ? 'selected' : ''}" data-opt-idx="${idx}" role="button" tabindex="0">
+          <div class="option-item ${isSel ? 'selected' : ''} ${isElim ? 'is-eliminated' : ''}" data-opt-idx="${idx}" role="button" tabindex="0">
             <span class="option-letter">${letters[idx]}</span>
-            <span>${escapeHtml(optText)}</span>
+            <span class="opt-text" style="flex:1;">${escapeHtml(optText)}</span>
+            <button type="button" class="opt-elim-btn ${isElim ? 'active' : ''}" data-elim-opt="${idx}" title="Gạch loại trừ phương án này">${isElim ? '↺ Bỏ gạch' : '✕ Loại'}</button>
           </div>
         `;
       });
@@ -1390,12 +1420,45 @@
         saveDraft();
       });
     } else {
+      stage.querySelectorAll('.opt-elim-btn').forEach((btn) => {
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const idx = parseInt(btn.dataset.elimOpt, 10);
+          const list = (state.eliminated[q.id] || []).slice();
+          const pos = list.indexOf(idx);
+          if (pos >= 0) list.splice(pos, 1);
+          else {
+            list.push(idx);
+            if (state.answers[q.id] === idx) delete state.answers[q.id];
+          }
+          state.eliminated[q.id] = list;
+          renderMcqPhase();
+          saveDraft();
+        });
+      });
+
       stage.querySelectorAll('.option-item').forEach((el) => {
         el.addEventListener('click', () => {
           const idx = parseInt(el.dataset.optIdx, 10);
           state.answers[q.id] = idx;
-          renderMcqPhase();
+          if (state.eliminated[q.id]) {
+            state.eliminated[q.id] = state.eliminated[q.id].filter((x) => x !== idx);
+          }
           saveDraft();
+          if (state.autoAdvance) {
+            const filtered = getFilteredQuestionIndices();
+            const pos = filtered.indexOf(state.currentQuestionIndex);
+            if (pos >= 0 && pos < filtered.length - 1) {
+              setTimeout(() => {
+                if (state.currentView === 'exam-mcq') {
+                  state.currentQuestionIndex = filtered[pos + 1];
+                  renderMcqPhase();
+                }
+              }, 160);
+              return;
+            }
+          }
+          renderMcqPhase();
         });
       });
     }
@@ -2041,12 +2104,17 @@
       bank.shortPool.filter((q) => q.is2025Update)
     );
 
+    const ref2026Qs = (window.CA4_OFFICIAL_REF_2026 && window.CA4_OFFICIAL_REF_2026.questions) || [];
+    const countStatementQs = bank.shortPool.filter((q) => /bao nhiêu nhận định|nhận định đúng/i.test(q.prompt || ''));
+
     const topics = [
+      { id: 'ref2026', title: 'Chuyên đề 0: Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)', desc: 'Học sâu từng câu trong trọn bộ 60 câu Đề tham khảo Văn bằng 2 CAND tháng 6/2026 (gồm Hiến pháp sửa đổi 2025, NQ 66-NQ/TW, 2 chùm tình huống & câu trả lời ngắn).', count: ref2026Qs.length, items: ref2026Qs, highlight: true, badgeText: 'CHUẨN ĐỀ 6/2026' },
       { id: 'state', title: 'Chuyên đề 1: Lý luận về Nhà nước', desc: 'Nguồn gốc, bản chất, đặc trưng, chức năng, hình thức và bộ máy Nhà nước CHXHCN Việt Nam (đã cập nhật 2025–2026).', count: stateQs.length, items: stateQs },
       { id: 'law', title: 'Chuyên đề 2: Lý luận về Pháp luật', desc: 'Thuộc tính, nguồn pháp luật, quy phạm pháp luật, quan hệ pháp luật, vi phạm pháp luật & trách nhiệm pháp lý.', count: lawQs.length, items: lawQs },
       { id: 'group', title: 'Chuyên đề 3: Câu hỏi Nhóm ngữ liệu (Dạng 2: 49–54)', desc: 'Phân tích tình huống thực tiễn pháp lý gắn với đoạn văn bản ngữ liệu chuẩn BCA.', count: groupQs.length, items: groupQs },
       { id: 'short', title: 'Chuyên đề 4: Câu hỏi Trả lời ngắn (Dạng 3: 55–60)', desc: 'Luyện điền chính xác thuật ngữ, khái niệm, con số pháp lý và dạng đếm số nhận định đúng chuẩn đề 6/2026.', count: bank.shortPool.length, items: bank.shortPool },
-      { id: 'updates2025', title: 'Chuyên đề 5: Cập nhật Pháp luật & Bộ máy 2025–2026', desc: `${updates2025Qs.length} câu hỏi cập nhật mới nhất đến 12/2026: NQ 66-NQ/TW (30/4/2025), NQ 203/2025 sửa Hiến pháp, 34 tỉnh/TP (NQ 202), Chính phủ 14 Bộ (NQ 176), chính quyền 2 cấp (Luật 72), Công an 3 cấp, Luật VBQPPL 64 & 87/2025 (bổ sung VBQPPL cấp xã, bỏ cấp huyện), Luật Thanh tra 84/2025, TAND/VKSND 3 cấp khu vực, bỏ tử hình 8 tội danh BLHS 2025, Luật Bảo vệ DLCN 91/2025, Luật An ninh mạng 116/2025 (hiệu lực 01/7/2026) & Luật Viên chức 2025.`, count: updates2025Qs.length, items: updates2025Qs, highlight: true }
+      { id: 'updates2025', title: 'Chuyên đề 5: Cập nhật Pháp luật & Bộ máy 2025–2026', desc: `${updates2025Qs.length} câu hỏi cập nhật mới nhất đến 12/2026: NQ 66-NQ/TW (30/4/2025), NQ 203/2025 sửa Hiến pháp, 34 tỉnh/TP (NQ 202), Chính phủ 14 Bộ (NQ 176), chính quyền 2 cấp (Luật 72), Công an 3 cấp, Luật VBQPPL 64 & 87/2025 (bổ sung VBQPPL cấp xã, bỏ cấp huyện), Luật Thanh tra 84/2025, TAND/VKSND 3 cấp khu vực, bỏ tử hình 8 tội danh BLHS 2025, Luật Bảo vệ DLCN 91/2025, Luật An ninh mạng 116/2025 (hiệu lực 01/7/2026) & Luật Viên chức 2025.`, count: updates2025Qs.length, items: updates2025Qs, highlight: true },
+      { id: 'count_short', title: 'Chuyên đề 6: Luyện chuyên sâu Dạng Đếm Số Nhận Định Đúng', desc: 'Rèn kỹ năng đọc 5 mệnh đề pháp lý để đếm chính xác số nhận định đúng — dạng câu phân loại cao mới xuất hiện trong Đề 6/2026 BCA.', count: countStatementQs.length, items: countStatementQs, badgeText: 'DẠNG MỚI 6/2026' }
     ];
 
     const progressMap = getTopicProgressMap();
@@ -2062,7 +2130,7 @@
       <article class="exam-card">
         <div>
           <div class="exam-card-top">
-            <span class="badge ${t.highlight ? 'badge-gold' : 'badge-navy'}">${t.highlight ? 'MỚI 2025–2026' : 'CHUYÊN ĐỀ CA4'}</span>
+            <span class="badge ${t.highlight ? 'badge-gold' : 'badge-navy'}">${escapeHtml(t.badgeText || (t.highlight ? 'MỚI 2025–2026' : 'CHUYÊN ĐỀ CA4'))}</span>
             <span class="time-hint">${t.count} câu hỏi</span>
           </div>
           <h3>${escapeHtml(t.title)}</h3>
@@ -2217,7 +2285,9 @@
       <div class="question-card">
         <div class="question-meta-row">
           <span class="q-number">Câu ${tq.idx + 1} / ${activeItems.length}${tq.mistakeMode ? ' (Ôn câu từng sai)' : ''}</span>
-          <div style="display:flex;gap:6px;align-items:center;">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-topic-speak" title="Đọc câu hỏi bằng giọng nói">🔊 Đọc</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-topic-star" title="Lưu vào Flashcard cá nhân">☆ Lưu thẻ</button>
             ${q.is2025Update ? '<span class="badge badge-gold">Cập nhật 2025–2026</span>' : ''}
             <span class="q-level">${escapeHtml(q.level)}</span>
           </div>
@@ -2742,10 +2812,20 @@
         const filtered = getFilteredQuestionIndices();
         if (filtered.length && !filtered.includes(state.currentQuestionIndex)) {
           state.currentQuestionIndex = filtered[0];
+        } else if (!filtered.length) {
+          showToast(state.mcqFilter === 'unanswered' ? 'Tuyệt vời! Bạn đã làm hết tất cả câu.' : 'Chưa có câu nào trong mục lọc này.');
         }
         renderMcqPhase();
       }
     });
+
+    const autoAdvEl = $('mcq-auto-advance');
+    if (autoAdvEl) {
+      autoAdvEl.addEventListener('change', (e) => {
+        state.autoAdvance = Boolean(e.target.checked);
+        showToast(state.autoAdvance ? 'Đã bật tự động chuyển câu khi chọn đáp án.' : 'Đã tắt tự động chuyển câu.');
+      });
+    }
 
     $('brand-home').addEventListener('click', () => switchView('home'));
     $('strict-mode-toggle').addEventListener('change', (e) => {
@@ -2969,21 +3049,27 @@
     const exportBtn = $('btn-export-history');
     if (exportBtn) {
       exportBtn.addEventListener('click', () => {
+        const extraData = {};
+        emitCA4Event('ca4:collect-export', { extraData });
         const payload = {
+          version: 2,
           exportedAt: new Date().toISOString(),
           candidate: state.candidate,
           fullExams: getHistory(),
-          savedEssays: getSavedEssaysList()
+          savedEssays: getSavedEssaysList(),
+          topicProgress: getTopicProgressMap(),
+          extraData: extraData
         };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `ca4-lich-su-on-thi-${new Date().toISOString().slice(0, 10)}.json`;
+        a.download = `ca4-sao-luu-toan-bo-${new Date().toISOString().slice(0, 10)}.json`;
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Đã xuất file sao lưu toàn bộ tiến độ & lịch sử (.json).');
       });
     }
 
@@ -3033,9 +3119,16 @@
               localStorage.setItem(STORAGE_SAVED_ESSAYS_KEY, JSON.stringify(map));
               updateHistoryCountBadge();
             }
+            if (parsed.topicProgress && typeof parsed.topicProgress === 'object') {
+              const mergedTopics = Object.assign({}, getTopicProgressMap(), parsed.topicProgress);
+              localStorage.setItem(STORAGE_TOPIC_PROGRESS_KEY, JSON.stringify(mergedTopics));
+            }
+            if (parsed.extraData && typeof parsed.extraData === 'object') {
+              emitCA4Event('ca4:restore-import', { extraData: parsed.extraData });
+            }
             renderHistoryView();
             renderExamDirectory();
-            showToast(`Đã khôi phục +${addedExams} lượt thi và +${addedEssays} bài Tự luận.`);
+            showToast(`Đã khôi phục +${addedExams} lượt thi, +${addedEssays} bài Tự luận & toàn bộ dữ liệu ôn tập.`);
           } catch (err) {
             showToast('File JSON sao lưu không hợp lệ.');
           }
@@ -3115,9 +3208,15 @@
     });
   }
 
+  function invalidateCaches() {
+    historyCache = null;
+    savedEssaysCache = null;
+  }
+
   function init() {
     window.CA4_BRIDGE = {
       state: state,
+      invalidateCaches: invalidateCaches,
       getHistory: getHistory,
       persistHistory: persistHistory,
       saveHistoryItem: saveHistoryItem,
@@ -3126,6 +3225,14 @@
       getTopicProgressMap: getTopicProgressMap,
       saveTopicProgress: saveTopicProgress,
       resetTopicProgress: resetTopicProgress,
+      getActiveDraft: getActiveDraft,
+      saveDraft: saveDraft,
+      clearDraft: clearDraft,
+      resumeDraftExam: resumeDraftExam,
+      loadCandidateProfile: loadCandidateProfile,
+      saveCandidateProfile: saveCandidateProfile,
+      syncTopbarCandidate: syncTopbarCandidate,
+      updateHistoryCountBadge: updateHistoryCountBadge,
       isShortAnswerCorrect: isShortAnswerCorrect,
       countVietnameseWords: countVietnameseWords,
       countParagraphs: countParagraphs,
@@ -3146,6 +3253,9 @@
       renderMcqPhase: renderMcqPhase,
       evaluateExamMcq: evaluateExamMcq,
       renderExamDirectory: renderExamDirectory,
+      renderEssayBankView: renderEssayBankView,
+      renderTopicCards: renderTopicCards,
+      renderHistoryView: renderHistoryView,
       extractMemoryAnchors: extractMemoryAnchors,
       buildRecallHint: buildRecallHint,
       emitCA4Event: emitCA4Event

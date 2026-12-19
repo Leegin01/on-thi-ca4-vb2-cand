@@ -38,7 +38,9 @@
           <button class="nav-btn" data-view="topic-practice">Luyện Trắc nghiệm</button>
           <button class="nav-btn" data-view="smart-hub">Kho ôn &amp; Phân tích <span id="mistake-nav-badge" class="nav-mini-badge hidden">0</span></button>
           <button class="nav-btn" data-view="history">Lịch sử (<span id="history-count">0</span>)</button>
+          <button class="nav-btn hidden" id="nav-btn-admin" data-view="admin">🛡 Quản trị</button>
           <button id="btn-theme-toggle" class="nav-btn theme-toggle-btn" title="Chuyển giao diện Sáng / Tối">🌙 Tối</button>
+          <button id="btn-account-portal" class="account-nav-pill" title="Đăng nhập / Tài khoản &amp; Đồng bộ phiên">👤 Đăng nhập</button>
         </nav>
       </div>
     </header>
@@ -173,7 +175,10 @@
         </div>
 
         <div class="container section-block">
+          <div id="system-announcement-root"></div>
+          <div id="sync-status-bar" class="sync-status-bar"></div>
           <div id="resume-draft-banner" class="resume-draft-banner hidden"></div>
+          <div id="custom-exams-banner" class="hidden" style="margin-bottom:18px;"></div>
           <div id="study-stats-strip" class="study-stats-strip"></div>
           <div id="daily-goal-strip" class="daily-goal-strip"></div>
 
@@ -357,6 +362,49 @@
                 </div>
               </div>
             </div>
+
+            <h3 style="margin-top:26px;">Sổ Tay Tổng Hợp Các Mốc Pháp Luật &amp; Bộ Máy Mới (2025–2026)</h3>
+            <div class="law-handbook-grid">
+              <div class="handbook-card">
+                <span class="badge badge-crimson">HIẾN PHÁP &amp; NGHỊ QUYẾT 66</span>
+                <h4>Hiến pháp sửa đổi 2025 &amp; NQ 66-NQ/TW</h4>
+                <ul>
+                  <li><strong>NQ 203/2025/QH15:</strong> Sửa đổi, bổ sung một số điều Hiến pháp 2013; tổ chức chính quyền địa phương 2 cấp, bỏ cấp huyện.</li>
+                  <li><strong>NQ 66-NQ/TW (30/4/2025):</strong> Đổi mới xây dựng &amp; thi hành pháp luật là <em>"đột phá của đột phá"</em>; 2025 tháo gỡ điểm nghẽn, 2030 đồng bộ, 2045 tiệm cận quốc tế.</li>
+                </ul>
+              </div>
+              <div class="handbook-card">
+                <span class="badge badge-navy">BỘ MÁY HÀNH CHÍNH &amp; CAND</span>
+                <h4>34 Tỉnh/TP • CQĐP 2 cấp • Công an 3 cấp</h4>
+                <ul>
+                  <li><strong>NQ 202/2025/QH15:</strong> Cả nước còn <strong>34 đơn vị hành chính cấp tỉnh</strong> (28 tỉnh, 6 TP trực thuộc TW).</li>
+                  <li><strong>Luật 72/2025/QH15:</strong> Chính quyền địa phương <strong>2 cấp</strong> (Cấp tỉnh &amp; Cấp xã/phường/đặc khu).</li>
+                  <li><strong>NQ 176/2025/QH15 &amp; CAND:</strong> Chính phủ gồm <strong>14 Bộ + 3 cơ quan ngang bộ</strong>; Công an nhân dân <strong>3 cấp</strong> (Bộ – Tỉnh – Xã).</li>
+                </ul>
+              </div>
+              <div class="handbook-card">
+                <span class="badge badge-gold">HỆ THỐNG VBQPPL &amp; TƯ PHÁP</span>
+                <h4>Luật VBQPPL 64 &amp; 87/2025 • TAND/VKSND 3 cấp</h4>
+                <ul>
+                  <li><strong>Điều 4 Luật VBQPPL 2025 (15 khoản):</strong> Bổ sung Nghị quyết Chính phủ, Quyết định Chủ tịch UBND tỉnh, Nghị quyết HĐND &amp; Quyết định UBND cấp xã; bỏ VBQPPL cấp huyện.</li>
+                  <li><strong>Luật 81 &amp; 82/2025/QH15:</strong> TAND &amp; VKSND tổ chức theo <strong>3 cấp</strong> (Tối cao – Cấp tỉnh – Khu vực).</li>
+                  <li><strong>Luật Thanh tra 84/2025/QH15:</strong> Tinh gọn hệ thống cơ quan thanh tra.</li>
+                </ul>
+              </div>
+              <div class="handbook-card">
+                <span class="badge badge-emerald">HÌNH SỰ &amp; AN NINH DỮ LIỆU</span>
+                <h4>BLHS 2025 • DLCN 91/2025 • ANM 116/2025</h4>
+                <ul>
+                  <li><strong>BLHS sửa đổi 2025:</strong> Bãi bỏ hình phạt tử hình đối với <strong>8 tội danh</strong>.</li>
+                  <li><strong>Luật Bảo vệ Dữ liệu cá nhân 91/2025/QH15:</strong> Quy định chặt chẽ quyền của chủ thể dữ liệu và xử lý dữ liệu nhạy cảm.</li>
+                  <li><strong>Luật An ninh mạng 116/2025/QH15:</strong> Hợp nhất bảo vệ an ninh mạng và an toàn thông tin mạng (hiệu lực <strong>01/7/2026</strong>).</li>
+                </ul>
+              </div>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" data-open-hub="flashcards">🃏 Ôn 1.000 Flashcard chuẩn 6/2026</button>
+              <button type="button" class="btn btn-outline btn-sm" data-open-hub="search">🔍 Tra cứu nhanh điều luật trong 3.031 câu</button>
+            </div>
           </div>
         </div>
       </section>
@@ -502,6 +550,49 @@
                 </button>
               </div>
             </div>
+
+            <h3 style="margin-top:26px;">Sổ Tay Tổng Hợp Các Mốc Pháp Luật &amp; Bộ Máy Mới (2025–2026)</h3>
+            <div class="law-handbook-grid">
+              <div class="handbook-card">
+                <span class="badge badge-crimson">HIẾN PHÁP &amp; NGHỊ QUYẾT 66</span>
+                <h4>Hiến pháp sửa đổi 2025 &amp; NQ 66-NQ/TW</h4>
+                <ul>
+                  <li><strong>NQ 203/2025/QH15:</strong> Sửa đổi, bổ sung một số điều Hiến pháp 2013; tổ chức chính quyền địa phương 2 cấp, bỏ cấp huyện.</li>
+                  <li><strong>NQ 66-NQ/TW (30/4/2025):</strong> Đổi mới xây dựng &amp; thi hành pháp luật là <em>"đột phá của đột phá"</em>; 2025 tháo gỡ điểm nghẽn, 2030 đồng bộ, 2045 tiệm cận quốc tế.</li>
+                </ul>
+              </div>
+              <div class="handbook-card">
+                <span class="badge badge-navy">BỘ MÁY HÀNH CHÍNH &amp; CAND</span>
+                <h4>34 Tỉnh/TP • CQĐP 2 cấp • Công an 3 cấp</h4>
+                <ul>
+                  <li><strong>NQ 202/2025/QH15:</strong> Cả nước còn <strong>34 đơn vị hành chính cấp tỉnh</strong> (28 tỉnh, 6 TP trực thuộc TW).</li>
+                  <li><strong>Luật 72/2025/QH15:</strong> Chính quyền địa phương <strong>2 cấp</strong> (Cấp tỉnh &amp; Cấp xã/phường/đặc khu).</li>
+                  <li><strong>NQ 176/2025/QH15 &amp; CAND:</strong> Chính phủ gồm <strong>14 Bộ + 3 cơ quan ngang bộ</strong>; Công an nhân dân <strong>3 cấp</strong> (Bộ – Tỉnh – Xã).</li>
+                </ul>
+              </div>
+              <div class="handbook-card">
+                <span class="badge badge-gold">HỆ THỐNG VBQPPL &amp; TƯ PHÁP</span>
+                <h4>Luật VBQPPL 64 &amp; 87/2025 • TAND/VKSND 3 cấp</h4>
+                <ul>
+                  <li><strong>Điều 4 Luật VBQPPL 2025 (15 khoản):</strong> Bổ sung Nghị quyết Chính phủ, Quyết định Chủ tịch UBND tỉnh, Nghị quyết HĐND &amp; Quyết định UBND cấp xã; bỏ VBQPPL cấp huyện.</li>
+                  <li><strong>Luật 81 &amp; 82/2025/QH15:</strong> TAND &amp; VKSND tổ chức theo <strong>3 cấp</strong> (Tối cao – Cấp tỉnh – Khu vực).</li>
+                  <li><strong>Luật Thanh tra 84/2025/QH15:</strong> Tinh gọn hệ thống cơ quan thanh tra.</li>
+                </ul>
+              </div>
+              <div class="handbook-card">
+                <span class="badge badge-emerald">HÌNH SỰ &amp; AN NINH DỮ LIỆU</span>
+                <h4>BLHS 2025 • DLCN 91/2025 • ANM 116/2025</h4>
+                <ul>
+                  <li><strong>BLHS sửa đổi 2025:</strong> Bãi bỏ hình phạt tử hình đối với <strong>8 tội danh</strong>.</li>
+                  <li><strong>Luật Bảo vệ Dữ liệu cá nhân 91/2025/QH15:</strong> Quy định chặt chẽ quyền của chủ thể dữ liệu và xử lý dữ liệu nhạy cảm.</li>
+                  <li><strong>Luật An ninh mạng 116/2025/QH15:</strong> Hợp nhất bảo vệ an ninh mạng và an toàn thông tin mạng (hiệu lực <strong>01/7/2026</strong>).</li>
+                </ul>
+              </div>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" data-open-hub="flashcards">🃏 Ôn 1.000 Flashcard chuẩn 6/2026</button>
+              <button type="button" class="btn btn-outline btn-sm" data-open-hub="search">🔍 Tra cứu nhanh điều luật trong 3.031 câu</button>
+            </div>
           </div>
         </div>
       </section>
@@ -577,6 +668,7 @@
                 <span>🎯 Bố cục gợi ý ≥ 500 từ: <strong>Mở bài</strong> (~80 từ) • <strong>Thân bài 3 luận điểm</strong> (~360 từ) • <strong>Kết bài</strong> (~60 từ)</span>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-left:auto;">
                   <button type="button" id="btn-insert-essay-template" class="btn btn-outline btn-sm hidden">📝 Chèn khung 3 phần</button>
+                  <button type="button" id="btn-essay-citations" class="btn btn-outline btn-sm">📚 Kho dẫn chứng</button>
                   <button type="button" id="btn-essay-snapshots" class="btn btn-outline btn-sm">🕘 Phiên bản (<span id="snapshot-count-badge">0</span>)</button>
                   <button type="button" id="btn-copy-essay" class="btn btn-outline btn-sm">📋 Sao chép bài</button>
                   <button type="button" id="btn-download-essay" class="btn btn-outline btn-sm">⬇ Tải (.txt)</button>
@@ -606,6 +698,49 @@
                 </div>
               </div>
             </div>
+
+            <h3 style="margin-top:26px;">Sổ Tay Tổng Hợp Các Mốc Pháp Luật &amp; Bộ Máy Mới (2025–2026)</h3>
+            <div class="law-handbook-grid">
+              <div class="handbook-card">
+                <span class="badge badge-crimson">HIẾN PHÁP &amp; NGHỊ QUYẾT 66</span>
+                <h4>Hiến pháp sửa đổi 2025 &amp; NQ 66-NQ/TW</h4>
+                <ul>
+                  <li><strong>NQ 203/2025/QH15:</strong> Sửa đổi, bổ sung một số điều Hiến pháp 2013; tổ chức chính quyền địa phương 2 cấp, bỏ cấp huyện.</li>
+                  <li><strong>NQ 66-NQ/TW (30/4/2025):</strong> Đổi mới xây dựng &amp; thi hành pháp luật là <em>"đột phá của đột phá"</em>; 2025 tháo gỡ điểm nghẽn, 2030 đồng bộ, 2045 tiệm cận quốc tế.</li>
+                </ul>
+              </div>
+              <div class="handbook-card">
+                <span class="badge badge-navy">BỘ MÁY HÀNH CHÍNH &amp; CAND</span>
+                <h4>34 Tỉnh/TP • CQĐP 2 cấp • Công an 3 cấp</h4>
+                <ul>
+                  <li><strong>NQ 202/2025/QH15:</strong> Cả nước còn <strong>34 đơn vị hành chính cấp tỉnh</strong> (28 tỉnh, 6 TP trực thuộc TW).</li>
+                  <li><strong>Luật 72/2025/QH15:</strong> Chính quyền địa phương <strong>2 cấp</strong> (Cấp tỉnh &amp; Cấp xã/phường/đặc khu).</li>
+                  <li><strong>NQ 176/2025/QH15 &amp; CAND:</strong> Chính phủ gồm <strong>14 Bộ + 3 cơ quan ngang bộ</strong>; Công an nhân dân <strong>3 cấp</strong> (Bộ – Tỉnh – Xã).</li>
+                </ul>
+              </div>
+              <div class="handbook-card">
+                <span class="badge badge-gold">HỆ THỐNG VBQPPL &amp; TƯ PHÁP</span>
+                <h4>Luật VBQPPL 64 &amp; 87/2025 • TAND/VKSND 3 cấp</h4>
+                <ul>
+                  <li><strong>Điều 4 Luật VBQPPL 2025 (15 khoản):</strong> Bổ sung Nghị quyết Chính phủ, Quyết định Chủ tịch UBND tỉnh, Nghị quyết HĐND &amp; Quyết định UBND cấp xã; bỏ VBQPPL cấp huyện.</li>
+                  <li><strong>Luật 81 &amp; 82/2025/QH15:</strong> TAND &amp; VKSND tổ chức theo <strong>3 cấp</strong> (Tối cao – Cấp tỉnh – Khu vực).</li>
+                  <li><strong>Luật Thanh tra 84/2025/QH15:</strong> Tinh gọn hệ thống cơ quan thanh tra.</li>
+                </ul>
+              </div>
+              <div class="handbook-card">
+                <span class="badge badge-emerald">HÌNH SỰ &amp; AN NINH DỮ LIỆU</span>
+                <h4>BLHS 2025 • DLCN 91/2025 • ANM 116/2025</h4>
+                <ul>
+                  <li><strong>BLHS sửa đổi 2025:</strong> Bãi bỏ hình phạt tử hình đối với <strong>8 tội danh</strong>.</li>
+                  <li><strong>Luật Bảo vệ Dữ liệu cá nhân 91/2025/QH15:</strong> Quy định chặt chẽ quyền của chủ thể dữ liệu và xử lý dữ liệu nhạy cảm.</li>
+                  <li><strong>Luật An ninh mạng 116/2025/QH15:</strong> Hợp nhất bảo vệ an ninh mạng và an toàn thông tin mạng (hiệu lực <strong>01/7/2026</strong>).</li>
+                </ul>
+              </div>
+            </div>
+            <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" data-open-hub="flashcards">🃏 Ôn 1.000 Flashcard chuẩn 6/2026</button>
+              <button type="button" class="btn btn-outline btn-sm" data-open-hub="search">🔍 Tra cứu nhanh điều luật trong 3.031 câu</button>
+            </div>
           </div>
         </div>
       </section>
@@ -621,16 +756,24 @@
                   <span class="badge badge-navy">PHẦN II: TRẮC NGHIỆM CHUYÊN NGÀNH CA4 (70 ĐIỂM)</span>
                   <h2 id="mcq-part-title">Phần A — Trắc nghiệm khách quan 4 lựa chọn (Câu 1 – 48)</h2>
                 </div>
-                <div class="mcq-progress-text">
-                  Đã trả lời: <strong id="mcq-answered-count">0</strong> / <strong id="mcq-total-count">60</strong> câu
+                <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+                  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer;">
+                    <input type="checkbox" id="mcq-auto-advance" />
+                    <span>⚡ Tự chuyển câu</span>
+                  </label>
+                  <div class="mcq-progress-text">
+                    Đã trả lời: <strong id="mcq-answered-count">0</strong> / <strong id="mcq-total-count">60</strong> câu
+                  </div>
                 </div>
               </div>
 
               <div class="mcq-filter-tabs" role="tablist">
                 <button class="filter-tab active" data-part="all">Tất cả (60)</button>
-                <button class="filter-tab" data-part="single">Dạng 1: 4 lựa chọn (1–48)</button>
-                <button class="filter-tab" data-part="group">Dạng 2: Nhóm ngữ liệu (49–54)</button>
-                <button class="filter-tab" data-part="short">Dạng 3: Trả lời ngắn (55–60)</button>
+                <button class="filter-tab" data-part="single">Dạng 1 (1–48)</button>
+                <button class="filter-tab" data-part="group">Dạng 2 (49–54)</button>
+                <button class="filter-tab" data-part="short">Dạng 3 (55–60)</button>
+                <button class="filter-tab" data-part="unanswered">Chưa làm (<span id="mcq-unanswered-badge">0</span>)</button>
+                <button class="filter-tab" data-part="flagged">Xem lại ⚑ (<span id="mcq-flagged-badge">0</span>)</button>
               </div>
 
               <!-- Current Question / Group Card -->
@@ -704,6 +847,29 @@
         </div>
       </section>
 
+      <!-- ==================== VIEW: ADMIN CONSOLE ==================== -->
+      <section id="view-admin" class="view hidden">
+        <div class="container section-block">
+          <div class="breadcrumb">
+            <button class="link-btn" data-view="home">← Về trang chủ</button>
+          </div>
+          <div class="section-heading" style="margin-bottom:14px;">
+            <div>
+              <h1>🛡 Bảng Điều Khiển Quản Trị Hệ Thống (Admin)</h1>
+              <p>Quản lý tài khoản, phân quyền Admin/Thí sinh, theo dõi phiên làm việc đang mở, công bố đề thi và cấu hình hệ thống.</p>
+            </div>
+            <button id="btn-admin-refresh" class="btn btn-outline btn-sm">🔄 Tải lại dữ liệu</button>
+          </div>
+          <div id="admin-tabs" class="mcq-filter-tabs smart-hub-tabs" role="tablist">
+            <button class="filter-tab active" data-admin-tab="overview">📊 Tổng quan &amp; Lịch sử thí sinh</button>
+            <button class="filter-tab" data-admin-tab="users">👥 Tài khoản &amp; Phân quyền</button>
+            <button class="filter-tab" data-admin-tab="exams">📝 Đề thi tùy chỉnh</button>
+            <button class="filter-tab" data-admin-tab="config">⚙ Cấu hình &amp; Thông báo</button>
+          </div>
+          <div id="admin-stage"></div>
+        </div>
+      </section>
+
       <!-- ==================== VIEW: EXAM RESULT & REVIEW ==================== -->
       <section id="view-exam-result" class="view hidden">
         <div class="container section-block">
@@ -743,6 +909,7 @@
   <script src="data/exams.js" defer></script>
   <script src="js/app.js" defer></script>
   <script src="js/upgrades.js" defer></script>
+  <script src="js/auth-sync.js" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', function () {
