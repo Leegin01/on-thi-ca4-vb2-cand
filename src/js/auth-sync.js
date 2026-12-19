@@ -24,6 +24,7 @@
     adminUserQuery: '',
     bc: null
   };
+  window.CA4_API_BASE = authState.apiBase;
 
   let syncTimer = null;
   let periodicTimer = null;
@@ -61,6 +62,7 @@
           const j = await res.json().catch(() => null);
           if (j && j.ok) {
             authState.apiBase = '';
+            window.CA4_API_BASE = authState.apiBase;
             return;
           }
         }
@@ -69,6 +71,7 @@
       }
       authState.apiBase = PROD_API_ORIGIN;
     }
+    window.CA4_API_BASE = authState.apiBase;
   }
 
   async function apiFetch(path, options) {
@@ -887,15 +890,13 @@
             renderForm();
           });
         });
-        const passInp = $('auth-login-pass') || $('auth-reg-pass');
-        if (passInp) {
-          passInp.addEventListener('keydown', (ev) => {
-            if (ev.key === 'Enter') {
-              const primaryBtn = $('modal-footer') && $('modal-footer').querySelector('.btn-primary');
-              if (primaryBtn) primaryBtn.click();
-            }
-          });
-        }
+        mb.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' && ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT')) {
+            ev.preventDefault();
+            const primaryBtn = $('modal-footer') && $('modal-footer').querySelector('.btn-primary');
+            if (primaryBtn) primaryBtn.click();
+          }
+        });
       }
     };
     renderForm();
@@ -954,6 +955,26 @@
         </div>
 
         <div class="essay-solution-section" style="margin:0;">
+          <h4 style="margin:0 0 8px;">🪪 Cập nhật hồ sơ thí sinh</h4>
+          <div class="form-row-2" style="margin-bottom:8px;">
+            <input type="text" id="acc-edit-name" value="${esc(u.displayName || '')}" placeholder="Họ và tên" />
+            <input type="text" id="acc-edit-sbd" value="${esc(u.sbd || '')}" placeholder="Số báo danh (SBD)" />
+          </div>
+          <select id="acc-edit-school" style="width:100%;margin-bottom:8px;">
+            ${[
+              'Học viện An ninh nhân dân',
+              'Học viện Cảnh sát nhân dân',
+              'Trường ĐH An ninh nhân dân',
+              'Trường ĐH Cảnh sát nhân dân',
+              'Học viện Chính trị CAND'
+            ]
+              .map((sc) => `<option value="${esc(sc)}" ${u.school === sc ? 'selected' : ''}>${esc(sc)}</option>`)
+              .join('')}
+          </select>
+          <button type="button" id="btn-acc-save-profile" class="btn btn-outline btn-sm">Lưu thông tin hồ sơ</button>
+        </div>
+
+        <div class="essay-solution-section" style="margin:0;">
           <h4 style="margin:0 0 8px;">🔑 Đổi mật khẩu</h4>
           <div class="form-row-2">
             <input type="password" id="acc-old-pass" placeholder="Mật khẩu hiện tại" />
@@ -1009,6 +1030,39 @@
           }
         });
       });
+      const saveProfBtn = $('btn-acc-save-profile');
+      if (saveProfBtn) {
+        saveProfBtn.addEventListener('click', async () => {
+          const displayName = ($('acc-edit-name') && $('acc-edit-name').value.trim()) || '';
+          const sbd = ($('acc-edit-sbd') && $('acc-edit-sbd').value.trim()) || '';
+          const school = ($('acc-edit-school') && $('acc-edit-school').value) || '';
+          if (!displayName) {
+            B().showToast('Vui lòng nhập họ và tên.');
+            return;
+          }
+          try {
+            const res = await apiFetch('/api/auth', {
+              method: 'POST',
+              body: JSON.stringify({ action: 'update_profile', displayName, sbd, school })
+            });
+            if (res.user) {
+              authState.user = res.user;
+              writeLS(STORAGE_USER_KEY, res.user);
+              if (B().state && B().state.candidate) {
+                B().state.candidate.name = res.user.displayName || B().state.candidate.name;
+                B().state.candidate.sbd = res.user.sbd || B().state.candidate.sbd;
+                B().state.candidate.school = res.user.school || B().state.candidate.school;
+                saveCandidateSafe();
+                if (typeof B().syncTopbarCandidate === 'function') B().syncTopbarCandidate();
+              }
+              renderAuthUI();
+            }
+            B().showToast('Đã cập nhật hồ sơ thí sinh!');
+          } catch (err) {
+            B().showToast(err.message);
+          }
+        });
+      }
       const chgBtn = $('btn-acc-change-pass');
       if (chgBtn) {
         chgBtn.addEventListener('click', async () => {
@@ -1032,6 +1086,49 @@
   }
 
   // ==================== ADMIN CONSOLE VIEW ====================
+  function getFilteredAdminUsers(d) {
+    const qNorm = B().stripVietnameseAccents((authState.adminUserQuery || '').trim().toLowerCase());
+    return ((d && d.users) || []).filter((u) => {
+      if (!qNorm) return true;
+      const hay = B().stripVietnameseAccents(`${u.username} ${u.displayName} ${u.sbd} ${u.school}`.toLowerCase());
+      return hay.includes(qNorm);
+    });
+  }
+
+  function renderAdminUsersRowsHtml(users) {
+    const esc = B().escapeHtml;
+    const me = authState.user ? authState.user.username : '';
+    if (!users.length) {
+      return '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:18px;">Không tìm thấy tài khoản nào khớp từ khóa.</td></tr>';
+    }
+    return users
+      .map(
+        (u) => `
+      <tr>
+        <td><strong>${esc(u.displayName)}</strong><br/><small>@${esc(u.username)} • SBD: ${esc(u.sbd || '—')}</small></td>
+        <td><span class="badge ${u.role === 'admin' ? 'badge-crimson' : 'badge-navy'}">${u.role === 'admin' ? 'ADMIN' : 'THÍ SINH'}</span></td>
+        <td><span class="badge ${u.status === 'locked' ? 'badge-gold' : 'badge-emerald'}">${u.status === 'locked' ? 'Đã khóa' : 'Hoạt động'}</span></td>
+        <td>${u.examCount} bài • TB: ${u.avgMcq.toFixed(1)}đ<br/><small>${u.hasActiveDraft ? `Đang thi: ${esc(u.activeDraftCode)}` : `${u.essayCount} bài tự luận`}</small></td>
+        <td>${u.activeSessionsCount} phiên<br/><small>${u.lastSyncAt ? new Date(u.lastSyncAt).toLocaleString('vi-VN') : 'Chưa đồng bộ'}</small></td>
+        <td>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" data-adm-detail="${esc(u.username)}">Xem</button>
+            ${
+              u.username !== me
+                ? `<button class="btn btn-outline btn-sm" data-adm-role="${esc(u.username)}" data-next-role="${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Hạ User' : 'Lên Admin'}</button>
+                   <button class="btn btn-outline btn-sm" data-adm-lock="${esc(u.username)}" data-next-status="${u.status === 'locked' ? 'active' : 'locked'}">${u.status === 'locked' ? 'Mở khóa' : 'Khóa'}</button>`
+                : ''
+            }
+            <button class="btn btn-outline btn-sm" data-adm-resetpw="${esc(u.username)}">Đổi MK</button>
+            <button class="btn btn-outline btn-sm" data-adm-revoke="${esc(u.username)}">Ngắt phiên</button>
+            ${u.username !== 'admin' && u.username !== me ? `<button class="btn btn-outline-danger btn-sm" data-adm-del="${esc(u.username)}">Xóa</button>` : ''}
+          </div>
+        </td>
+      </tr>`
+      )
+      .join('');
+  }
+
   async function loadAndRenderAdmin(forceFetch) {
     if (!isAdmin()) {
       B().showToast('Bạn không có quyền truy cập trang Quản trị (Admin).');
@@ -1115,12 +1212,7 @@
     }
 
     if (authState.adminTab === 'users') {
-      const qNorm = B().stripVietnameseAccents(authState.adminUserQuery.trim().toLowerCase());
-      const users = (d.users || []).filter((u) => {
-        if (!qNorm) return true;
-        const hay = B().stripVietnameseAccents(`${u.username} ${u.displayName} ${u.sbd} ${u.school}`.toLowerCase());
-        return hay.includes(qNorm);
-      });
+      const users = getFilteredAdminUsers(d);
 
       stage.innerHTML = `
         <div class="panel" style="margin-bottom:18px;">
@@ -1139,39 +1231,14 @@
 
         <div class="panel">
           <div class="section-heading" style="margin-bottom:12px;">
-            <h3 style="margin:0;">👥 Danh sách tài khoản (${users.length})</h3>
+            <h3 style="margin:0;">👥 Danh sách tài khoản (<span id="adm-users-count">${users.length}</span>)</h3>
             <input type="text" id="adm-user-search" class="exam-search-input" style="max-width:300px;" value="${esc(authState.adminUserQuery)}" placeholder="Tìm username, họ tên, SBD..." />
           </div>
           <div class="admin-table-wrap">
             <table class="admin-table">
               <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Trạng thái</th><th>Tiến độ</th><th>Phiên ĐB</th><th>Thao tác</th></tr></thead>
-              <tbody>
-                ${users
-                  .map(
-                    (u) => `
-                  <tr>
-                    <td><strong>${esc(u.displayName)}</strong><br/><small>@${esc(u.username)} • SBD: ${esc(u.sbd || '—')}</small></td>
-                    <td><span class="badge ${u.role === 'admin' ? 'badge-crimson' : 'badge-navy'}">${u.role === 'admin' ? 'ADMIN' : 'THÍ SINH'}</span></td>
-                    <td><span class="badge ${u.status === 'locked' ? 'badge-gold' : 'badge-emerald'}">${u.status === 'locked' ? 'Đã khóa' : 'Hoạt động'}</span></td>
-                    <td>${u.examCount} bài • TB: ${u.avgMcq.toFixed(1)}đ<br/><small>${u.hasActiveDraft ? `Đang thi: ${esc(u.activeDraftCode)}` : `${u.essayCount} bài tự luận`}</small></td>
-                    <td>${u.activeSessionsCount} phiên<br/><small>${u.lastSyncAt ? new Date(u.lastSyncAt).toLocaleString('vi-VN') : 'Chưa đồng bộ'}</small></td>
-                    <td>
-                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                        <button class="btn btn-outline btn-sm" data-adm-detail="${esc(u.username)}">Xem</button>
-                        ${
-                          u.username !== authState.user.username
-                            ? `<button class="btn btn-outline btn-sm" data-adm-role="${esc(u.username)}" data-next-role="${u.role === 'admin' ? 'user' : 'admin'}">${u.role === 'admin' ? 'Hạ User' : 'Lên Admin'}</button>
-                               <button class="btn btn-outline btn-sm" data-adm-lock="${esc(u.username)}" data-next-status="${u.status === 'locked' ? 'active' : 'locked'}">${u.status === 'locked' ? 'Mở khóa' : 'Khóa'}</button>`
-                            : ''
-                        }
-                        <button class="btn btn-outline btn-sm" data-adm-resetpw="${esc(u.username)}">Đổi MK</button>
-                        <button class="btn btn-outline btn-sm" data-adm-revoke="${esc(u.username)}">Ngắt phiên</button>
-                        ${u.username !== 'admin' && u.username !== authState.user.username ? `<button class="btn btn-outline-danger btn-sm" data-adm-del="${esc(u.username)}">Xóa</button>` : ''}
-                      </div>
-                    </td>
-                  </tr>`
-                  )
-                  .join('')}
+              <tbody id="adm-users-tbody">
+                ${renderAdminUsersRowsHtml(users)}
               </tbody>
             </table>
           </div>
@@ -1447,10 +1514,29 @@
                     ? exams
                         .slice(0, 12)
                         .map(
-                          (ex) => `<div style="padding:6px 0;border-bottom:1px dashed var(--slate-200);font-size:13px;"><strong>${esc(ex.examCode)}</strong> — ${Number(ex.mcqScore).toFixed(2)}/70đ (${ex.mcqCorrect}/${ex.mcqTotal}) • Tự luận: ${ex.essayWordCount} từ • <span class="time-hint">${new Date(ex.completedAt).toLocaleString('vi-VN')}</span></div>`
+                          (ex) => `<div style="padding:8px 0;border-bottom:1px dashed var(--slate-200);font-size:13px;">
+                            <div><strong>${esc(ex.examCode)}</strong> — ${Number(ex.mcqScore).toFixed(2)}/70đ (${ex.mcqCorrect}/${ex.mcqTotal}) • Tự luận: ${ex.essayWordCount} từ • <span class="time-hint">${new Date(ex.completedAt).toLocaleString('vi-VN')}</span></div>
+                            ${ex.essayText ? `<details style="margin-top:4px;"><summary style="cursor:pointer;color:var(--navy-700);font-weight:600;">Xem bài tự luận trong đề (${ex.essayWordCount} từ)</summary><div class="essay-submitted-text" style="margin-top:6px;max-height:180px;">${esc(ex.essayText)}</div></details>` : ''}
+                          </div>`
                         )
                         .join('')
                     : '<p style="margin:0;color:#64748b;">Chưa có bài thi đã nộp.</p>'
+                }
+              </div>
+              <div class="essay-solution-section" style="margin:0;">
+                <h4>Bài tự luận độc lập đã lưu (${essays.length})</h4>
+                ${
+                  essays.length
+                    ? essays
+                        .slice(0, 12)
+                        .map(
+                          (es) => `<div style="padding:8px 0;border-bottom:1px dashed var(--slate-200);font-size:13px;">
+                            <div><strong>${esc(es.title || `Đề tự luận #${(es.essayIdx || 0) + 1}`)}</strong> — ${es.wordCount || 0} từ • <span class="time-hint">${es.updatedAt ? new Date(es.updatedAt).toLocaleString('vi-VN') : ''}</span></div>
+                            ${es.text ? `<details style="margin-top:4px;"><summary style="cursor:pointer;color:var(--navy-700);font-weight:600;">Đọc nội dung bài viết</summary><div class="essay-submitted-text" style="margin-top:6px;max-height:180px;">${esc(es.text)}</div></details>` : ''}
+                          </div>`
+                        )
+                        .join('')
+                    : '<p style="margin:0;color:#64748b;">Chưa có bài tự luận độc lập.</p>'
                 }
               </div>
             </div>
@@ -1531,11 +1617,14 @@
     document.addEventListener('input', (e) => {
       if (e.target && e.target.id === 'adm-user-search') {
         authState.adminUserQuery = e.target.value;
-        loadAndRenderAdmin(false);
-        const inp = $('adm-user-search');
-        if (inp) {
-          inp.focus();
-          inp.setSelectionRange(inp.value.length, inp.value.length);
+        const tbody = $('adm-users-tbody');
+        const cntEl = $('adm-users-count');
+        if (tbody && authState.adminData) {
+          const filtered = getFilteredAdminUsers(authState.adminData);
+          tbody.innerHTML = renderAdminUsersRowsHtml(filtered);
+          if (cntEl) cntEl.textContent = String(filtered.length);
+        } else {
+          loadAndRenderAdmin(false);
         }
       }
     });

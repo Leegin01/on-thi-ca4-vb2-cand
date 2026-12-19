@@ -499,7 +499,16 @@
     if (viewName === 'home') renderExamDirectory();
     if (viewName === 'history') renderHistoryView();
     if (viewName === 'essay-bank') renderEssayBankView();
-    if (viewName === 'topic-practice') renderTopicCards();
+    if (viewName === 'topic-practice') {
+      if (state.topicQuiz) {
+        $('topic-cards-grid').classList.add('hidden');
+        $('topic-quiz-container').classList.remove('hidden');
+      } else {
+        $('topic-quiz-container').classList.add('hidden');
+        $('topic-cards-grid').classList.remove('hidden');
+        renderTopicCards();
+      }
+    }
     emitCA4Event('ca4:view-changed', { viewName });
   }
 
@@ -1237,7 +1246,14 @@
     const showUser = overrideUserText !== undefined || Boolean(saved && saved.text && saved.text.trim().length > 0);
     const bodyHtml = buildEssaySolutionDetailHtml(essay, userText, userWords, showUser);
 
-    const buttons = [];
+    const buttons = [
+      {
+        label: '🔊 Đọc đề & bài mẫu',
+        className: 'btn btn-outline',
+        keepOpen: true,
+        onClick: () => emitCA4Event('ca4:speak-essay-sample', { essay: essay })
+      }
+    ];
     if (allowEditButton !== false) {
       buttons.push({
         label: saved && saved.text ? 'Mở phòng viết tiếp bài này' : 'Mở phòng viết thử đề này',
@@ -2715,6 +2731,9 @@
     document.addEventListener('click', (e) => {
       const viewTrigger = e.target.closest('[data-view]');
       if (viewTrigger) {
+        if (viewTrigger.dataset.view === 'topic-practice' && viewTrigger.classList.contains('nav-btn')) {
+          state.topicQuiz = null;
+        }
         switchView(viewTrigger.dataset.view);
         return;
       }

@@ -911,13 +911,18 @@
 
   <div id="tts-floating-bar" class="tts-floating-bar hidden" aria-live="polite">
     <span id="tts-status-label">🔊 Đang đọc câu hỏi...</span>
-    <div style="display:flex;gap:6px;align-items:center;">
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+      <select id="tts-engine-select" class="tts-rate-select" title="Chọn giọng đọc tiếng Việt">
+        <option value="ai" selected>🇻🇳 Giọng AI Tự nhiên</option>
+        <option value="local">🖥 Giọng thiết bị</option>
+      </select>
       <select id="tts-rate-select" class="tts-rate-select" title="Tốc độ đọc">
         <option value="0.9">0.9x</option>
         <option value="1" selected>1.0x</option>
         <option value="1.15">1.15x</option>
         <option value="1.3">1.3x</option>
       </select>
+      <button type="button" id="btn-tts-pause" class="btn btn-outline-light btn-sm">⏸ Tạm dừng</button>
       <button type="button" id="btn-tts-stop" class="btn btn-danger btn-sm">⏹ Dừng</button>
     </div>
   </div>

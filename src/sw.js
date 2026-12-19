@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ca4-vb2-cache-v20261219-3';
+const CACHE_NAME = 'ca4-vb2-cache-v20261219-4';
 const PRECACHE_URLS = [
   './',
   './index.html',
