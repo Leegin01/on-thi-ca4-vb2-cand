@@ -1831,14 +1831,30 @@
     rate: 1,
     queue: [],
     prefetchCache: new Map(),
+    playerEl: null,
     currentAudio: null,
     currentObjectUrl: null,
+    currentUtter: null,
+    cachedVoices: [],
     runId: 0
   };
 
   function getTtsApiBase() {
     if (typeof window.CA4_API_BASE === 'string') return window.CA4_API_BASE;
     return location.hostname.endsWith('.vercel.app') ? '' : PROD_TTS_ORIGIN;
+  }
+
+  function buildAiTtsUrl(chunk) {
+    return `${getTtsApiBase()}/api/tts?q=${encodeURIComponent(chunk)}`;
+  }
+
+  function ensureSharedAudioPlayer() {
+    if (!ttsState.playerEl && typeof Audio !== 'undefined') {
+      const el = new Audio();
+      el.preload = 'auto';
+      ttsState.playerEl = el;
+    }
+    return ttsState.playerEl;
   }
 
   function normalizeVietnameseForSpeech(text) {
@@ -1904,7 +1920,8 @@
         ttsState.currentAudio.onended = null;
         ttsState.currentAudio.onerror = null;
         ttsState.currentAudio.pause();
-        ttsState.currentAudio.src = '';
+        ttsState.currentAudio.removeAttribute('src');
+        ttsState.currentAudio.load();
       } catch {
         // Ignore
       }
@@ -1918,6 +1935,7 @@
       }
       ttsState.currentObjectUrl = null;
     }
+    ttsState.currentUtter = null;
   }
 
   function stopVietnameseSpeech() {
@@ -1963,11 +1981,11 @@
   }
 
   function splitSpeechChunks(text, maxLen) {
-    const limit = maxLen || 170;
+    const limit = Math.min(175, maxLen || 170);
     const clean = normalizeVietnameseForSpeech(text);
     if (!clean) return [];
     const sentences = clean.split(/(?<=[.!?;\n])\s+/);
-    const chunks = [];
+    const rawChunks = [];
     let buf = '';
     for (let i = 0; i < sentences.length; i++) {
       const s = sentences[i].trim();
@@ -1975,7 +1993,7 @@
       if ((buf + ' ' + s).trim().length <= limit) {
         buf = (buf ? buf + ' ' : '') + s;
       } else {
-        if (buf) chunks.push(buf);
+        if (buf) rawChunks.push(buf);
         if (s.length <= limit) {
           buf = s;
         } else {
@@ -1988,7 +2006,7 @@
             if ((cBuf + ' ' + cl).trim().length <= limit) {
               cBuf = (cBuf ? cBuf + ' ' : '') + cl;
             } else {
-              if (cBuf) chunks.push(cBuf);
+              if (cBuf) rawChunks.push(cBuf);
               if (cl.length <= limit) {
                 cBuf = cl;
               } else {
@@ -1998,7 +2016,7 @@
                   if ((wBuf + ' ' + words[j]).trim().length <= limit - 10) {
                     wBuf = (wBuf ? wBuf + ' ' : '') + words[j];
                   } else {
-                    if (wBuf) chunks.push(wBuf);
+                    if (wBuf) rawChunks.push(wBuf);
                     wBuf = words[j];
                   }
                 }
@@ -2010,14 +2028,33 @@
         }
       }
     }
-    if (buf) chunks.push(buf);
+    if (buf) rawChunks.push(buf);
+    // Hard-cap every chunk at <= limit characters even for unbroken tokens
+    const chunks = [];
+    for (let i = 0; i < rawChunks.length; i++) {
+      let c = rawChunks[i].trim();
+      while (c.length > limit) {
+        chunks.push(c.slice(0, limit));
+        c = c.slice(limit).trim();
+      }
+      if (c) chunks.push(c);
+    }
     return chunks;
   }
 
+  function refreshCachedVoices() {
+    if ('speechSynthesis' in window && window.speechSynthesis.getVoices) {
+      const list = window.speechSynthesis.getVoices() || [];
+      if (list.length) ttsState.cachedVoices = list;
+      return list;
+    }
+    return [];
+  }
+
   function pickBestVietnameseVoice() {
-    if (!('speechSynthesis' in window) || !window.speechSynthesis.getVoices) return null;
-    const voices = window.speechSynthesis.getVoices() || [];
-    const viVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('vi'));
+    const voices = refreshCachedVoices();
+    const pool = voices.length ? voices : ttsState.cachedVoices;
+    const viVoices = pool.filter((v) => v.lang && v.lang.toLowerCase().startsWith('vi'));
     if (!viVoices.length) return null;
     const priority = [/hoaimy/i, /namminh/i, /natural/i, /online/i, /google/i, /an\b/i];
     for (let i = 0; i < priority.length; i++) {
@@ -2031,27 +2068,47 @@
     if (ttsState.prefetchCache.has(chunk)) {
       return ttsState.prefetchCache.get(chunk);
     }
-    const url = `${getTtsApiBase()}/api/tts?q=${encodeURIComponent(chunk)}`;
+    const url = buildAiTtsUrl(chunk);
     const p = fetch(url, { method: 'GET' })
       .then((res) => {
         if (!res.ok) throw new Error('TTS HTTP ' + res.status);
         return res.blob();
       })
+      .then((blob) => ({ blob, settled: true }))
       .catch((err) => {
         ttsState.prefetchCache.delete(chunk);
         throw err;
       });
+    p._resolvedBlob = null;
+    p.then((entry) => {
+      p._resolvedBlob = entry.blob;
+    }).catch(() => {});
     ttsState.prefetchCache.set(chunk, p);
     return p;
   }
 
-  function speakViaLocalSynthesis(chunks, myRun) {
+  function speakViaLocalSynthesis(chunks, myRun, fromAiFallback) {
     if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
       stopVietnameseSpeech();
       B().showToast('Thiết bị không hỗ trợ đọc giọng nói offline.');
       return;
     }
     const viVoice = pickBestVietnameseVoice();
+    if (!viVoice) {
+      if (!fromAiFallback && typeof Audio !== 'undefined') {
+        ttsState.engine = 'ai';
+        writeJsonStorage(STORAGE_TTS_ENGINE_KEY, 'ai');
+        const engEl = $('tts-engine-select');
+        if (engEl) engEl.value = 'ai';
+        B().showToast('Thiết bị chưa cài giọng Tiếng Việt offline — đã chuyển sang Giọng AI Tiếng Việt.');
+        playAiChunks(chunks, myRun);
+        return;
+      }
+      stopVietnameseSpeech();
+      B().showToast('Không thể phát Giọng AI (kiểm tra mạng/âm lượng) và thiết bị chưa cài giọng Tiếng Việt.');
+      return;
+    }
+
     const playLocalNext = () => {
       if (ttsState.runId !== myRun || !chunks.length) {
         if (ttsState.runId === myRun) stopVietnameseSpeech();
@@ -2062,7 +2119,8 @@
         const utter = new SpeechSynthesisUtterance(chunk);
         utter.lang = 'vi-VN';
         utter.rate = ttsState.rate || 1;
-        if (viVoice) utter.voice = viVoice;
+        utter.voice = viVoice;
+        ttsState.currentUtter = utter;
         utter.onend = () => {
           if (ttsState.runId === myRun) playLocalNext();
         };
@@ -2077,6 +2135,75 @@
     playLocalNext();
   }
 
+  function playAiChunks(chunks, myRun) {
+    const audio = ensureSharedAudioPlayer();
+    if (!audio) {
+      speakViaLocalSynthesis(chunks, myRun, true);
+      return;
+    }
+    ttsState.queue = chunks.slice();
+
+    const playNext = () => {
+      if (ttsState.runId !== myRun || !ttsState.queue.length) {
+        if (ttsState.runId === myRun) stopVietnameseSpeech();
+        return;
+      }
+      const chunk = ttsState.queue.shift();
+      // Prefetch next chunk in background so transition is seamless
+      if (ttsState.queue.length > 0) {
+        fetchAiTtsBlob(ttsState.queue[0]).catch(() => {});
+      }
+
+      if (ttsState.currentObjectUrl) {
+        try {
+          URL.revokeObjectURL(ttsState.currentObjectUrl);
+        } catch {
+          // Ignore
+        }
+        ttsState.currentObjectUrl = null;
+      }
+
+      const cachedPromise = ttsState.prefetchCache.get(chunk);
+      let nextSrc = buildAiTtsUrl(chunk);
+      if (cachedPromise && cachedPromise._resolvedBlob) {
+        const objUrl = URL.createObjectURL(cachedPromise._resolvedBlob);
+        ttsState.currentObjectUrl = objUrl;
+        nextSrc = objUrl;
+      }
+
+      audio.onended = () => {
+        if (ttsState.runId === myRun) playNext();
+      };
+      audio.onerror = () => {
+        if (ttsState.runId !== myRun) return;
+        cleanupCurrentAudio();
+        speakViaLocalSynthesis([chunk].concat(ttsState.queue), myRun, true);
+      };
+
+      try {
+        audio.pause();
+        audio.src = nextSrc;
+        audio.playbackRate = ttsState.rate || 1;
+        ttsState.currentAudio = audio;
+        // Call play() synchronously inside user-click / onended without awaiting fetch first
+        const p = audio.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            if (ttsState.runId !== myRun) return;
+            cleanupCurrentAudio();
+            speakViaLocalSynthesis([chunk].concat(ttsState.queue), myRun, true);
+          });
+        }
+      } catch {
+        if (ttsState.runId !== myRun) return;
+        cleanupCurrentAudio();
+        speakViaLocalSynthesis([chunk].concat(ttsState.queue), myRun, true);
+      }
+    };
+
+    playNext();
+  }
+
   function speakVietnameseText(text, label) {
     const chunks = splitSpeechChunks(text, 175);
     if (!chunks.length) return;
@@ -2089,46 +2216,11 @@
     setTtsBarVisible(true, label || '🔊 Đang đọc câu hỏi & đáp án...');
 
     if (ttsState.engine === 'local' || typeof Audio === 'undefined') {
-      speakViaLocalSynthesis(ttsState.queue, myRun);
+      speakViaLocalSynthesis(ttsState.queue, myRun, false);
       return;
     }
 
-    const playAiNext = async () => {
-      if (ttsState.runId !== myRun || !ttsState.queue.length) {
-        if (ttsState.runId === myRun) stopVietnameseSpeech();
-        return;
-      }
-      const chunk = ttsState.queue.shift();
-      // Pre-fetch next chunk while playing current
-      if (ttsState.queue.length > 0) {
-        fetchAiTtsBlob(ttsState.queue[0]).catch(() => {});
-      }
-      try {
-        const blob = await fetchAiTtsBlob(chunk);
-        if (ttsState.runId !== myRun) return;
-        cleanupCurrentAudio();
-        const objUrl = URL.createObjectURL(blob);
-        const audio = new Audio(objUrl);
-        audio.playbackRate = ttsState.rate || 1;
-        ttsState.currentAudio = audio;
-        ttsState.currentObjectUrl = objUrl;
-        audio.onended = () => {
-          if (ttsState.runId === myRun) playAiNext();
-        };
-        audio.onerror = () => {
-          if (ttsState.runId !== myRun) return;
-          // Fallback cleanly to local Vietnamese synthesis for remaining chunks
-          cleanupCurrentAudio();
-          speakViaLocalSynthesis([chunk].concat(ttsState.queue), myRun);
-        };
-        await audio.play();
-      } catch {
-        if (ttsState.runId !== myRun) return;
-        // Fallback to local Web Speech synthesis if network/API unavailable
-        speakViaLocalSynthesis([chunk].concat(ttsState.queue), myRun);
-      }
-    };
-    playAiNext();
+    playAiChunks(ttsState.queue, myRun);
   }
 
   function buildQuestionSpeechText(q, mode) {
@@ -3085,6 +3177,10 @@
     if (engEl) engEl.value = ttsState.engine;
     const rateEl = $('tts-rate-select');
     if (rateEl) rateEl.value = String(ttsState.rate);
+    refreshCachedVoices();
+    if ('speechSynthesis' in window && typeof window.speechSynthesis.addEventListener === 'function') {
+      window.speechSynthesis.addEventListener('voiceschanged', refreshCachedVoices);
+    }
     updateMistakeBadges();
     renderDailyGoalStrip();
     bindUpgradeEvents();

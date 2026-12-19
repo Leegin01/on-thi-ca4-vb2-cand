@@ -8,8 +8,9 @@ export function OPTIONS() {
 async function fetchGoogleTtsAudio(text) {
   const encoded = encodeURIComponent(text);
   const endpoints = [
-    `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=vi&ttsspeed=1&q=${encoded}`,
-    `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=vi&q=${encoded}`
+    `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=vi&ttsspeed=1&total=1&idx=0&textlen=${text.length}&q=${encoded}`,
+    `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=vi&total=1&idx=0&textlen=${text.length}&q=${encoded}`,
+    `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=dict-chrome-ex&tl=vi&q=${encoded}`
   ];
 
   for (const url of endpoints) {
@@ -43,7 +44,11 @@ export async function GET(request) {
     if (!rawQ) {
       return jsonResponse({ ok: false, error: 'Thiếu nội dung văn bản cần đọc.' }, 400);
     }
-    const text = rawQ.slice(0, 260);
+    let text = rawQ.slice(0, 198);
+    if (rawQ.length > 198) {
+      const lastSpace = text.lastIndexOf(' ');
+      if (lastSpace > 80) text = text.slice(0, lastSpace);
+    }
     const audioBuf = await fetchGoogleTtsAudio(text);
     if (!audioBuf) {
       metric('ca4.tts.synthesize', 1, { outcome: 'upstream_error' });

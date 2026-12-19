@@ -1,13 +1,13 @@
-const CACHE_NAME = 'ca4-vb2-cache-v20261219-4';
+const CACHE_NAME = 'ca4-vb2-cache-v20261219-5';
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './css/styles.css',
+  './css/styles.css?v=20261219-5',
   './data/ca4_bank.bundle.js',
   './data/exams.js',
-  './js/app.js',
-  './js/upgrades.js',
-  './js/auth-sync.js',
+  './js/app.js?v=20261219-5',
+  './js/upgrades.js?v=20261219-5',
+  './js/auth-sync.js?v=20261219-5',
   './manifest.webmanifest'
 ];
 
@@ -15,8 +15,15 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
-      .catch(() => {})
+      .then((cache) =>
+        Promise.all(
+          PRECACHE_URLS.map((u) =>
+            fetch(new Request(u, { cache: 'reload' }))
+              .then((res) => (res && res.ok ? cache.put(u, res) : null))
+              .catch(() => null)
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -44,8 +51,17 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // HTML navigation: network-first with cached fallback
-  if (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html')) {
+  // Never intercept /api/ endpoints (TTS audio, auth, sync, health, admin)
+  if (url.pathname.startsWith('/api/')) return;
+
+  // HTML navigation & core JS/CSS: network-first with cached offline fallback
+  if (
+    req.mode === 'navigate' ||
+    url.pathname.endsWith('/') ||
+    url.pathname.endsWith('/index.html') ||
+    url.pathname.includes('/js/') ||
+    url.pathname.includes('/css/')
+  ) {
     event.respondWith(
       fetch(req)
         .then((res) => {
@@ -55,12 +71,12 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
+        .catch(() => caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
     );
     return;
   }
 
-  // Static JS/CSS/Data assets: stale-while-revalidate for instant load
+  // Static large data bundles / manifest: stale-while-revalidate for instant load
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetchPromise = fetch(req)
