@@ -495,7 +495,7 @@
 
     const prevView = state.currentView;
     state.currentView = viewName;
-    if (prevView !== viewName) {
+    if (prevView !== viewName && window.scrollY > 16) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 

@@ -724,7 +724,7 @@
           <strong>Chế độ Khách (Lưu cục bộ trên trình duyệt)</strong> — Đăng nhập tài khoản để đồng bộ bài làm giữa nhiều máy và nhận đề thi từ Quản trị viên.
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary btn-sm" id="btn-bar-login">🔐 Đăng nhập / Đăng ký</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-bar-login">🔐 Đăng nhập tài khoản</button>
         </div>
       `;
       return;
@@ -754,152 +754,75 @@
     `;
   }
 
-  // ==================== LOGIN / REGISTER / ACCOUNT MODALS ====================
-  function openAuthModal(defaultTab) {
+  // ==================== LOGIN / ACCOUNT MODALS ====================
+  function openAuthModal() {
     if (authState.user) {
       openAccountPortalModal();
       return;
     }
-    const allowReg = !authState.systemConfig || authState.systemConfig.allowRegistration !== false;
-    let mode = defaultTab === 'register' && allowReg ? 'register' : 'login';
 
-    const renderForm = () => {
-      const body =
-        mode === 'login'
-          ? `
-          <div style="display:grid;gap:12px;">
-            <div class="mcq-filter-tabs" style="margin:0;">
-              <button type="button" class="filter-tab active" data-auth-mode="login">Đăng nhập</button>
-              ${allowReg ? '<button type="button" class="filter-tab" data-auth-mode="register">Đăng ký thí sinh mới</button>' : ''}
-            </div>
-            <div class="form-field">
-              <label for="auth-login-user">Tên đăng nhập</label>
-              <input type="text" id="auth-login-user" placeholder="vd: admin hoặc nguyenvanan" autocomplete="username" />
-            </div>
-            <div class="form-field">
-              <label for="auth-login-pass">Mật khẩu</label>
-              <input type="password" id="auth-login-pass" placeholder="Nhập mật khẩu..." autocomplete="current-password" />
-            </div>
-            <div id="auth-error-box" class="hidden" style="color:#b91c1c;font-size:13px;font-weight:600;"></div>
-            <div class="info-notice-box" style="margin:0;font-size:12.5px;">
-              <strong>Tài khoản Admin mặc định lần đầu:</strong> <code>admin</code> / <code>Ca4Admin@2026</code> (hãy đổi mật khẩu sau khi đăng nhập trong mục Tài khoản).
-            </div>
-          </div>
-        `
-          : `
-          <div style="display:grid;gap:10px;">
-            <div class="mcq-filter-tabs" style="margin:0;">
-              <button type="button" class="filter-tab" data-auth-mode="login">Đăng nhập</button>
-              <button type="button" class="filter-tab active" data-auth-mode="register">Đăng ký thí sinh mới</button>
-            </div>
-            <div class="form-row-2">
-              <div class="form-field">
-                <label for="auth-reg-user">Tên đăng nhập (không dấu)</label>
-                <input type="text" id="auth-reg-user" placeholder="vd: thisinh01" />
-              </div>
-              <div class="form-field">
-                <label for="auth-reg-pass">Mật khẩu (≥6 ký tự)</label>
-                <input type="password" id="auth-reg-pass" placeholder="Tối thiểu 6 ký tự" />
-              </div>
-            </div>
-            <div class="form-row-2">
-              <div class="form-field">
-                <label for="auth-reg-name">Họ và tên</label>
-                <input type="text" id="auth-reg-name" placeholder="NGUYỄN VĂN AN" />
-              </div>
-              <div class="form-field">
-                <label for="auth-reg-sbd">Số báo danh</label>
-                <input type="text" id="auth-reg-sbd" placeholder="BCA260418" />
-              </div>
-            </div>
-            <div class="form-field">
-              <label for="auth-reg-school">Trường CAND dự tuyển</label>
-              <select id="auth-reg-school">
-                <option value="Học viện An ninh nhân dân">Học viện An ninh nhân dân (C500)</option>
-                <option value="Học viện Cảnh sát nhân dân">Học viện Cảnh sát nhân dân (CSND)</option>
-                <option value="Trường ĐH An ninh nhân dân">Trường Đại học An ninh nhân dân (T04)</option>
-                <option value="Trường ĐH Cảnh sát nhân dân">Trường Đại học Cảnh sát nhân dân (T05)</option>
-                <option value="Học viện Chính trị CAND">Học viện Chính trị Công an nhân dân</option>
-              </select>
-            </div>
-            <div id="auth-error-box" class="hidden" style="color:#b91c1c;font-size:13px;font-weight:600;"></div>
-          </div>
-        `;
+    const body = `
+      <div style="display:grid;gap:12px;">
+        <div class="form-field">
+          <label for="auth-login-user">Tên đăng nhập</label>
+          <input type="text" id="auth-login-user" placeholder="Nhập tên đăng nhập..." autocomplete="username" />
+        </div>
+        <div class="form-field">
+          <label for="auth-login-pass">Mật khẩu</label>
+          <input type="password" id="auth-login-pass" placeholder="Nhập mật khẩu..." autocomplete="current-password" />
+        </div>
+        <div id="auth-error-box" class="hidden" style="color:#b91c1c;font-size:13px;font-weight:600;"></div>
+        <div class="info-notice-box" style="margin:0;font-size:12.5px;">
+          Tài khoản thí sinh được cấp phát và quản lý tập trung bởi <strong>Quản trị viên (Admin)</strong>.
+        </div>
+      </div>
+    `;
 
-      B().showModal(
-        mode === 'login' ? 'Đăng nhập hệ thống CA4' : 'Đăng ký tài khoản Thí sinh CA4',
-        body,
-        [
-          { label: 'Đóng', className: 'btn btn-outline' },
-          {
-            label: mode === 'login' ? 'Đăng nhập & Đồng bộ' : 'Tạo tài khoản',
-            className: 'btn btn-primary',
-            keepOpen: true,
-            onClick: async () => {
-              const errBox = $('auth-error-box');
-              if (errBox) errBox.classList.add('hidden');
-              try {
-                if (mode === 'login') {
-                  const res = await apiFetch('/api/auth', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      action: 'login',
-                      username: ($('auth-login-user') && $('auth-login-user').value) || '',
-                      password: ($('auth-login-pass') && $('auth-login-pass').value) || ''
-                    })
-                  });
-                  setAuthSession(res.token, res.user, res.sessionId, res.sessions);
-                  B().hideModal();
-                  renderAuthUI();
-                  await pullCloudSync(false);
-                  B().showToast(`Xin chào ${res.user.displayName} (${res.user.role === 'admin' ? 'Admin' : 'Thí sinh'})!`);
-                } else {
-                  const res = await apiFetch('/api/auth', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      action: 'register',
-                      username: ($('auth-reg-user') && $('auth-reg-user').value) || '',
-                      password: ($('auth-reg-pass') && $('auth-reg-pass').value) || '',
-                      displayName: ($('auth-reg-name') && $('auth-reg-name').value) || '',
-                      sbd: ($('auth-reg-sbd') && $('auth-reg-sbd').value) || '',
-                      school: ($('auth-reg-school') && $('auth-reg-school').value) || ''
-                    })
-                  });
-                  setAuthSession(res.token, res.user, res.sessionId, res.sessions);
-                  B().hideModal();
-                  renderAuthUI();
-                  await pushCloudSync(true);
-                  B().showToast('Đăng ký tài khoản thành công & đã đồng bộ dữ liệu!');
-                }
-              } catch (err) {
-                if (errBox) {
-                  errBox.textContent = err.message || 'Thao tác thất bại.';
-                  errBox.classList.remove('hidden');
-                }
-              }
+    B().showModal('Đăng nhập hệ thống CA4', body, [
+      { label: 'Đóng', className: 'btn btn-outline' },
+      {
+        label: 'Đăng nhập & Đồng bộ',
+        className: 'btn btn-primary',
+        keepOpen: true,
+        onClick: async () => {
+          const errBox = $('auth-error-box');
+          if (errBox) errBox.classList.add('hidden');
+          try {
+            const res = await apiFetch('/api/auth', {
+              method: 'POST',
+              body: JSON.stringify({
+                action: 'login',
+                username: ($('auth-login-user') && $('auth-login-user').value) || '',
+                password: ($('auth-login-pass') && $('auth-login-pass').value) || ''
+              })
+            });
+            setAuthSession(res.token, res.user, res.sessionId, res.sessions);
+            B().hideModal();
+            renderAuthUI();
+            await pullCloudSync(false);
+            B().showToast(`Xin chào ${res.user.displayName} (${res.user.role === 'admin' ? 'Admin' : 'Thí sinh'})!`);
+          } catch (err) {
+            if (errBox) {
+              errBox.textContent = err.message || 'Thao tác thất bại.';
+              errBox.classList.remove('hidden');
             }
           }
-        ]
-      );
-
-      const mb = $('modal-body');
-      if (mb) {
-        mb.querySelectorAll('[data-auth-mode]').forEach((t) => {
-          t.addEventListener('click', () => {
-            mode = t.dataset.authMode;
-            renderForm();
-          });
-        });
-        mb.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Enter' && ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT')) {
-            ev.preventDefault();
-            const primaryBtn = $('modal-footer') && $('modal-footer').querySelector('.btn-primary');
-            if (primaryBtn) primaryBtn.click();
-          }
-        });
+        }
       }
-    };
-    renderForm();
+    ]);
+
+    const mb = $('modal-body');
+    if (mb) {
+      mb.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' && ev.target && (ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT')) {
+          ev.preventDefault();
+          const primaryBtn = $('modal-footer') && $('modal-footer').querySelector('.btn-primary');
+          if (primaryBtn) primaryBtn.click();
+        }
+      });
+    }
+    const userInp = $('auth-login-user');
+    if (userInp) userInp.focus();
   }
 
   async function openAccountPortalModal() {
@@ -1324,10 +1247,9 @@
                 </select>
               </div>
             </div>
-            <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
-              <input type="checkbox" id="adm-cfg-reg" ${cfg.allowRegistration !== false ? 'checked' : ''} />
-              Cho phép thí sinh tự đăng ký tài khoản mới
-            </label>
+            <div class="info-notice-box" style="margin:0;font-size:13px;">
+              <strong>Chính sách cấp tài khoản:</strong> Hệ thống đã khóa tự đăng ký. Tài khoản thí sinh mới chỉ được tạo trực tiếp từ tài khoản Quản trị viên (tab <em>Tài khoản &amp; Phân quyền</em>).
+            </div>
             <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;">
               <input type="checkbox" id="adm-cfg-strict" ${cfg.defaultStrictMode !== false ? 'checked' : ''} />
               Mặc định bật Chế độ thi chuẩn BCA (khóa Phần I khi sang Phần II)
@@ -1599,7 +1521,7 @@
               action: 'update_config',
               announcement: $('adm-cfg-ann').value,
               announcementType: $('adm-cfg-type').value,
-              allowRegistration: $('adm-cfg-reg').checked,
+              allowRegistration: false,
               defaultStrictMode: $('adm-cfg-strict').checked,
               maintenanceMode: $('adm-cfg-maint').checked
             })

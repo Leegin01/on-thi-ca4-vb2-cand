@@ -3240,17 +3240,122 @@ html[data-theme="dark"] .ca4-highlight {
   font-weight: 600;
 }
 
-/* ==================== PERFORMANCE & SMOOTHNESS OPTIMIZATIONS ==================== */
+/* ==================== PERFORMANCE & APPLE-FLUID MOTION LAYER ==================== */
+:root {
+  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.site-header,
+.exam-topbar {
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+@keyframes appleModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes appleToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.view.active {
+  animation: viewFadeIn 0.28s var(--ease-apple);
+}
+
+.modal-backdrop {
+  backdrop-filter: blur(8px) saturate(140%);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  transition: opacity 0.22s var(--ease-apple);
+}
+
+.modal-card {
+  animation: appleModalIn 0.28s var(--ease-apple);
+  box-shadow: 0 24px 60px rgba(6, 19, 38, 0.24), 0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+
+.toast {
+  animation: appleToastIn 0.26s var(--ease-apple);
+  backdrop-filter: saturate(180%) blur(16px);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+}
+
+.btn,
+.nav-btn,
+.filter-tab,
+.exam-card,
+.feature-card,
+.quick-option-card,
+.option-item,
+.q-nav-btn,
+.page-btn {
+  transition:
+    transform 0.24s var(--ease-apple),
+    box-shadow 0.24s var(--ease-apple),
+    background-color 0.2s var(--ease-apple),
+    border-color 0.2s var(--ease-apple),
+    color 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.btn:active:not(:disabled),
+.nav-btn:active,
+.filter-tab:active,
+.q-nav-btn:active,
+.page-btn:active:not(:disabled),
+.option-item:active:not(.is-readonly):not(.wrong-eliminated),
+.quick-option-card:active {
+  transform: scale(0.978);
+}
+
+.exam-card:hover,
+.feature-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(12, 35, 64, 0.11), 0 2px 8px rgba(12, 35, 64, 0.05);
+}
+
+.tts-floating-bar,
+.sw-update-banner {
+  backdrop-filter: saturate(180%) blur(18px);
+  -webkit-backdrop-filter: saturate(180%) blur(18px);
+  background: rgba(6, 19, 38, 0.9);
+  animation: appleToastIn 0.26s var(--ease-apple);
+}
+
 .exam-card,
 .review-question-item,
 .history-card {
   content-visibility: auto;
   contain-intrinsic-size: 220px;
+  contain: layout style;
+}
+
+.admin-table-wrap,
+.modal-body,
+.flashcard-face {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 .view.active,
 .modal-card,
-.toast {
+.toast,
+.flashcard-card {
   will-change: transform, opacity;
 }
 
@@ -3268,5 +3373,15 @@ html[data-theme="dark"] .ca4-highlight {
     width: calc(100% - 20px);
     left: 10px;
     transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

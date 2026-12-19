@@ -73,6 +73,7 @@
   let questionByPromptCache = null;
   let searchIndexCache = null;
   let bca1000DeckCache = null;
+  let mistakeStatsCache = null;
 
   function B() {
     return window.CA4_BRIDGE;
@@ -418,6 +419,7 @@
       delete map[qKey];
     }
     writeJsonStorage(STORAGE_RESOLVED_MISTAKES_KEY, map);
+    mistakeStatsCache = null;
     updateMistakeBadges();
     B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'mistakes' });
   }
@@ -510,12 +512,14 @@
   }
 
   function getMistakeStats() {
+    if (mistakeStatsCache) return mistakeStatsCache;
     const items = buildGlobalMistakeBank();
-    return {
+    mistakeStatsCache = {
       all: items,
       unresolvedCount: items.filter((i) => !i.isResolved).length,
       resolvedCount: items.filter((i) => i.isResolved).length
     };
+    return mistakeStatsCache;
   }
 
   function updateMistakeBadges() {
@@ -3122,6 +3126,7 @@
     });
 
     document.addEventListener('ca4:data-synced', () => {
+      mistakeStatsCache = null;
       renderDailyGoalStrip();
       updateMistakeBadges();
       if (B().state.currentView === 'smart-hub') {
@@ -3152,6 +3157,7 @@
     });
 
     document.addEventListener('ca4:exam-submitted', (e) => {
+      mistakeStatsCache = null;
       const rec = e.detail && e.detail.record;
       if (rec) {
         recordDailyActivity('exams', 1);
@@ -3162,6 +3168,7 @@
     });
 
     document.addEventListener('ca4:topic-answered', () => {
+      mistakeStatsCache = null;
       recordDailyActivity('mcq', 1);
       updateMistakeBadges();
     });
@@ -3203,6 +3210,7 @@
       if (ex.dailyActivity) writeJsonStorage(STORAGE_DAILY_KEY, Object.assign({}, readJsonStorage(STORAGE_DAILY_KEY, {}), ex.dailyActivity));
       if (ex.studyGoals) writeJsonStorage(STORAGE_GOALS_KEY, ex.studyGoals);
       if (ex.essaySnapshots) writeJsonStorage(STORAGE_SNAPSHOTS_KEY, Object.assign({}, readJsonStorage(STORAGE_SNAPSHOTS_KEY, {}), ex.essaySnapshots));
+      mistakeStatsCache = null;
       renderDailyGoalStrip();
       updateMistakeBadges();
     });

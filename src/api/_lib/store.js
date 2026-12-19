@@ -29,7 +29,7 @@ export const DEFAULT_CONFIG = {
   announcement:
     'Hệ thống Ôn thi Tổ hợp CA4 — Chuẩn cấu trúc BCA 6/2026 đã mở đồng bộ tài khoản. Đăng nhập để lưu và đồng bộ bài làm giữa nhiều thiết bị.',
   announcementType: 'info',
-  allowRegistration: true,
+  allowRegistration: false,
   defaultStrictMode: true,
   maintenanceMode: false,
   updatedAt: null,

@@ -117,73 +117,13 @@ export async function POST(request) {
     }
 
     if (action === 'register') {
-      const cfg = await getSystemConfig(redis);
-      if (!cfg.allowRegistration) {
-        return jsonResponse({ ok: false, error: 'Quản trị viên hiện đang tạm đóng đăng ký tài khoản mới.' }, 403);
-      }
-      const username = sanitizeUsername(body.username);
-      const password = String(body.password || '');
-      const displayName = String(body.displayName || '').trim().toUpperCase();
-      const sbd = String(body.sbd || '').trim().toUpperCase();
-      const school = String(body.school || 'Học viện An ninh nhân dân').trim();
-
-      if (!username || username.length < 3 || username.length > 32) {
-        return jsonResponse({ ok: false, error: 'Tên đăng nhập phải từ 3–32 ký tự (chữ thường, số, ., _, -).' }, 400);
-      }
-      if (password.length < 6) {
-        return jsonResponse({ ok: false, error: 'Mật khẩu phải có ít nhất 6 ký tự.' }, 400);
-      }
-
-      const existing = await redis.get(KEYS.user(username));
-      if (existing) {
-        return jsonResponse({ ok: false, error: 'Tên đăng nhập này đã có người sử dụng.' }, 409);
-      }
-
-      const now = new Date().toISOString();
-      const sessionId = crypto.randomUUID ? crypto.randomUUID() : 'sess_' + Date.now();
-      const newUser = {
-        username,
-        displayName: displayName || username.toUpperCase(),
-        sbd: sbd || 'BCA-' + username.toUpperCase().slice(0, 8),
-        room: String(body.room || 'Thí sinh tự do').trim(),
-        school,
-        role: 'user', // Always force standard user role on self-registration
-        status: 'active',
-        tokenVersion: 1,
-        passwordHash: hashPassword(password),
-        createdAt: now,
-        updatedAt: now,
-        lastLoginAt: now,
-        lastSyncAt: null
-      };
-
-      await redis.set(KEYS.user(username), newUser);
-      await redis.sadd(KEYS.usersIndex, username);
-      const sessions = await upsertSession(redis, username, {
-        sessionId,
-        deviceLabel,
-        origin,
-        currentView: 'home'
-      });
-
-      const token = signToken({
-        sub: newUser.username,
-        role: newUser.role,
-        ver: newUser.tokenVersion,
-        sid: sessionId
-      });
-
-      await appendAuditLog(redis, username, 'REGISTER', username, `Đăng ký tài khoản thí sinh (${school})`);
-      metric('ca4.auth.register', 1, { outcome: 'success' });
-
-      return jsonResponse({
-        ok: true,
-        token,
-        sessionId,
-        user: sanitizeUser(newUser),
-        sessions,
-        serverTime: Date.now()
-      }, 201);
+      return jsonResponse(
+        {
+          ok: false,
+          error: 'Hệ thống không cho phép tự đăng ký. Tài khoản thí sinh chỉ được cấp bởi Quản trị viên (Admin).'
+        },
+        403
+      );
     }
 
     // Authenticated actions below

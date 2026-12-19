@@ -1,13 +1,13 @@
-const CACHE_NAME = 'ca4-vb2-cache-v20261219-6';
+const CACHE_NAME = 'ca4-vb2-cache-v20261219-7';
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './css/styles.css?v=20261219-6',
+  './css/styles.css?v=20261219-7',
   './data/ca4_bank.bundle.js',
   './data/exams.js',
-  './js/app.js?v=20261219-6',
-  './js/upgrades.js?v=20261219-6',
-  './js/auth-sync.js?v=20261219-6',
+  './js/app.js?v=20261219-7',
+  './js/upgrades.js?v=20261219-7',
+  './js/auth-sync.js?v=20261219-7',
   './manifest.webmanifest'
 ];
 

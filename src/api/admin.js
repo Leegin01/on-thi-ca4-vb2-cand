@@ -273,14 +273,14 @@ export async function POST(request) {
         ...cur,
         announcement: body.announcement !== undefined ? String(body.announcement).trim() : cur.announcement,
         announcementType: ['info', 'warning', 'danger'].includes(body.announcementType) ? body.announcementType : cur.announcementType,
-        allowRegistration: body.allowRegistration !== undefined ? Boolean(body.allowRegistration) : cur.allowRegistration,
+        allowRegistration: false,
         defaultStrictMode: body.defaultStrictMode !== undefined ? Boolean(body.defaultStrictMode) : cur.defaultStrictMode,
         maintenanceMode: body.maintenanceMode !== undefined ? Boolean(body.maintenanceMode) : cur.maintenanceMode,
         updatedAt: new Date().toISOString(),
         updatedBy: actor
       };
       await redis.set(KEYS.config, next);
-      await appendAuditLog(redis, actor, 'UPDATE_CONFIG', 'system', `Đăng ký=${next.allowRegistration}, Thi chuẩn=${next.defaultStrictMode}`);
+      await appendAuditLog(redis, actor, 'UPDATE_CONFIG', 'system', `Thi chuẩn=${next.defaultStrictMode}, Bảo trì=${next.maintenanceMode}`);
       metric('ca4.admin.action', 1, { action: 'update_config' });
       return jsonResponse({ ok: true, config: next });
     }
