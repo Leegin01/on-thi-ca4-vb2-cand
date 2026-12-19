@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ca4-vb2-cache-v20261219';
+const CACHE_NAME = 'ca4-vb2-cache-v20261219-3';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -30,6 +30,12 @@ self.addEventListener('activate', (event) => {
       )
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('fetch', (event) => {

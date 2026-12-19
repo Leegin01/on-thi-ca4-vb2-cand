@@ -1320,6 +1320,10 @@
     if (unansEl) unansEl.textContent = String(unansweredCount);
     const flagEl = $('mcq-flagged-badge');
     if (flagEl) flagEl.textContent = String(flaggedCount);
+    const allTabEl = document.querySelector('.mcq-filter-tabs [data-part="all"]');
+    if (allTabEl) allTabEl.textContent = `Tất cả (${qs.length})`;
+    const sidebarTitle = document.querySelector('.sidebar-header h3');
+    if (sidebarTitle) sidebarTitle.textContent = `Bảng câu hỏi (${qs.length} câu)`;
 
     $('essay-locked-badge').textContent = state.activeExam.mcqOnly
       ? 'Chế độ Chỉ thi Trắc nghiệm'
@@ -1367,7 +1371,8 @@
     html += `
       <div class="question-meta-row">
         <span class="q-number">Câu ${q.id} / ${state.activeExam.questions.length}</span>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <button type="button" class="btn btn-outline btn-sm" id="btn-exam-speak-q" title="Đọc câu hỏi và các phương án">🔊 Đọc câu hỏi</button>
           <span class="q-level">${escapeHtml(q.topic)}</span>
           <span class="q-level">${escapeHtml(q.level)}</span>
         </div>
@@ -1415,7 +1420,10 @@
       const inp = $('short-answer-input');
       inp.addEventListener('input', (e) => {
         state.answers[q.id] = e.target.value;
-        $('mcq-answered-count').textContent = String(state.activeExam.questions.filter(isQuestionAnswered).length);
+        const ansCount = state.activeExam.questions.filter(isQuestionAnswered).length;
+        $('mcq-answered-count').textContent = String(ansCount);
+        const unansBadge = $('mcq-unanswered-badge');
+        if (unansBadge) unansBadge.textContent = String(state.activeExam.questions.length - ansCount);
         renderMcqNavigator();
         saveDraft();
       });
@@ -1591,13 +1599,15 @@
       : Math.round((state.essayWordCount / minW) * 4.5 * 4) / 4;
     const totalElapsedMin = Math.max(1, Math.round((state.essayElapsedSeconds + state.mcqElapsedSeconds) / 60));
 
+    const isCustom = String(state.activeExam.id || '').startsWith('custom-');
     const histRecord = {
       id: Date.now(),
       examId: state.activeExam.id,
       examCode: state.activeExam.code,
       isQuickExam: Boolean(state.activeExam.isQuickExam),
       mcqOnly: Boolean(state.activeExam.mcqOnly),
-      customQuestions: state.activeExam.isQuickExam ? state.activeExam.questions : undefined,
+      customQuestions: state.activeExam.isQuickExam || isCustom ? state.activeExam.questions : undefined,
+      customEssay: isCustom ? state.activeExam.essay : undefined,
       candidateName: state.candidate.name,
       candidateSbd: state.candidate.sbd,
       candidateSchool: state.candidate.school,
@@ -1925,7 +1935,10 @@
             <div class="review-question-item ${cardCls}">
               <div class="question-meta-row">
                 <span class="q-number">Câu ${q.id} (${escapeHtml(q.topic)} • ${escapeHtml(q.level)})</span>
-                ${badgeHtml}
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline btn-sm" data-speak-review-qid="${q.id}" title="Đọc câu hỏi, đáp án đúng và giải thích">🔊 Đọc câu &amp; đáp án</button>
+                  ${badgeHtml}
+                </div>
               </div>
               ${passageHtml}
               <p style="margin:0 0 8px;font-weight:600;">${escapeHtml(q.prompt)}</p>
@@ -1955,18 +1968,32 @@
     if (!hist) return;
     if (typeof window.getCA4ExamById !== 'function') return;
 
-    const exam = hist.isQuickExam && Array.isArray(hist.customQuestions)
-      ? {
+    let exam = null;
+    if (hist.isQuickExam && Array.isArray(hist.customQuestions)) {
+      exam = {
+        id: hist.examId,
+        code: hist.examCode,
+        title: hist.examCode + ' — ' + (hist.essayTitle || 'Đề thi nhanh'),
+        mcqOnly: Boolean(hist.mcqOnly),
+        isQuickExam: true,
+        mcqMaxScore: 70,
+        essay: null,
+        questions: hist.customQuestions
+      };
+    } else {
+      exam = window.getCA4ExamById(hist.examId || 1);
+      if ((!exam || (String(hist.examId || '').startsWith('custom-') && exam.id !== hist.examId)) && Array.isArray(hist.customQuestions)) {
+        exam = {
           id: hist.examId,
           code: hist.examCode,
-          title: hist.examCode + ' — ' + (hist.essayTitle || 'Đề thi nhanh'),
+          title: hist.examCode + ' — ' + (hist.essayTitle || 'Đề tùy chỉnh'),
           mcqOnly: Boolean(hist.mcqOnly),
-          isQuickExam: true,
           mcqMaxScore: 70,
-          essay: null,
+          essay: hist.customEssay || null,
           questions: hist.customQuestions
-        }
-      : window.getCA4ExamById(hist.examId || 1);
+        };
+      }
+    }
     if (!exam) return;
 
     const hasSavedAnswers = Boolean(hist.answers && typeof hist.answers === 'object');
@@ -2437,7 +2464,6 @@
         tq.idx--;
         resetCurrentTopicQuestionState(tq);
         saveTopicProgress(tq.topic.id, tq);
-        emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: tq.passedCurrent && !tq.hadMistakeOnCurrent });
         renderTopicQuizStage();
       }
     });
@@ -2446,7 +2472,6 @@
         tq.idx++;
         resetCurrentTopicQuestionState(tq);
         saveTopicProgress(tq.topic.id, tq);
-        emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: tq.passedCurrent && !tq.hadMistakeOnCurrent });
         renderTopicQuizStage();
       }
     });
@@ -2507,7 +2532,6 @@
         tq.idx = 0;
         resetCurrentTopicQuestionState(tq);
         saveTopicProgress(tq.topic.id, tq);
-        emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: tq.passedCurrent && !tq.hadMistakeOnCurrent });
         renderTopicQuizStage();
       });
     });
@@ -2518,7 +2542,6 @@
         tq.idx = targetNum - 1;
         resetCurrentTopicQuestionState(tq);
         saveTopicProgress(tq.topic.id, tq);
-        emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: tq.passedCurrent && !tq.hadMistakeOnCurrent });
         renderTopicQuizStage();
       }
     };
@@ -2561,7 +2584,7 @@
           tq.hadMistakeOnCurrent = true;
           recordTopicMistake(tq, q);
           saveTopicProgress(tq.topic.id, tq);
-          emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: oi === q.answer });
+          emitCA4Event('ca4:topic-answered', { topicId: tq.topic.id, question: q, isCorrect: false });
           renderTopicQuizStage();
         });
       }
@@ -2595,6 +2618,7 @@
         });
       });
     }
+    emitCA4Event('ca4:topic-stage-rendered', { topicId: tq.topic.id, question: q });
   }
 
   // ==================== HISTORY VIEW ====================

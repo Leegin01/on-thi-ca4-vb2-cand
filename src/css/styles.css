@@ -3150,3 +3150,92 @@ html[data-theme="dark"] .admin-table td {
 html[data-theme="dark"] .heat-cell {
   background: #1e293b;
 }
+
+
+/* ==================== HIGHLIGHTER, SW UPDATE & MOBILE POLISH ==================== */
+.ca4-highlight {
+  background: #fde047;
+  color: #0f172a;
+  padding: 1px 3px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+html[data-theme="dark"] .ca4-highlight {
+  background: #ca8a04;
+  color: #fff;
+}
+
+.sw-update-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 95;
+  background: var(--navy-950);
+  color: #fff;
+  border: 2px solid var(--gold-500);
+  border-radius: var(--radius-md);
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: var(--shadow-lg);
+  font-size: 13.5px;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+  .heatmap-grid {
+    grid-template-columns: repeat(10, 1fr);
+  }
+
+  .flashcard-card {
+    min-height: 390px;
+  }
+
+  .exam-topbar-inner {
+    gap: 8px;
+  }
+
+  .exam-phase-steps {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .exam-tools-mini {
+    flex-wrap: wrap;
+  }
+}
+
+.tts-floating-bar {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 94;
+  background: var(--navy-950);
+  color: #fff;
+  border: 2px solid var(--gold-500);
+  border-radius: var(--radius-md);
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: var(--shadow-lg);
+  font-size: 13px;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+
+.tts-rate-select {
+  background: #172338;
+  color: #fff;
+  border: 1px solid #334663;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 12px;
+  font-weight: 600;
+}

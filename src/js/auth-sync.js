@@ -16,6 +16,7 @@
     sessions: [],
     systemConfig: null,
     customExams: [],
+    leaderboard: [],
     syncStatus: 'idle', // 'idle' | 'syncing' | 'synced' | 'offline' | 'error'
     lastSyncAt: 0,
     adminTab: 'overview',
@@ -105,10 +106,11 @@
           loadStoredAuth();
           renderAuthUI();
           if (authState.token) pullCloudSync(true);
+          else refreshVisibleViews();
         } else if (msg.type === 'local_updated') {
-          B().invalidateCaches();
-          B().loadCandidateProfile();
-          B().updateHistoryCountBadge();
+          invalidateCachesSafe();
+          loadCandidateSafe();
+          updateBadgeSafe();
           refreshVisibleViews();
         }
       };
@@ -126,20 +128,65 @@
     }
   }
 
+  function saveCandidateSafe() {
+    if (B() && typeof B().saveCandidateProfile === 'function') {
+      B().saveCandidateProfile();
+      return;
+    }
+    try {
+      if (B() && B().state && B().state.candidate) {
+        localStorage.setItem('ca4_candidate_profile_v1', JSON.stringify(B().state.candidate));
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  function loadCandidateSafe() {
+    if (B() && typeof B().loadCandidateProfile === 'function') {
+      B().loadCandidateProfile();
+    }
+  }
+
+  function invalidateCachesSafe() {
+    if (B() && typeof B().invalidateCaches === 'function') {
+      B().invalidateCaches();
+    }
+  }
+
+  function updateBadgeSafe() {
+    if (B() && typeof B().updateHistoryCountBadge === 'function') {
+      B().updateHistoryCountBadge();
+    }
+  }
+
+  function getActiveDraftSafe() {
+    if (B() && typeof B().getActiveDraft === 'function') {
+      return B().getActiveDraft();
+    }
+    try {
+      const raw = localStorage.getItem('ca4_active_draft_v1');
+      const d = raw ? JSON.parse(raw) : null;
+      return d && d.examId && (d.examPhase === 'essay' || d.examPhase === 'mcq') ? d : null;
+    } catch {
+      return null;
+    }
+  }
+
   function refreshVisibleViews() {
     const v = B().state.currentView;
     if (v === 'home') {
-      B().renderExamDirectory();
+      if (typeof B().renderExamDirectory === 'function') B().renderExamDirectory();
       renderCustomExamsBanner();
     } else if (v === 'history') {
-      B().renderHistoryView();
+      if (typeof B().renderHistoryView === 'function') B().renderHistoryView();
     } else if (v === 'essay-bank') {
-      B().renderEssayBankView();
+      if (typeof B().renderEssayBankView === 'function') B().renderEssayBankView();
     } else if (v === 'topic-practice') {
-      B().renderTopicCards();
+      if (typeof B().renderTopicCards === 'function') B().renderTopicCards();
     }
     renderSyncStatusBar();
-    B().emitCA4Event('ca4:view-changed', { viewName: v });
+    if (typeof B().emitCA4Event === 'function') B().emitCA4Event('ca4:view-changed', { viewName: v });
   }
 
   // ==================== AUTH SESSION MANAGEMENT ====================
@@ -150,13 +197,50 @@
     authState.lastSyncAt = Number(localStorage.getItem(STORAGE_LAST_SYNC_KEY)) || 0;
   }
 
+  const USER_SCOPED_STORAGE_KEYS = [
+    'ca4_exam_history_v1',
+    'ca4_active_draft_v1',
+    'ca4_saved_essays_v1',
+    'ca4_topic_progress_v1',
+    'ca4_flashcard_progress_v1',
+    'ca4_resolved_mistakes_v1',
+    'ca4_custom_flashcards_v1',
+    'ca4_daily_activity_v1',
+    'ca4_study_goals_v1',
+    'ca4_essay_snapshots_v1',
+    'ca4_sync_version_v1',
+    'ca4_last_sync_ts_v1',
+    'ca4_draft_cleared_at_v1'
+  ];
+
+  function clearUserScopedLocalData() {
+    USER_SCOPED_STORAGE_KEYS.forEach((k) => {
+      try {
+        localStorage.removeItem(k);
+      } catch {
+        // Ignore
+      }
+    });
+    if (B()) {
+      invalidateCachesSafe();
+      updateBadgeSafe();
+    }
+  }
+
   function setAuthSession(token, user, sessionId, sessions) {
+    const prevUsername = (authState.user && authState.user.username) || localStorage.getItem('ca4_last_auth_username_v1') || '';
+    const nextUsername = (user && user.username) || '';
+    if (prevUsername && nextUsername && prevUsername !== nextUsername) {
+      clearUserScopedLocalData();
+    }
+
     authState.token = token;
     authState.user = user;
     authState.sessionId = sessionId || authState.sessionId;
     if (Array.isArray(sessions)) authState.sessions = sessions;
     localStorage.setItem(STORAGE_TOKEN_KEY, token);
     writeLS(STORAGE_USER_KEY, user);
+    if (nextUsername) localStorage.setItem('ca4_last_auth_username_v1', nextUsername);
     if (authState.sessionId) localStorage.setItem(STORAGE_SESSION_ID_KEY, authState.sessionId);
 
     // Sync candidate profile from account
@@ -167,12 +251,12 @@
         room: user.room || B().state.candidate.room,
         school: user.school || B().state.candidate.school
       };
-      B().saveCandidateProfile();
+      saveCandidateSafe();
     }
     broadcastMessage('auth_changed');
   }
 
-  function clearAuthSession(notifyBroadcast) {
+  function clearAuthSession(notifyBroadcast, wipeLocalData) {
     authState.token = null;
     authState.user = null;
     authState.sessionId = null;
@@ -182,9 +266,14 @@
     localStorage.removeItem(STORAGE_TOKEN_KEY);
     localStorage.removeItem(STORAGE_USER_KEY);
     localStorage.removeItem(STORAGE_SESSION_ID_KEY);
+    if (wipeLocalData) {
+      clearUserScopedLocalData();
+      localStorage.removeItem('ca4_last_auth_username_v1');
+    }
     if (B().state.currentView === 'admin') {
       B().switchView('home');
     }
+    refreshVisibleViews();
     if (notifyBroadcast !== false) broadcastMessage('auth_changed');
   }
 
@@ -202,8 +291,8 @@
       fullExams: B().getHistory(),
       savedEssays: B().getSavedEssaysList(),
       topicProgress: B().getTopicProgressMap(),
-      activeDraft: B().getActiveDraft(),
-      clearDraft: !B().getActiveDraft(),
+      activeDraft: getActiveDraftSafe(),
+      clearDraft: !getActiveDraftSafe(),
       draftClearedAt: Number(localStorage.getItem(STORAGE_DRAFT_CLEARED_KEY)) || 0,
       flashcardProgress: extraData.flashcardProgress || {},
       resolvedMistakes: extraData.resolvedMistakes || {},
@@ -225,7 +314,7 @@
 
     if (serverData.candidate && serverData.candidate.name) {
       B().state.candidate = Object.assign({}, B().state.candidate, serverData.candidate);
-      B().saveCandidateProfile();
+      saveCandidateSafe();
     }
 
     if (Array.isArray(serverData.fullExams)) {
@@ -245,7 +334,7 @@
     }
 
     // Active draft sync across devices/tabs
-    const localDraft = B().getActiveDraft();
+    const localDraft = getActiveDraftSafe();
     const serverDraft = serverData.activeDraft;
     const clearedAt = Number(serverData.draftClearedAt) || 0;
     if (serverDraft && (!localDraft || (serverDraft.savedAt || 0) > (localDraft.savedAt || 0))) {
@@ -265,8 +354,8 @@
       }
     });
 
-    B().invalidateCaches();
-    B().updateHistoryCountBadge();
+    invalidateCachesSafe();
+    updateBadgeSafe();
   }
 
   async function pushCloudSync(silent) {
@@ -320,9 +409,9 @@
         }
         if (Array.isArray(res.sessions)) authState.sessions = res.sessions;
         if (res.data) {
-          // Push local-only changes merged with server if local has items, else just apply server
-          const hasLocal = B().getHistory().length > 0 || B().getSavedEssaysList().length > 0 || Boolean(B().getActiveDraft());
-          if (hasLocal && !silent) {
+          const hasLocal = B().getHistory().length > 0 || B().getSavedEssaysList().length > 0 || Boolean(getActiveDraftSafe());
+          const serverCount = (Array.isArray(res.data.fullExams) ? res.data.fullExams.length : 0) + (Array.isArray(res.data.savedEssays) ? res.data.savedEssays.length : 0);
+          if (hasLocal && (!silent || serverCount === 0)) {
             await pushCloudSync(true);
             return;
           }
@@ -435,6 +524,7 @@
       if (res && res.ok) {
         authState.systemConfig = res.config || null;
         authState.customExams = Array.isArray(res.customExams) ? res.customExams : [];
+        authState.leaderboard = Array.isArray(res.leaderboard) ? res.leaderboard : [];
         if (authState.systemConfig && typeof authState.systemConfig.defaultStrictMode === 'boolean') {
           const tog = $('strict-mode-toggle');
           if (tog && B().state.examPhase === 'idle') {
@@ -444,6 +534,7 @@
         }
         renderAnnouncementBanner();
         renderCustomExamsBanner();
+        renderLeaderboardSection();
       }
     } catch {
       // Offline / static fallback
@@ -543,6 +634,80 @@
         </div>
       </div>
     `;
+  }
+
+  function renderLeaderboardSection() {
+    const box = $('leaderboard-section');
+    if (!box) return;
+    const list = authState.leaderboard || [];
+    if (!list.length) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    const esc = B().escapeHtml;
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div class="panel">
+        <div class="section-heading" style="margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0;">🏆 Bảng Thi Đua Thành Tích Cao Nhất Hệ Thống</h2>
+            <p style="margin:2px 0 0;font-size:13px;">Xếp hạng dựa trên điểm Trắc nghiệm cao nhất (thang 70đ) của các thí sinh đã đồng bộ.</p>
+          </div>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Hạng</th><th>Thí sinh</th><th>SBD</th><th>Trường CAND</th><th>Điểm cao nhất</th><th>TB / Số đề</th></tr></thead>
+            <tbody>
+              ${list
+                .map(
+                  (r, i) => `
+                <tr>
+                  <td><strong>${i === 0 ? '🥇 #1' : i === 1 ? '🥈 #2' : i === 2 ? '🥉 #3' : '#' + (i + 1)}</strong></td>
+                  <td><strong>${esc(r.displayName)}</strong></td>
+                  <td><code>${esc(r.sbd || '—')}</code></td>
+                  <td>${esc(r.school || '—')}</td>
+                  <td><strong style="color:var(--emerald-700);">${Number(r.bestMcq).toFixed(2)}/70đ</strong></td>
+                  <td>${Number(r.avgMcq).toFixed(1)}đ • ${r.examCount} đề</td>
+                </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function exportAdminCsv() {
+    const d = authState.adminData;
+    if (!d) return;
+    const csvCell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const headers = ['Ten dang nhap', 'Ho ten', 'SBD', 'Truong CAND', 'Vai tro', 'Trang thai', 'So bai thi', 'Diem cao nhat (/70)', 'Diem TB (/70)', 'So bai tu luan', 'Dong bo gan nhat'];
+    const rows = (d.users || []).map((u) => [
+      u.username,
+      u.displayName,
+      u.sbd || '',
+      u.school || '',
+      u.role,
+      u.status,
+      u.examCount || 0,
+      Number(u.bestMcq || 0).toFixed(2),
+      Number(u.avgMcq || 0).toFixed(2),
+      u.essayCount || 0,
+      u.lastSyncAt ? new Date(u.lastSyncAt).toLocaleString('vi-VN') : ''
+    ]);
+    const csv = '\uFEFF' + [headers].concat(rows).map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ca4-bao-cao-thi-sinh-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    B().showToast('Đã xuất báo cáo bảng điểm CSV (UTF-8 cho Excel).');
   }
 
   function renderSyncStatusBar() {
@@ -683,7 +848,7 @@
                   setAuthSession(res.token, res.user, res.sessionId, res.sessions);
                   B().hideModal();
                   renderAuthUI();
-                  await pullCloudSync(true);
+                  await pullCloudSync(false);
                   B().showToast(`Xin chào ${res.user.displayName} (${res.user.role === 'admin' ? 'Admin' : 'Thí sinh'})!`);
                 } else {
                   const res = await apiFetch('/api/auth', {
@@ -812,7 +977,7 @@
             } catch {
               // Ignore
             }
-            clearAuthSession(true);
+            clearAuthSession(true, true);
             renderAuthUI();
             B().showToast('Đã đăng xuất tài khoản.');
           }
@@ -935,7 +1100,10 @@
           <div class="study-stat-card is-gold"><span>Điểm TB Trắc nghiệm</span><strong>${d.stats.systemAvgMcq.toFixed(1)}đ</strong><small>Thang 70 điểm</small></div>
         </div>
         <div class="panel" style="margin-bottom:18px;">
-          <h3 style="margin-top:0;">📋 Bài thi mới nộp toàn hệ thống</h3>
+          <div class="section-heading" style="margin-bottom:10px;">
+            <h3 style="margin:0;">📋 Bài thi mới nộp toàn hệ thống</h3>
+            <button type="button" id="btn-adm-export-csv" class="btn btn-outline btn-sm">⬇ Xuất bảng điểm CSV</button>
+          </div>
           ${subsHtml}
         </div>
         <div class="panel">
@@ -1120,6 +1288,11 @@
 
       if (e.target.closest('#btn-sync-now')) {
         await pushCloudSync(false);
+        return;
+      }
+
+      if (e.target.closest('#btn-adm-export-csv')) {
+        exportAdminCsv();
         return;
       }
 
@@ -1401,7 +1574,9 @@
     });
     document.addEventListener('ca4:exam-submitted', () => {
       broadcastMessage('local_updated');
-      if (authState.token) pushCloudSync(true);
+      if (authState.token) {
+        pushCloudSync(true).then(() => loadBootstrap());
+      }
     });
     document.addEventListener('ca4:essay-saved', scheduleCloudSync);
     document.addEventListener('ca4:topic-answered', scheduleCloudSync);

@@ -464,11 +464,13 @@
     // 2. Scan topic practice mistakePrompts
     const topicMap = B().getTopicProgressMap();
     const topicNames = {
+      ref2026: 'CĐ Đề 6/2026 BCA',
       state: 'CĐ Nhà nước',
       law: 'CĐ Pháp luật',
       group: 'CĐ Nhóm ngữ liệu',
       short: 'CĐ Trả lời ngắn',
-      updates2025: 'CĐ Cập nhật 2025–2026'
+      updates2025: 'CĐ Cập nhật 2025–2026',
+      count_short: 'CĐ Đếm nhận định đúng'
     };
     Object.keys(topicMap).forEach((tid) => {
       const p = topicMap[tid];
@@ -566,6 +568,7 @@
                   <strong>Giải thích:</strong> ${esc(q.explanation)}
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-outline btn-sm" data-speak-qkey="${esc(it.qKey)}">🔊 Đọc câu &amp; đáp án</button>
                   ${
                     it.isResolved
                       ? `<button class="btn btn-outline btn-sm" data-unresolve-mistake="${esc(it.qKey)}">Đưa lại vào danh sách cần ôn</button>`
@@ -699,7 +702,10 @@
         <div class="question-card">
           <div class="question-meta-row">
             <span class="q-number">${esc(q.topic || 'CA4')} • ${esc(q.level || '')}</span>
-            ${q.is2025Update ? '<span class="badge badge-gold">2025–2026</span>' : ''}
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <button type="button" id="btn-md-speak" class="btn btn-outline btn-sm">🔊 ${md.passedCurrent ? 'Đọc câu &amp; đáp án' : 'Đọc câu hỏi'}</button>
+              ${q.is2025Update ? '<span class="badge badge-gold">2025–2026</span>' : ''}
+            </div>
           </div>
           <p class="q-prompt">${esc(q.prompt)}</p>
           ${answerUi}
@@ -1173,9 +1179,12 @@
                     <span class="q-number">${esc(q.topic || 'CA4')} • ${esc(typeLabel)} • ${esc(q.level || '')}</span>
                     ${q.is2025Update ? '<span class="badge badge-gold">Cập nhật 2025–2026</span>' : ''}
                   </div>
-                  <button class="btn btn-outline btn-sm" data-star-q="${esc(q._qKey)}">
-                    ${isStarredQuestion(q._qKey) ? '★ Đã lưu Flashcard' : '☆ Lưu Flashcard'}
-                  </button>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" data-speak-qkey="${esc(q._qKey)}">🔊 Đọc câu &amp; đáp án</button>
+                    <button class="btn btn-outline btn-sm" data-star-q="${esc(q._qKey)}">
+                      ${isStarredQuestion(q._qKey) ? '★ Đã lưu Flashcard' : '☆ Lưu Flashcard'}
+                    </button>
+                  </div>
                 </div>
                 ${q.passage ? `<div class="review-passage-inline"><strong>${esc(q.groupTitle || 'Ngữ liệu')}:</strong> ${esc(q.passage)}</div>` : ''}
                 <p style="margin:6px 0;font-weight:600;">${esc(q.prompt)}</p>
@@ -1806,23 +1815,139 @@
     }
   }
 
-  function speakVietnameseText(text) {
+  const ttsState = {
+    active: false,
+    rate: 1,
+    queue: [],
+    runId: 0
+  };
+
+  function setTtsBarVisible(visible, label) {
+    const bar = $('tts-floating-bar');
+    const lbl = $('tts-status-label');
+    if (lbl && label) lbl.textContent = label;
+    if (bar) bar.classList.toggle('hidden', !visible);
+  }
+
+  function stopVietnameseSpeech() {
+    ttsState.runId++;
+    ttsState.active = false;
+    ttsState.queue = [];
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
+      }
+    }
+    setTtsBarVisible(false);
+  }
+
+  function splitSpeechChunks(text) {
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return [];
+    const sentences = clean.split(/(?<=[.!?;\n])\s+/);
+    const chunks = [];
+    let buf = '';
+    for (let i = 0; i < sentences.length; i++) {
+      const s = sentences[i].trim();
+      if (!s) continue;
+      if ((buf + ' ' + s).trim().length <= 210) {
+        buf = (buf ? buf + ' ' : '') + s;
+      } else {
+        if (buf) chunks.push(buf);
+        if (s.length <= 210) {
+          buf = s;
+        } else {
+          // Hard split very long clause by words
+          const words = s.split(' ');
+          let wBuf = '';
+          for (let j = 0; j < words.length; j++) {
+            if ((wBuf + ' ' + words[j]).trim().length <= 200) {
+              wBuf = (wBuf ? wBuf + ' ' : '') + words[j];
+            } else {
+              if (wBuf) chunks.push(wBuf);
+              wBuf = words[j];
+            }
+          }
+          buf = wBuf;
+        }
+      }
+    }
+    if (buf) chunks.push(buf);
+    return chunks;
+  }
+
+  function speakVietnameseText(text, label) {
     if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
       B().showToast('Trình duyệt hiện tại chưa hỗ trợ đọc giọng nói.');
       return;
     }
-    try {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(String(text || '').slice(0, 600));
-      utter.lang = 'vi-VN';
-      utter.rate = 1.02;
-      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
-      const viVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('vi'));
-      if (viVoice) utter.voice = viVoice;
-      window.speechSynthesis.speak(utter);
-    } catch (e) {
-      B().showToast('Không thể phát âm thanh trên trình duyệt.');
+    const chunks = splitSpeechChunks(text);
+    if (!chunks.length) return;
+
+    stopVietnameseSpeech();
+    const myRun = ttsState.runId;
+    ttsState.active = true;
+    ttsState.queue = chunks;
+    setTtsBarVisible(true, label || '🔊 Đang đọc câu hỏi & đáp án...');
+
+    const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+    const viVoice = voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('vi'));
+
+    const playNext = () => {
+      if (ttsState.runId !== myRun || !ttsState.queue.length) {
+        if (ttsState.runId === myRun) {
+          ttsState.active = false;
+          setTtsBarVisible(false);
+        }
+        return;
+      }
+      const chunk = ttsState.queue.shift();
+      try {
+        const utter = new SpeechSynthesisUtterance(chunk);
+        utter.lang = 'vi-VN';
+        utter.rate = ttsState.rate || 1;
+        if (viVoice) utter.voice = viVoice;
+        utter.onend = () => {
+          if (ttsState.runId === myRun) playNext();
+        };
+        utter.onerror = () => {
+          if (ttsState.runId === myRun) stopVietnameseSpeech();
+        };
+        window.speechSynthesis.speak(utter);
+      } catch {
+        stopVietnameseSpeech();
+      }
+    };
+    playNext();
+  }
+
+  function buildQuestionSpeechText(q, mode) {
+    // mode: 'question' | 'full' | 'answer'
+    if (!q) return '';
+    const letters = ['A', 'B', 'C', 'D'];
+    const parts = [];
+    if (mode !== 'answer') {
+      if (q.passage) parts.push('Ngữ liệu: ' + q.passage);
+      if (q.prompt) parts.push('Câu hỏi: ' + q.prompt);
+      if (q.type !== 'short' && Array.isArray(q.options)) {
+        q.options.forEach((opt, i) => {
+          parts.push(`Phương án ${letters[i]}: ${opt}.`);
+        });
+      }
     }
+    if (mode === 'full' || mode === 'answer') {
+      if (q.type === 'short') {
+        parts.push('Đáp án chuẩn là: ' + (q.displayAnswer || '') + '.');
+      } else if (Array.isArray(q.options) && typeof q.answer === 'number') {
+        parts.push(`Đáp án đúng là phương án ${letters[q.answer]}: ${q.options[q.answer] || ''}.`);
+      }
+      if (q.explanation) {
+        parts.push('Giải thích: ' + q.explanation);
+      }
+    }
+    return parts.join(' ');
   }
 
   // ==================== QUICK EXAM & MCQ-ONLY LAUNCHER ====================
@@ -1849,7 +1974,7 @@
       const base = window.getCA4ExamById(targetId);
       if (!base) return null;
       return Object.assign({}, base, {
-        id: 'quick-mcq60-' + base.id,
+        id: base.id,
         code: base.code + ' (Chỉ TN)',
         mcqOnly: true,
         isQuickExam: false
@@ -2037,6 +2162,72 @@
     }
   }
 
+  // ==================== SCRATCHPAD & HIGHLIGHTER IN EXAM ROOM ====================
+  const STORAGE_SCRATCHPAD_KEY = 'ca4_exam_scratchpad_v1';
+
+  function openScratchpadModal() {
+    const active = B().state.activeExam;
+    const examKey = active ? String(active.id || 'default') : 'global';
+    const all = readJsonStorage(STORAGE_SCRATCHPAD_KEY, {});
+    const curText = all[examKey] || '';
+    const html = `
+      <p style="margin:0 0 8px;font-size:13px;color:#64748b;">Ghi chú nhanh dàn ý Tự luận, từ khóa hoặc nháp phép đếm nhận định (tự động lưu theo mã đề <strong>${B().escapeHtml((active && active.code) || 'CA4')}</strong>).</p>
+      <textarea id="ca4-scratchpad-area" rows="9" style="width:100%;padding:12px;border-radius:8px;border:1.5px solid var(--slate-300);font-family:inherit;font-size:14px;" placeholder="Ghi nháp ý tưởng, dẫn chứng hoặc loại trừ phương án...">${B().escapeHtml(curText)}</textarea>
+    `;
+    B().showModal('📝 Sổ nháp phòng thi CA4', html, [
+      {
+        label: 'Xóa nháp',
+        className: 'btn btn-outline-danger btn-sm',
+        onClick: () => {
+          delete all[examKey];
+          writeJsonStorage(STORAGE_SCRATCHPAD_KEY, all);
+          B().showToast('Đã xóa sổ nháp.');
+        }
+      },
+      { label: 'Đóng & Lưu', className: 'btn btn-primary' }
+    ]);
+    const area = $('ca4-scratchpad-area');
+    if (area) {
+      area.focus();
+      area.addEventListener('input', () => {
+        all[examKey] = area.value;
+        writeJsonStorage(STORAGE_SCRATCHPAD_KEY, all);
+      });
+    }
+  }
+
+  function highlightCurrentSelection() {
+    const sel = window.getSelection && window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+      B().showToast('Hãy bôi đen đoạn văn bản trong ngữ liệu hoặc đề bài rồi bấm nút 🖍 để đánh dấu vàng.');
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    const common = range.commonAncestorContainer;
+    const hostEl = common.nodeType === 1 ? common : common.parentElement;
+    const allowed = hostEl && hostEl.closest('#essay-stimulus-text, #essay-question-text, .group-passage-card, .q-prompt');
+    if (!allowed) {
+      B().showToast('Chỉ hỗ trợ bôi vàng trong phần đề bài hoặc đoạn ngữ liệu.');
+      return;
+    }
+    try {
+      const mark = document.createElement('mark');
+      mark.className = 'ca4-highlight';
+      mark.title = 'Nhấn để bỏ đánh dấu';
+      mark.appendChild(range.extractContents());
+      range.insertNode(mark);
+      sel.removeAllRanges();
+      mark.addEventListener('click', () => {
+        const parent = mark.parentNode;
+        if (!parent) return;
+        while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+        parent.removeChild(mark);
+      });
+    } catch {
+      B().showToast('Hãy chọn đoạn chữ nằm trong cùng một đoạn văn để bôi vàng.');
+    }
+  }
+
   // ==================== EVENT WIRING ====================
   function bindUpgradeEvents() {
     document.addEventListener('click', (e) => {
@@ -2083,6 +2274,16 @@
         return;
       }
 
+      if (e.target.closest('#btn-scratchpad')) {
+        openScratchpadModal();
+        return;
+      }
+
+      if (e.target.closest('#btn-highlight-text')) {
+        highlightCurrentSelection();
+        return;
+      }
+
       if (e.target.closest('#btn-essay-snapshots')) {
         openSnapshotsModal();
         return;
@@ -2093,14 +2294,64 @@
         return;
       }
 
+      if (e.target.closest('#btn-tts-stop')) {
+        stopVietnameseSpeech();
+        return;
+      }
+
+      if (e.target.closest('#btn-exam-speak-q')) {
+        const active = B().state.activeExam;
+        const q = active && active.questions && active.questions[B().state.currentQuestionIndex];
+        if (q) speakVietnameseText(buildQuestionSpeechText(q, 'question'), `🔊 Đang đọc Câu ${q.id}...`);
+        return;
+      }
+
+      if (e.target.closest('#btn-essay-speak-prompt')) {
+        const es = B().state.activeExam && B().state.activeExam.essay;
+        if (es) {
+          const text = `Đề bài tự luận: ${es.title}. Ngữ liệu: ${es.stimulus || ''}. Yêu cầu: ${es.question || ''}`;
+          speakVietnameseText(text, '🔊 Đang đọc đề Tự luận...');
+        }
+        return;
+      }
+
+      const speakRevBtn = e.target.closest('[data-speak-review-qid]');
+      if (speakRevBtn) {
+        const qid = parseInt(speakRevBtn.dataset.speakReviewQid, 10);
+        const revExam = upState.lastReviewExam || B().state.activeExam;
+        let q = revExam && revExam.questions && revExam.questions.find((x) => x.id === qid);
+        if (!q && window.CA4_OFFICIAL_REF_2026) {
+          q = (window.CA4_OFFICIAL_REF_2026.questions || []).find((x) => x.id === qid);
+        }
+        if (q) speakVietnameseText(buildQuestionSpeechText(q, 'full'), `🔊 Đang đọc Câu ${q.id} & đáp án...`);
+        return;
+      }
+
+      const speakKeyBtn = e.target.closest('[data-speak-qkey]');
+      if (speakKeyBtn) {
+        ensureBankIndexes();
+        const key = speakKeyBtn.dataset.speakQkey;
+        const q = (questionByKeyCache && questionByKeyCache.get(key)) ||
+          (getMistakeStats().all.find((m) => m.qKey === key) || {}).question;
+        if (q) speakVietnameseText(buildQuestionSpeechText(q, 'full'), '🔊 Đang đọc câu hỏi & đáp án...');
+        return;
+      }
+
+      if (e.target.closest('#btn-md-speak') && upState.mistakeDrill) {
+        const md = upState.mistakeDrill;
+        const q = md.items[md.idx];
+        if (q) speakVietnameseText(buildQuestionSpeechText(q, md.passedCurrent ? 'full' : 'question'), '🔊 Đang đọc câu ôn sai...');
+        return;
+      }
+
       if (e.target.closest('#btn-fc-speak')) {
         const { filtered } = getFilteredFlashcardItems();
         const q = filtered[upState.fcIdx];
         if (q) {
-          const letters = ['A', 'B', 'C', 'D'];
-          const ans = q.type === 'short' ? q.displayAnswer : (q.options && q.options[q.answer]) || '';
-          const speech = upState.fcFlipped ? `Đáp án đúng: ${ans}. ${q.explanation || ''}` : q.prompt;
-          speakVietnameseText(speech);
+          const speech = upState.fcFlipped
+            ? buildQuestionSpeechText(q, 'full')
+            : buildQuestionSpeechText(q, 'question');
+          speakVietnameseText(speech, upState.fcFlipped ? '🔊 Đang đọc câu & đáp án...' : '🔊 Đang đọc câu hỏi...');
         }
         return;
       }
@@ -2108,7 +2359,12 @@
       if (e.target.closest('#btn-topic-speak')) {
         const tq = B().state.topicQuiz;
         const q = tq && tq.filteredItems && tq.filteredItems[tq.idx];
-        if (q) speakVietnameseText(q.prompt + (tq.passedCurrent ? '. Giải thích: ' + (q.explanation || '') : ''));
+        if (q) {
+          speakVietnameseText(
+            buildQuestionSpeechText(q, tq.passedCurrent ? 'full' : 'question'),
+            tq.passedCurrent ? '🔊 Đang đọc câu & đáp án...' : '🔊 Đang đọc câu hỏi...'
+          );
+        }
         return;
       }
 
@@ -2383,7 +2639,7 @@
 
         // Spaced repetition session re-queuing for 'learning' and 'review'
         if (rate === 'learning' || rate === 'review') {
-          const { rawItems } = getFilteredFlashcardItems();
+          const { rawItems, filtered } = getFilteredFlashcardItems();
           const curKeys =
             upState.fcSessionQueue && upState.fcSessionQueue.deck === upState.fcDeck
               ? upState.fcSessionQueue.keys.slice()
@@ -2396,7 +2652,9 @@
             curKeys.splice(insertAt, 0, key);
             upState.fcSessionQueue = { deck: upState.fcDeck, keys: curKeys };
           }
-          if (upState.fcFilter === 'review') upState.fcIdx++;
+          if (upState.fcFilter === 'review' || upState.fcIdx >= filtered.length - 1) {
+            upState.fcIdx = filtered.length > 1 ? (upState.fcIdx + 1) % filtered.length : 0;
+          }
         } else {
           if (upState.fcFilter !== 'todo' && upState.fcFilter !== 'review') {
             upState.fcIdx++;
@@ -2454,7 +2712,15 @@
     });
 
     // Hook custom events emitted by app.js
+    document.addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'tts-rate-select') {
+        ttsState.rate = parseFloat(e.target.value) || 1;
+        B().showToast(`Đã đặt tốc độ đọc: ${ttsState.rate}x`);
+      }
+    });
+
     document.addEventListener('ca4:view-changed', (e) => {
+      stopVietnameseSpeech();
       const vn = e.detail && e.detail.viewName;
       if (vn === 'home') {
         renderDailyGoalStrip();
@@ -2501,8 +2767,18 @@
       updateMistakeBadges();
     });
 
+    document.addEventListener('ca4:topic-stage-rendered', (e) => {
+      const q = e.detail && e.detail.question;
+      const btn = $('btn-topic-star');
+      if (btn && q) {
+        const key = makeQuestionKey(q);
+        btn.textContent = isStarredQuestion(key) ? '★ Đã lưu thẻ' : '☆ Lưu thẻ';
+      }
+    });
+
     document.addEventListener('ca4:result-rendered', (e) => {
       const d = e.detail || {};
+      upState.lastReviewExam = d.exam || null;
       if (!d.isMcqOnly && d.essayText && $('result-essay-diagnostic')) {
         renderEssayAnalyzer($('result-essay-diagnostic'), d.essayText, d.exam && d.exam.essay);
       }
