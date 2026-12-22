@@ -6,7 +6,10 @@
   const STORAGE_SESSION_ID_KEY = 'ca4_auth_sid_v1';
   const STORAGE_LAST_SYNC_KEY = 'ca4_last_sync_ts_v1';
   const STORAGE_DRAFT_CLEARED_KEY = 'ca4_draft_cleared_at_v1';
+  const STORAGE_SYNC_DIRTY_KEY = 'ca4_sync_dirty_v1';
+  const STORAGE_PREFS_TS_KEY = 'ca4_prefs_updated_at_v1';
   const PROD_API_ORIGIN = 'https://on-thi-ca4-vb2-cand.vercel.app';
+  const TAB_ID = 'tab_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
 
   const authState = {
     apiBase: location.hostname.endsWith('.vercel.app') ? '' : PROD_API_ORIGIN,
@@ -19,6 +22,9 @@
     leaderboard: [],
     syncStatus: 'idle', // 'idle' | 'syncing' | 'synced' | 'offline' | 'error'
     lastSyncAt: 0,
+    syncDirty: false,
+    syncInFlight: false,
+    syncQueued: false,
     adminTab: 'overview',
     adminData: null,
     adminUserQuery: '',
@@ -105,6 +111,7 @@
       authState.bc.onmessage = (ev) => {
         const msg = ev && ev.data;
         if (!msg || !msg.type) return;
+        if (msg.senderTabId && msg.senderTabId === TAB_ID) return;
         if (msg.type === 'auth_changed') {
           loadStoredAuth();
           renderAuthUI();
@@ -114,6 +121,20 @@
           invalidateCachesSafe();
           loadCandidateSafe();
           updateBadgeSafe();
+          applyLivePrefsFromStorage();
+          if (msg.payload && msg.payload.source === 'draft') {
+            handleRemoteDraftUpdate();
+          }
+          refreshVisibleViews();
+        } else if (msg.type === 'cloud_synced') {
+          invalidateCachesSafe();
+          loadCandidateSafe();
+          updateBadgeSafe();
+          authState.lastSyncAt = Number(localStorage.getItem(STORAGE_LAST_SYNC_KEY)) || Date.now();
+          authState.syncDirty = false;
+          localStorage.removeItem(STORAGE_SYNC_DIRTY_KEY);
+          applyLivePrefsFromStorage();
+          handleRemoteDraftUpdate();
           refreshVisibleViews();
         }
       };
@@ -125,9 +146,64 @@
   function broadcastMessage(type, payload) {
     if (!authState.bc) return;
     try {
-      authState.bc.postMessage({ type, payload: payload || {}, ts: Date.now() });
+      authState.bc.postMessage({ type, payload: payload || {}, senderTabId: TAB_ID, ts: Date.now() });
     } catch {
       // Ignore
+    }
+  }
+
+  function setDirtyFlag(val) {
+    authState.syncDirty = Boolean(val);
+    try {
+      if (val) localStorage.setItem(STORAGE_SYNC_DIRTY_KEY, '1');
+      else localStorage.removeItem(STORAGE_SYNC_DIRTY_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+
+  function applyLivePrefsFromStorage() {
+    try {
+      const savedTheme = localStorage.getItem('ca4_theme_v1');
+      if (savedTheme) {
+        const parsed = JSON.parse(savedTheme);
+        if (parsed === 'dark' || parsed === 'light') {
+          B().emitCA4Event && B().emitCA4Event('ca4:apply-prefs', { theme: parsed });
+        }
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  function handleRemoteDraftUpdate() {
+    const st = B().state;
+    if (!st || !st.activeExam) return;
+    if (st.currentView !== 'exam-essay' && st.currentView !== 'exam-mcq') return;
+    const d = getActiveDraftSafe();
+    if (!d || d.examId !== st.activeExam.id) return;
+    // Only pull remote draft into live view if remote is meaningfully newer and user isn't mid-keystroke
+    const activeEl = document.activeElement;
+    if (activeEl && (activeEl.id === 'essay-textarea' || activeEl.id === 'short-answer-input')) return;
+    if (d.examPhase === 'mcq' && st.currentView === 'exam-mcq' && d.answers) {
+      const remoteAnsCount = Object.keys(d.answers).length;
+      const localAnsCount = Object.keys(st.answers || {}).length;
+      if (remoteAnsCount !== localAnsCount || JSON.stringify(d.answers) !== JSON.stringify(st.answers)) {
+        st.answers = Object.assign({}, st.answers, d.answers);
+        if (d.flagged) st.flagged = Object.assign({}, st.flagged, d.flagged);
+        if (d.eliminated) st.eliminated = Object.assign({}, st.eliminated, d.eliminated);
+        if (typeof B().renderMcqPhase === 'function') B().renderMcqPhase();
+        B().showToast('🔄 Đã đồng bộ câu trả lời mới từ phiên khác.');
+      }
+    } else if (d.examPhase === 'essay' && st.currentView === 'exam-essay' && typeof d.essayText === 'string') {
+      if (d.essayText.length > (st.essayText || '').length + 10) {
+        const area = $('essay-textarea');
+        if (area) {
+          area.value = d.essayText;
+          if (typeof B().updateWordCounterUI === 'function') B().updateWordCounterUI();
+          B().showToast('🔄 Đã đồng bộ nội dung Tự luận mới nhất từ phiên khác.');
+        }
+      }
     }
   }
 
@@ -198,6 +274,7 @@
     authState.user = readLS(STORAGE_USER_KEY, null);
     authState.sessionId = localStorage.getItem(STORAGE_SESSION_ID_KEY) || null;
     authState.lastSyncAt = Number(localStorage.getItem(STORAGE_LAST_SYNC_KEY)) || 0;
+    authState.syncDirty = localStorage.getItem(STORAGE_SYNC_DIRTY_KEY) === '1';
   }
 
   const USER_SCOPED_STORAGE_KEYS = [
@@ -213,7 +290,8 @@
     'ca4_essay_snapshots_v1',
     'ca4_sync_version_v1',
     'ca4_last_sync_ts_v1',
-    'ca4_draft_cleared_at_v1'
+    'ca4_draft_cleared_at_v1',
+    'ca4_sync_dirty_v1'
   ];
 
   function clearUserScopedLocalData() {
@@ -304,9 +382,10 @@
       studyGoals: extraData.studyGoals || null,
       essaySnapshots: extraData.essaySnapshots || {},
       prefs: {
-        theme: document.documentElement.getAttribute('data-theme') || 'light',
+        theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
         fontSizePx: B().state.fontSizePx,
-        strictMode: B().state.strictMode
+        strictMode: B().state.strictMode,
+        updatedAt: Number(localStorage.getItem(STORAGE_PREFS_TS_KEY)) || 0
       }
     };
   }
@@ -357,26 +436,68 @@
       }
     });
 
+    if (serverData.prefs && typeof serverData.prefs === 'object') {
+      const localPrefsTs = Number(localStorage.getItem(STORAGE_PREFS_TS_KEY)) || 0;
+      const serverPrefsTs = Number(serverData.prefs.updatedAt) || 0;
+      if (serverPrefsTs >= localPrefsTs) {
+        if (serverPrefsTs) localStorage.setItem(STORAGE_PREFS_TS_KEY, String(serverPrefsTs));
+        if (typeof serverData.prefs.fontSizePx === 'number' && serverData.prefs.fontSizePx >= 12 && serverData.prefs.fontSizePx <= 22) {
+          B().state.fontSizePx = serverData.prefs.fontSizePx;
+          if (typeof B().applyExamFontSize === 'function') B().applyExamFontSize();
+        }
+        if (typeof serverData.prefs.strictMode === 'boolean') {
+          B().state.strictMode = serverData.prefs.strictMode;
+          const tgl = $('strict-mode-toggle');
+          if (tgl) tgl.checked = serverData.prefs.strictMode;
+        }
+        if (serverData.prefs.theme === 'dark' || serverData.prefs.theme === 'light') {
+          B().emitCA4Event && B().emitCA4Event('ca4:apply-prefs', { theme: serverData.prefs.theme });
+        }
+      }
+    }
+
     invalidateCachesSafe();
     updateBadgeSafe();
   }
 
-  async function pushCloudSync(silent) {
+  async function pushCloudSync(silent, useKeepalive) {
     if (!authState.token) return;
+    if (authState.syncInFlight && !useKeepalive) {
+      authState.syncQueued = true;
+      return;
+    }
+    const payload = {
+      data: collectLocalSnapshot(),
+      currentView: B().state.currentView,
+      examCode: (B().state.activeExam && B().state.activeExam.code) || null
+    };
+    if (useKeepalive) {
+      try {
+        fetch(authState.apiBase + '/api/sync', {
+          method: 'POST',
+          keepalive: true,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + authState.token
+          },
+          body: JSON.stringify(payload)
+        }).catch(() => {});
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+    authState.syncInFlight = true;
     authState.syncStatus = 'syncing';
     renderSyncStatusBar();
     try {
-      const activeCode = (B().state.activeExam && B().state.activeExam.code) || null;
       const res = await apiFetch('/api/sync', {
         method: 'POST',
-        body: JSON.stringify({
-          data: collectLocalSnapshot(),
-          currentView: B().state.currentView,
-          examCode: activeCode
-        })
+        body: JSON.stringify(payload)
       });
       if (res && res.ok) {
         applyCloudSnapshot(res.data);
+        setDirtyFlag(false);
         if (Array.isArray(res.sessions)) authState.sessions = res.sessions;
         if (res.user) {
           authState.user = res.user;
@@ -385,24 +506,43 @@
         authState.syncStatus = 'synced';
         authState.lastSyncAt = Date.now();
         localStorage.setItem(STORAGE_LAST_SYNC_KEY, String(authState.lastSyncAt));
+        handleRemoteDraftUpdate();
         refreshVisibleViews();
+        broadcastMessage('cloud_synced');
         if (!silent) B().showToast('✓ Đã đồng bộ dữ liệu phiên làm việc lên đám mây.');
       }
     } catch (err) {
       authState.syncStatus = err.status ? 'error' : 'offline';
       renderSyncStatusBar();
       if (!silent) B().showToast('Không thể đồng bộ: ' + err.message);
+    } finally {
+      authState.syncInFlight = false;
+      if (authState.syncQueued) {
+        authState.syncQueued = false;
+        pushCloudSync(true);
+      }
     }
   }
 
   async function pullCloudSync(silent) {
     if (!authState.token) return;
-    authState.syncStatus = 'syncing';
-    renderSyncStatusBar();
+    if (authState.syncInFlight) return;
+    // If local has unpushed changes, push/merge conflict-free instead of overwriting
+    if (authState.syncDirty) {
+      await pushCloudSync(true);
+      return;
+    }
+    authState.syncInFlight = true;
+    if (!silent) {
+      authState.syncStatus = 'syncing';
+      renderSyncStatusBar();
+    }
     try {
+      const localVer = Number(localStorage.getItem('ca4_sync_version_v1')) || 0;
       const qs = new URLSearchParams({
         currentView: B().state.currentView || 'home',
-        examCode: (B().state.activeExam && B().state.activeExam.code) || ''
+        examCode: (B().state.activeExam && B().state.activeExam.code) || '',
+        sinceVersion: localVer > 0 && silent ? String(localVer) : '0'
       });
       const res = await apiFetch('/api/sync?' + qs.toString(), { method: 'GET' });
       if (res && res.ok) {
@@ -411,15 +551,30 @@
           writeLS(STORAGE_USER_KEY, res.user);
         }
         if (Array.isArray(res.sessions)) authState.sessions = res.sessions;
+        if (res.unchanged) {
+          authState.syncStatus = 'synced';
+          authState.lastSyncAt = Date.now();
+          localStorage.setItem(STORAGE_LAST_SYNC_KEY, String(authState.lastSyncAt));
+          renderSyncStatusBar();
+          return;
+        }
         if (res.data) {
           const hasLocal = B().getHistory().length > 0 || B().getSavedEssaysList().length > 0 || Boolean(getActiveDraftSafe());
           const serverCount = (Array.isArray(res.data.fullExams) ? res.data.fullExams.length : 0) + (Array.isArray(res.data.savedEssays) ? res.data.savedEssays.length : 0);
           if (hasLocal && (!silent || serverCount === 0)) {
+            authState.syncInFlight = false;
             await pushCloudSync(true);
             return;
           }
-          applyCloudSnapshot(res.data);
+          const serverVer = Number(res.data.version) || 0;
+          if (!silent || serverVer !== localVer) {
+            applyCloudSnapshot(res.data);
+            handleRemoteDraftUpdate();
+            refreshVisibleViews();
+            broadcastMessage('cloud_synced');
+          }
         } else {
+          authState.syncInFlight = false;
           await pushCloudSync(true);
           return;
         }
@@ -427,22 +582,29 @@
         authState.lastSyncAt = Date.now();
         localStorage.setItem(STORAGE_LAST_SYNC_KEY, String(authState.lastSyncAt));
         renderAuthUI();
-        refreshVisibleViews();
+        renderSyncStatusBar();
       }
     } catch (err) {
       authState.syncStatus = err.status ? 'error' : 'offline';
       renderSyncStatusBar();
+    } finally {
+      authState.syncInFlight = false;
+      if (authState.syncQueued) {
+        authState.syncQueued = false;
+        pushCloudSync(true);
+      }
     }
   }
 
-  function scheduleCloudSync() {
-    broadcastMessage('local_updated');
+  function scheduleCloudSync(sourceTag) {
+    setDirtyFlag(true);
+    broadcastMessage('local_updated', { source: sourceTag || 'general' });
     if (!authState.token) return;
     if (syncTimer) clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
       syncTimer = null;
       pushCloudSync(true);
-    }, 2200);
+    }, sourceTag === 'draft' ? 1400 : 1200);
   }
 
   // ==================== BOOTSTRAP & CUSTOM EXAMS ====================
@@ -685,7 +847,11 @@
   function exportAdminCsv() {
     const d = authState.adminData;
     if (!d) return;
-    const csvCell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const csvCell = (v) => {
+      const s = String(v == null ? '' : v);
+      const safe = /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    };
     const headers = ['Ten dang nhap', 'Ho ten', 'SBD', 'Truong CAND', 'Vai tro', 'Trang thai', 'So bai thi', 'Diem cao nhat (/70)', 'Diem TB (/70)', 'So bai tu luan', 'Dong bo gan nhat'];
     const rows = (d.users || []).map((u) => [
       u.username,
@@ -736,15 +902,30 @@
     const lastStr = authState.lastSyncAt
       ? new Date(authState.lastSyncAt).toLocaleTimeString('vi-VN')
       : 'Chưa đồng bộ';
-    const dotCls = authState.syncStatus === 'syncing' ? 'is-syncing' : authState.syncStatus === 'offline' ? 'is-offline' : '';
+    const dotCls =
+      authState.syncStatus === 'syncing'
+        ? 'is-syncing'
+        : authState.syncStatus === 'offline' || authState.syncStatus === 'error'
+        ? 'is-offline'
+        : '';
+    const statusLabel =
+      authState.syncStatus === 'syncing'
+        ? 'Đang tự động đồng bộ...'
+        : authState.syncStatus === 'offline'
+        ? 'Ngoại tuyến (lưu tạm cục bộ)'
+        : authState.syncStatus === 'error'
+        ? 'Lỗi đồng bộ — sẽ tự thử lại'
+        : authState.syncDirty
+        ? 'Đang chờ đồng bộ...'
+        : `Tự động đồng bộ: ${lastStr}`;
 
     bar.innerHTML = `
       <div>
         <span class="sync-dot ${dotCls}"></span>
         <strong>${esc(authState.user.displayName)}</strong> (${esc(authState.user.sbd || authState.user.username)}) •
         Vai trò: <strong>${isAdmin() ? 'Quản trị viên (Admin)' : 'Thí sinh'}</strong> •
-        Đồng bộ gần nhất: <strong>${esc(lastStr)}</strong> •
-        Phiên thiết bị đang mở: <strong>${Math.max(1, activeSessCount)}</strong>
+        <strong>${esc(statusLabel)}</strong> •
+        Phiên thiết bị: <strong>${Math.max(1, activeSessCount)}</strong>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <button type="button" class="btn btn-outline btn-sm" id="btn-sync-now">🔄 Đồng bộ ngay</button>
@@ -1578,31 +1759,64 @@
       }
     });
 
-    document.addEventListener('ca4:draft-saved', scheduleCloudSync);
+    document.addEventListener('ca4:draft-saved', () => scheduleCloudSync('draft'));
     document.addEventListener('ca4:draft-cleared', () => {
       localStorage.setItem(STORAGE_DRAFT_CLEARED_KEY, String(Date.now()));
-      scheduleCloudSync();
+      scheduleCloudSync('draft');
     });
     document.addEventListener('ca4:exam-submitted', () => {
-      broadcastMessage('local_updated');
+      setDirtyFlag(true);
+      broadcastMessage('local_updated', { source: 'exam' });
       if (authState.token) {
         pushCloudSync(true).then(() => loadBootstrap());
       }
     });
-    document.addEventListener('ca4:essay-saved', scheduleCloudSync);
-    document.addEventListener('ca4:topic-answered', scheduleCloudSync);
-    document.addEventListener('ca4:study-updated', scheduleCloudSync);
+    document.addEventListener('ca4:essay-saved', () => scheduleCloudSync('essay'));
+    document.addEventListener('ca4:topic-answered', () => scheduleCloudSync('topic'));
+    document.addEventListener('ca4:study-updated', (e) => {
+      const src = e && e.detail && e.detail.source;
+      if (src === 'prefs' || src === 'theme') {
+        localStorage.setItem(STORAGE_PREFS_TS_KEY, String(Date.now()));
+      }
+      scheduleCloudSync(src || 'study');
+    });
 
     window.addEventListener('storage', (e) => {
+      if (!e.key) return;
       if (e.key === STORAGE_TOKEN_KEY || e.key === STORAGE_USER_KEY) {
         loadStoredAuth();
         renderAuthUI();
+        if (authState.token) pullCloudSync(true);
+        else refreshVisibleViews();
+      } else if (USER_SCOPED_STORAGE_KEYS.includes(e.key) || e.key === 'ca4_theme_v1') {
+        invalidateCachesSafe();
+        loadCandidateSafe();
+        updateBadgeSafe();
+        if (e.key === 'ca4_theme_v1') applyLivePrefsFromStorage();
+        if (e.key === 'ca4_active_draft_v1') handleRemoteDraftUpdate();
+        refreshVisibleViews();
       }
     });
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && authState.token) {
         pullCloudSync(true);
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      if (authState.token) pullCloudSync(true);
+    });
+
+    window.addEventListener('online', () => {
+      if (!authState.token) return;
+      if (authState.syncDirty) pushCloudSync(true);
+      else pullCloudSync(true);
+    });
+
+    window.addEventListener('pagehide', () => {
+      if (authState.token && authState.syncDirty) {
+        pushCloudSync(true, true);
       }
     });
   }
@@ -1627,7 +1841,7 @@
       if (document.visibilityState === 'visible' && authState.token) {
         pullCloudSync(true);
       }
-    }, 35000);
+    }, 15000);
   }
 
   if (window.CA4_BRIDGE) {

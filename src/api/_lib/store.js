@@ -154,14 +154,27 @@ export function mergeUserData(serverRaw, clientRaw) {
   const s = serverRaw && typeof serverRaw === 'object' ? serverRaw : {};
   const c = clientRaw && typeof clientRaw === 'object' ? clientRaw : {};
 
-  // Merge fullExams by completedAt|examCode
+  // Merge fullExams by completedAt|examCode, preserving newest essayRubric
   const examMap = new Map();
-  (Array.isArray(s.fullExams) ? s.fullExams : []).forEach((h) => {
-    if (h && h.examCode && h.completedAt) examMap.set(`${h.completedAt}|${h.examCode}`, h);
-  });
-  (Array.isArray(c.fullExams) ? c.fullExams : []).forEach((h) => {
-    if (h && h.examCode && h.completedAt) examMap.set(`${h.completedAt}|${h.examCode}`, h);
-  });
+  const upsertExam = (h) => {
+    if (!h || !h.examCode || !h.completedAt) return;
+    const key = `${h.completedAt}|${h.examCode}`;
+    const prev = examMap.get(key);
+    if (!prev) {
+      examMap.set(key, h);
+      return;
+    }
+    const prevRubTs = (prev.essayRubric && Number(prev.essayRubric.updatedAt)) || (prev.essayRubric ? 1 : 0);
+    const nextRubTs = (h.essayRubric && Number(h.essayRubric.updatedAt)) || (h.essayRubric ? 1 : 0);
+    const mergedRubric = nextRubTs >= prevRubTs ? (h.essayRubric || prev.essayRubric) : prev.essayRubric;
+    examMap.set(key, {
+      ...prev,
+      ...h,
+      essayRubric: mergedRubric || undefined
+    });
+  };
+  (Array.isArray(s.fullExams) ? s.fullExams : []).forEach(upsertExam);
+  (Array.isArray(c.fullExams) ? c.fullExams : []).forEach(upsertExam);
   const fullExams = Array.from(examMap.values())
     .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt))
     .slice(0, 150);
@@ -180,12 +193,14 @@ export function mergeUserData(serverRaw, clientRaw) {
   });
   const savedEssays = Array.from(essayMap.values());
 
-  // Merge topicProgress keeping higher updatedAt or progress
+  // Merge topicProgress keeping newest updatedAt
   const topicProgress = { ...(s.topicProgress || {}) };
   Object.entries(c.topicProgress || {}).forEach(([tid, val]) => {
     if (!val || typeof val !== 'object') return;
     const prev = topicProgress[tid];
-    if (!prev || new Date(val.updatedAt || 0) >= new Date(prev.updatedAt || 0)) {
+    const sTs = Number(prev && prev.updatedAt) || new Date((prev && prev.updatedAt) || 0).getTime() || 0;
+    const cTs = Number(val.updatedAt) || new Date(val.updatedAt || 0).getTime() || 0;
+    if (!prev || cTs >= sTs) {
       topicProgress[tid] = val;
     }
   });
@@ -200,10 +215,35 @@ export function mergeUserData(serverRaw, clientRaw) {
     activeDraft = cSaved >= sSaved ? (c.activeDraft || s.activeDraft || null) : s.activeDraft;
   }
 
-  // Merge flashcardProgress
-  const flashcardProgress = { ...(s.flashcardProgress || {}), ...(c.flashcardProgress || {}) };
-  const resolvedMistakes = { ...(s.resolvedMistakes || {}), ...(c.resolvedMistakes || {}) };
-  const starredFlashcards = { ...(s.starredFlashcards || {}), ...(c.starredFlashcards || {}) };
+  // Merge flashcardProgress conflict-free (newest updatedAt wins, fallback to higher reps)
+  const flashcardProgress = { ...(s.flashcardProgress || {}) };
+  Object.entries(c.flashcardProgress || {}).forEach(([k, cVal]) => {
+    const sVal = flashcardProgress[k];
+    if (!sVal) {
+      flashcardProgress[k] = cVal;
+      return;
+    }
+    const sTs = (sVal && typeof sVal === 'object' && Number(sVal.updatedAt)) || 0;
+    const cTs = (cVal && typeof cVal === 'object' && Number(cVal.updatedAt)) || 0;
+    if (cTs && sTs) {
+      flashcardProgress[k] = cTs >= sTs ? cVal : sVal;
+    } else {
+      const sReps = (sVal && typeof sVal === 'object' && Number(sVal.reps)) || (sVal === 'mastered' ? 1 : 0);
+      const cReps = (cVal && typeof cVal === 'object' && Number(cVal.reps)) || (cVal === 'mastered' ? 1 : 0);
+      flashcardProgress[k] = cReps >= sReps ? cVal : sVal;
+    }
+  });
+
+  // Merge resolvedMistakes & starredFlashcards keeping latest timestamp
+  const mergeTsMap = (a, b) => {
+    const out = { ...(a || {}) };
+    Object.entries(b || {}).forEach(([k, v]) => {
+      if (!out[k] || Number(v) >= Number(out[k])) out[k] = v;
+    });
+    return out;
+  };
+  const resolvedMistakes = mergeTsMap(s.resolvedMistakes, c.resolvedMistakes);
+  const starredFlashcards = mergeTsMap(s.starredFlashcards, c.starredFlashcards);
 
   // Merge dailyActivity taking max per field per day
   const dailyActivity = { ...(s.dailyActivity || {}) };
@@ -218,7 +258,34 @@ export function mergeUserData(serverRaw, clientRaw) {
     };
   });
 
-  const essaySnapshots = { ...(s.essaySnapshots || {}), ...(c.essaySnapshots || {}) };
+  // Merge essaySnapshots per examKey keeping unique timestamps, newest 8
+  const essaySnapshots = { ...(s.essaySnapshots || {}) };
+  Object.entries(c.essaySnapshots || {}).forEach(([examKey, cList]) => {
+    const sList = Array.isArray(essaySnapshots[examKey]) ? essaySnapshots[examKey] : [];
+    const byTs = new Map();
+    sList.forEach((sn) => { if (sn && sn.ts) byTs.set(sn.ts, sn); });
+    (Array.isArray(cList) ? cList : []).forEach((sn) => { if (sn && sn.ts) byTs.set(sn.ts, sn); });
+    essaySnapshots[examKey] = Array.from(byTs.values())
+      .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))
+      .slice(0, 8);
+  });
+
+  // Merge studyGoals keeping newest updatedAt (preserve examDate when unset on older client)
+  const sGoal = s.studyGoals && typeof s.studyGoals === 'object' ? s.studyGoals : null;
+  const cGoal = c.studyGoals && typeof c.studyGoals === 'object' ? c.studyGoals : null;
+  let studyGoals = sGoal || cGoal || null;
+  if (sGoal && cGoal) {
+    const sGTs = Number(sGoal.updatedAt) || 0;
+    const cGTs = Number(cGoal.updatedAt) || 0;
+    studyGoals = cGTs >= sGTs ? { ...sGoal, ...cGoal } : { ...cGoal, ...sGoal };
+  }
+
+  // Merge prefs keeping newest updatedAt
+  const sPrefs = s.prefs && typeof s.prefs === 'object' ? s.prefs : {};
+  const cPrefs = c.prefs && typeof c.prefs === 'object' ? c.prefs : {};
+  const prefs = (Number(cPrefs.updatedAt) || 0) >= (Number(sPrefs.updatedAt) || 0)
+    ? { ...sPrefs, ...cPrefs }
+    : { ...cPrefs, ...sPrefs };
 
   return {
     version: Math.max(Number(s.version) || 0, Number(c.version) || 0) + 1,
@@ -233,8 +300,8 @@ export function mergeUserData(serverRaw, clientRaw) {
     resolvedMistakes,
     starredFlashcards,
     dailyActivity,
-    studyGoals: c.studyGoals || s.studyGoals || null,
+    studyGoals,
     essaySnapshots,
-    prefs: { ...(s.prefs || {}), ...(c.prefs || {}) }
+    prefs
   };
 }

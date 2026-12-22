@@ -24,18 +24,35 @@ export async function GET(request) {
       return jsonResponse({ ok: false, error: auth.error }, auth.status);
     }
 
+    const reqUrl = new URL(request.url);
+    const sinceVersion = Number(reqUrl.searchParams.get('sinceVersion')) || 0;
     const data = await redis.get(KEYS.userData(auth.user.username));
     const sessions = await upsertSession(redis, auth.user.username, {
       sessionId: auth.payload.sid,
       deviceLabel: getDeviceLabel(request),
       origin: request.headers.get('origin') || '',
-      currentView: new URL(request.url).searchParams.get('currentView') || 'home',
-      activeExamCode: new URL(request.url).searchParams.get('examCode') || null
+      currentView: reqUrl.searchParams.get('currentView') || 'home',
+      activeExamCode: reqUrl.searchParams.get('examCode') || null
     });
+
+    const serverVersion = (data && Number(data.version)) || 0;
+    if (sinceVersion > 0 && serverVersion > 0 && serverVersion === sinceVersion) {
+      metric('ca4.sync.pull', 1, { outcome: 'unchanged' });
+      return jsonResponse({
+        ok: true,
+        unchanged: true,
+        version: serverVersion,
+        user: sanitizeUser(auth.user),
+        sessions,
+        serverTime: Date.now()
+      });
+    }
 
     metric('ca4.sync.pull', 1, { outcome: 'success' });
     return jsonResponse({
       ok: true,
+      unchanged: false,
+      version: serverVersion,
       user: sanitizeUser(auth.user),
       data: data || null,
       sessions,

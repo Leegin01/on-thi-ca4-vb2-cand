@@ -94,21 +94,32 @@
     );
   }
 
+  const storageMemCache = new Map();
+
   function readJsonStorage(key, fallback) {
+    if (storageMemCache.has(key)) return storageMemCache.get(key);
     try {
       const raw = localStorage.getItem(key);
-      return raw ? JSON.parse(raw) : fallback;
+      const val = raw ? JSON.parse(raw) : fallback;
+      storageMemCache.set(key, val);
+      return val;
     } catch (e) {
       return fallback;
     }
   }
 
   function writeJsonStorage(key, val) {
+    storageMemCache.set(key, val);
     try {
       localStorage.setItem(key, JSON.stringify(val));
     } catch (e) {
       // Ignore quota errors
     }
+  }
+
+  function invalidateUpgradeStorageCache() {
+    storageMemCache.clear();
+    mistakeStatsCache = null;
   }
 
   function fnv1aHash(str) {
@@ -145,7 +156,9 @@
 
   function toggleTheme() {
     const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    applyTheme(cur === 'dark' ? 'light' : 'dark');
+    const next = cur === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'theme' });
   }
 
   function applySoundPref(enabled) {
@@ -215,8 +228,19 @@
     const g = readJsonStorage(STORAGE_GOALS_KEY, null);
     return {
       dailyMcq: (g && Number(g.dailyMcq)) || 30,
-      dailyEssayOrFc: (g && Number(g.dailyEssayOrFc)) || 10
+      dailyEssayOrFc: (g && Number(g.dailyEssayOrFc)) || 10,
+      examDate: (g && typeof g.examDate === 'string') ? g.examDate : ''
     };
+  }
+
+  function getExamCountdownDays(examDateStr) {
+    if (!examDateStr) return null;
+    const parts = String(examDateStr).split('-').map((n) => parseInt(n, 10));
+    if (parts.length !== 3 || parts.some(isNaN)) return null;
+    const target = new Date(parts[0], parts[1] - 1, parts[2]);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
   }
 
   function getDailyMap() {
@@ -275,6 +299,17 @@
     const mcqPct = Math.min(100, Math.round((mcqDone / goals.dailyMcq) * 100));
     const secPct = Math.min(100, Math.round((secondDone / goals.dailyEssayOrFc) * 100));
     const mistakeCount = getMistakeStats().unresolvedCount;
+    const cdDays = getExamCountdownDays(goals.examDate);
+    let countdownHtml = '';
+    if (cdDays !== null) {
+      if (cdDays > 0) {
+        countdownHtml = `<div class="countdown-pill ${cdDays <= 14 ? 'is-soon' : ''}" title="Ngày thi mục tiêu: ${B().escapeHtml(goals.examDate)}"><span>🎯 Còn</span><strong>${cdDays}</strong><span>ngày thi</span></div>`;
+      } else if (cdDays === 0) {
+        countdownHtml = `<div class="countdown-pill is-soon"><strong>HÔM NAY THI!</strong><span>Chúc bạn đạt điểm cao</span></div>`;
+      } else {
+        countdownHtml = `<div class="countdown-pill"><span>Đã qua ngày thi</span><strong>${Math.abs(cdDays)}d</strong></div>`;
+      }
+    }
 
     el.innerHTML = `
       <div class="daily-streak-box">
@@ -284,6 +319,7 @@
           <strong style="font-size:18px;font-family:var(--font-mono);color:var(--navy-900);">${streak} ngày</strong>
         </div>
       </div>
+      ${countdownHtml}
       <div class="daily-progress-group">
         <div class="daily-metric-item">
           <div class="daily-metric-head">
@@ -322,9 +358,13 @@
           <label for="goal-fc-input">Điểm Flashcard / Tự luận mỗi ngày (1 thẻ = 1đ, 1 bài viết = 5đ)</label>
           <input type="number" id="goal-fc-input" min="3" max="100" step="1" value="${g.dailyEssayOrFc}" />
         </div>
+        <div class="form-field">
+          <label for="goal-exam-date-input">Ngày thi VB2 CAND mục tiêu (để hiện đếm ngược — để trống nếu chưa có lịch)</label>
+          <input type="date" id="goal-exam-date-input" value="${B().escapeHtml(g.examDate || '')}" />
+        </div>
       </div>
     `;
-    B().showModal('Cài đặt mục tiêu ôn tập hàng ngày', html, [
+    B().showModal('Cài đặt mục tiêu ôn tập & Ngày thi', html, [
       { label: 'Hủy', className: 'btn btn-outline' },
       {
         label: 'Lưu mục tiêu',
@@ -332,7 +372,8 @@
         onClick: () => {
           const mcq = Math.max(5, Math.min(300, parseInt($('goal-mcq-input').value, 10) || 30));
           const fc = Math.max(3, Math.min(100, parseInt($('goal-fc-input').value, 10) || 10));
-          writeJsonStorage(STORAGE_GOALS_KEY, { dailyMcq: mcq, dailyEssayOrFc: fc });
+          const examDate = ($('goal-exam-date-input') && $('goal-exam-date-input').value) || '';
+          writeJsonStorage(STORAGE_GOALS_KEY, { dailyMcq: mcq, dailyEssayOrFc: fc, examDate, updatedAt: Date.now() });
           renderDailyGoalStrip();
           B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'goals' });
           B().showToast('Đã cập nhật mục tiêu ôn tập hàng ngày.');
@@ -425,6 +466,15 @@
   }
 
   function buildGlobalMistakeBank() {
+    const history = B().getHistory();
+    const topicMap = B().getTopicProgressMap();
+    const hasTopicMistakes = Object.keys(topicMap).some(
+      (tid) => topicMap[tid] && Array.isArray(topicMap[tid].mistakePrompts) && topicMap[tid].mistakePrompts.length > 0
+    );
+    if (!history.length && !hasTopicMistakes) {
+      return [];
+    }
+
     ensureBankIndexes();
     const resolvedMap = getResolvedMistakesMap();
     const agg = new Map();
@@ -450,7 +500,6 @@
     };
 
     // 1. Scan all submitted exam history
-    const history = B().getHistory();
     history.forEach((h) => {
       if (!h || !h.answers || typeof h.answers !== 'object') return;
       let exam = null;
@@ -470,7 +519,6 @@
     });
 
     // 2. Scan topic practice mistakePrompts
-    const topicMap = B().getTopicProgressMap();
     const topicNames = {
       ref2026: 'CĐ Đề 6/2026 BCA',
       state: 'CĐ Nhà nước',
@@ -635,9 +683,14 @@
   }
 
   function startMistakeDrill() {
-    const unresolved = getMistakeStats().all.filter((i) => !i.isResolved);
+    const unresolved = getMistakeStats().all.filter((i) => {
+      if (i.isResolved) return false;
+      if (upState.mistakeTopicFilter === '2025') return Boolean(i.question.is2025Update);
+      if (upState.mistakeTopicFilter !== 'all') return i.question.topic === upState.mistakeTopicFilter;
+      return true;
+    });
     if (!unresolved.length) {
-      B().showToast('Không có câu sai nào cần ôn lại.');
+      B().showToast('Không có câu sai nào cần ôn lại trong bộ lọc hiện tại.');
       return;
     }
     upState.mistakeDrill = {
@@ -649,7 +702,9 @@
       revealedAnswer: false,
       hadMistake: false,
       userVal: null,
-      resolvedCount: 0
+      resolvedCount: 0,
+      retriedCount: 0,
+      finished: false
     };
     renderSmartHub();
   }
@@ -657,9 +712,45 @@
   function renderMistakeDrillStage(stage) {
     const md = upState.mistakeDrill;
     const esc = B().escapeHtml;
+
+    if (md.finished) {
+      const pct = md.items.length ? Math.round((md.resolvedCount / md.items.length) * 100) : 0;
+      stage.innerHTML = `
+        <div class="panel drill-summary-card">
+          <div style="font-size:42px;margin-bottom:8px;">${pct >= 80 ? '🎉' : '💪'}</div>
+          <h2 style="margin:0 0 6px;">Hoàn thành phiên ôn sửa câu sai!</h2>
+          <p style="margin:0;color:#64748b;">Bạn đã đi hết <strong>${md.items.length}</strong> câu trong danh sách ôn tập.</p>
+          <div class="drill-summary-metrics">
+            <div class="drill-metric-box">
+              <span>Tổng câu ôn</span>
+              <strong>${md.items.length}</strong>
+            </div>
+            <div class="drill-metric-box is-ok">
+              <span>Đúng ngay lần 1 (Đã vững)</span>
+              <strong>${md.resolvedCount}</strong>
+            </div>
+            <div class="drill-metric-box is-warn">
+              <span>Cần ôn lại thêm</span>
+              <strong>${md.retriedCount}</strong>
+            </div>
+            <div class="drill-metric-box">
+              <span>Tỷ lệ khắc phục</span>
+              <strong>${pct}%</strong>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            ${md.retriedCount > 0 ? '<button id="btn-md-retry-remaining" class="btn btn-primary">🔁 Ôn lại câu chưa vững</button>' : ''}
+            <button id="btn-md-exit" class="btn btn-outline">← Quay lại Kho câu sai</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
     const q = md.items[md.idx];
     const letters = ['A', 'B', 'C', 'D'];
     const isShort = q.type === 'short';
+    const progPct = md.items.length ? Math.round(((md.idx + (md.passedCurrent ? 1 : 0)) / md.items.length) * 100) : 0;
 
     let answerUi = '';
     if (isShort) {
@@ -713,6 +804,7 @@
           </div>
           <span class="badge badge-emerald">Đã khắc phục: ${md.resolvedCount}</span>
         </div>
+        <div class="fc-progress-wrap" style="margin:0 0 14px;"><div class="fc-progress-fill" style="width:${progPct}%;"></div></div>
         ${q.passage ? `<div class="group-passage-card"><h4>Ngữ liệu</h4><p>${esc(q.passage)}</p></div>` : ''}
         <div class="question-card">
           <div class="question-meta-row">
@@ -729,7 +821,7 @@
         </div>
         <div class="mcq-nav-footer">
           <button id="btn-md-prev" class="btn btn-outline" ${md.idx === 0 ? 'disabled' : ''}>← Câu trước</button>
-          <button id="btn-md-next" class="btn btn-primary" ${!md.passedCurrent || md.idx >= md.items.length - 1 ? 'disabled' : ''}>Câu tiếp theo →</button>
+          <button id="btn-md-next" class="btn btn-primary" ${!md.passedCurrent ? 'disabled' : ''}>${md.idx >= md.items.length - 1 ? 'Hoàn thành phiên ôn ✓' : 'Câu tiếp theo →'}</button>
         </div>
       </div>
     `;
@@ -949,8 +1041,10 @@
       return true;
     });
 
+    const nowTs = Date.now();
     const filtered = subFiltered.filter((q) => {
       const entry = getFlashcardEntry(progMap, q._qKey);
+      if (upState.fcFilter === 'due') return entry.status !== 'new' && entry.dueAt > 0 && entry.dueAt <= nowTs;
       if (upState.fcFilter === 'todo') return entry.status !== 'mastered';
       if (upState.fcFilter === 'review') return entry.status === 'learning' || entry.status === 'review';
       if (upState.fcFilter === 'mastered') return entry.status === 'mastered';
@@ -959,15 +1053,28 @@
     return { rawItems, subFiltered, filtered, progMap };
   }
 
+  function formatSrsIntervalHint(prevReps) {
+    const nextDays = Math.pow(2, Math.min(5, (Number(prevReps) || 0)));
+    return nextDays === 1 ? '1 ngày' : `${nextDays} ngày`;
+  }
+
   function renderFlashcardTab(stage) {
     const esc = B().escapeHtml;
     const { rawItems, subFiltered, filtered, progMap } = getFilteredFlashcardItems();
+    const nowTs = Date.now();
 
-    const masteredCount = rawItems.filter((q) => getFlashcardEntry(progMap, q._qKey).status === 'mastered').length;
-    const reviewCount = rawItems.filter((q) => {
+    const masteredAllCount = rawItems.filter((q) => getFlashcardEntry(progMap, q._qKey).status === 'mastered').length;
+    const masteredCount = subFiltered.filter((q) => getFlashcardEntry(progMap, q._qKey).status === 'mastered').length;
+    const reviewCount = subFiltered.filter((q) => {
       const st = getFlashcardEntry(progMap, q._qKey).status;
       return st === 'learning' || st === 'review';
     }).length;
+    const dueCount = subFiltered.filter((q) => {
+      const entry = getFlashcardEntry(progMap, q._qKey);
+      return entry.status !== 'new' && entry.dueAt > 0 && entry.dueAt <= nowTs;
+    }).length;
+    const todoCount = subFiltered.filter((q) => getFlashcardEntry(progMap, q._qKey).status !== 'mastered').length;
+    const masterPct = rawItems.length ? Math.round((masteredAllCount / rawItems.length) * 100) : 0;
     const isBca1000 = upState.fcDeck === 'bca2026_1000';
 
     let cardHtml = '';
@@ -1070,18 +1177,19 @@
               <button id="btn-fc-next" class="btn btn-outline btn-sm">Sau →</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-outline-danger btn-sm" data-fc-rate="learning" data-fc-key="${esc(q._qKey)}">1. Chưa nhớ (lặp sớm)</button>
-              <button class="btn btn-secondary btn-sm" data-fc-rate="review" data-fc-key="${esc(q._qKey)}">2. Cần ôn lại</button>
-              <button class="btn btn-primary btn-sm" data-fc-rate="mastered" data-fc-key="${esc(q._qKey)}">3. Đã thuộc ✓</button>
+              <button class="btn btn-outline-danger btn-sm" data-fc-rate="learning" data-fc-key="${esc(q._qKey)}">1. Chưa nhớ<span class="fc-rate-sub">lặp lại 1 phút</span></button>
+              <button class="btn btn-secondary btn-sm" data-fc-rate="review" data-fc-key="${esc(q._qKey)}">2. Cần ôn lại<span class="fc-rate-sub">nhắc sau 10 phút</span></button>
+              <button class="btn btn-primary btn-sm" data-fc-rate="mastered" data-fc-key="${esc(q._qKey)}">3. Đã thuộc ✓<span class="fc-rate-sub">hẹn ${formatSrsIntervalHint(entry.reps)}</span></button>
             </div>
           </div>
+          <div class="fc-kbd-hint">Phím tắt: <kbd>Space</kbd> Lật thẻ &nbsp;•&nbsp; <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> Đánh giá trí nhớ &nbsp;•&nbsp; <kbd>←</kbd> <kbd>→</kbd> Chuyển thẻ</div>
         </div>
       `;
     }
 
     const deckMetaText = isBca1000
-      ? `Chuẩn cấu trúc <strong>Đề 6/2026 BCA</strong>: <strong>800 câu 4 lựa chọn</strong> (20% Biết • 30% Hiểu • 50% Vận dụng) + <strong>100 câu nhóm ngữ liệu</strong> + <strong>100 câu trả lời ngắn</strong> • Đã thuộc: <strong>${masteredCount}/1000</strong>`
-      : `Bộ hiện tại: <strong>${masteredCount}/${rawItems.length}</strong> thẻ đã thuộc.`;
+      ? `Chuẩn cấu trúc <strong>Đề 6/2026 BCA</strong>: <strong>800 câu 4 lựa chọn</strong> (20% Biết • 30% Hiểu • 50% Vận dụng) + <strong>100 câu nhóm ngữ liệu</strong> + <strong>100 câu trả lời ngắn</strong> • Đã thuộc: <strong>${masteredAllCount}/${rawItems.length}</strong> (${masterPct}%)`
+      : `Bộ hiện tại: <strong>${masteredAllCount}/${rawItems.length}</strong> thẻ đã thuộc (${masterPct}%).`;
 
     stage.innerHTML = `
       <div class="panel" style="margin-bottom:16px;">
@@ -1115,10 +1223,14 @@
             </div>
             <div class="mcq-filter-tabs" style="margin:0;">
               <button class="filter-tab ${upState.fcFilter === 'all' ? 'active' : ''}" data-fc-filter="all">Tất cả (${subFiltered.length})</button>
-              <button class="filter-tab ${upState.fcFilter === 'todo' ? 'active' : ''}" data-fc-filter="todo">Chưa thuộc (${subFiltered.filter((q) => getFlashcardEntry(progMap, q._qKey).status !== 'mastered').length})</button>
+              <button class="filter-tab ${upState.fcFilter === 'due' ? 'active' : ''}" data-fc-filter="due">⏰ Đến hạn (${dueCount})</button>
+              <button class="filter-tab ${upState.fcFilter === 'todo' ? 'active' : ''}" data-fc-filter="todo">Chưa thuộc (${todoCount})</button>
               <button class="filter-tab ${upState.fcFilter === 'review' ? 'active' : ''}" data-fc-filter="review">Cần ôn (${reviewCount})</button>
               <button class="filter-tab ${upState.fcFilter === 'mastered' ? 'active' : ''}" data-fc-filter="mastered">Đã thuộc (${masteredCount})</button>
             </div>
+          </div>
+          <div class="fc-progress-wrap" title="Tiến độ ghi nhớ bộ thẻ hiện tại (${masterPct}%)">
+            <div class="fc-progress-fill" style="width:${masterPct}%;"></div>
           </div>
         </div>
       </div>
@@ -1136,11 +1248,32 @@
   }
 
   // ==================== GLOBAL QUESTION SEARCH (3.031+ QUESTIONS) ====================
-  function updateSearchResultsDom(stage) {
+  function highlightSearchMatch(rawText, queryNorm) {
     const esc = B().escapeHtml;
+    const str = String(rawText || '');
+    if (!queryNorm || queryNorm.length < 2) return esc(str);
+    // Accent-insensitive span highlight while preserving original characters
+    const stripped = B().stripVietnameseAccents(str.toLowerCase());
+    if (stripped.length !== str.length) return esc(str);
+    const qLen = queryNorm.length;
+    let out = '';
+    let pos = 0;
+    let idx = stripped.indexOf(queryNorm, pos);
+    let hits = 0;
+    while (idx >= 0 && hits < 12) {
+      out += esc(str.slice(pos, idx));
+      out += `<mark class="search-hl">${esc(str.slice(idx, idx + qLen))}</mark>`;
+      pos = idx + qLen;
+      idx = stripped.indexOf(queryNorm, pos);
+      hits++;
+    }
+    out += esc(str.slice(pos));
+    return out;
+  }
+
+  function getFilteredSearchEntries() {
     const idxList = getSearchIndex();
     const qNorm = B().stripVietnameseAccents(upState.searchQuery.trim().toLowerCase());
-
     const filtered = idxList.filter((entry) => {
       const q = entry.q;
       if (upState.searchTopic !== 'all' && q.topic !== upState.searchTopic) return false;
@@ -1150,6 +1283,12 @@
       if (qNorm && !entry.hayNoAccent.includes(qNorm)) return false;
       return true;
     });
+    return { idxList, qNorm, filtered };
+  }
+
+  function updateSearchResultsDom(stage) {
+    const esc = B().escapeHtml;
+    const { idxList, qNorm, filtered } = getFilteredSearchEntries();
 
     const perPage = 12;
     const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
@@ -1202,10 +1341,10 @@
                     </button>
                   </div>
                 </div>
-                ${q.passage ? `<div class="review-passage-inline"><strong>${esc(q.groupTitle || 'Ngữ liệu')}:</strong> ${esc(q.passage)}</div>` : ''}
-                <p style="margin:6px 0;font-weight:600;">${esc(q.prompt)}</p>
+                ${q.passage ? `<div class="review-passage-inline"><strong>${esc(q.groupTitle || 'Ngữ liệu')}:</strong> ${highlightSearchMatch(q.passage, qNorm)}</div>` : ''}
+                <p style="margin:6px 0;font-weight:600;">${highlightSearchMatch(q.prompt, qNorm)}</p>
                 ${ansBlock}
-                <div class="explanation-box"><strong>Giải thích:</strong> ${esc(q.explanation || '')}</div>
+                <div class="explanation-box"><strong>Giải thích:</strong> ${highlightSearchMatch(q.explanation || '', qNorm)}</div>
               </div>
             `;
           })
@@ -1260,7 +1399,11 @@
               <input type="checkbox" id="hub-search-2025" ${upState.searchOnly2025 ? 'checked' : ''} />
               Chỉ lọc câu cập nhật pháp luật 2025–2026
             </label>
-            <span id="hub-search-meta" class="exam-filter-meta"></span>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button type="button" id="btn-search-reset-filters" class="btn btn-outline btn-sm">↺ Xóa bộ lọc</button>
+              <button type="button" id="btn-search-launch-quiz" class="btn btn-secondary btn-sm">⚡ Luyện nhanh kết quả (≤30 câu)</button>
+              <span id="hub-search-meta" class="exam-filter-meta"></span>
+            </div>
           </div>
         </div>
         <div id="hub-search-results"></div>
@@ -1326,8 +1469,8 @@
       .map((val) => {
         const y = padT + plotH - (val / 70) * plotH;
         return `
-          <line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#cbd5e1" stroke-dasharray="3,3" stroke-width="1"/>
-          <text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10.5" fill="#64748b">${val}đ</text>
+          <line class="ca4-svg-grid" x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke-dasharray="3,3" stroke-width="1"/>
+          <text class="ca4-svg-axis-label" x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10.5">${val}đ</text>
         `;
       })
       .join('');
@@ -1336,8 +1479,8 @@
       .map(
         (p) => `
       <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="#dc2626" stroke="#fff" stroke-width="1.8"/>
-      <text x="${p.x.toFixed(1)}" y="${(p.y - 9).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d4e89">${p.score.toFixed(1)}</text>
-      <text x="${p.x.toFixed(1)}" y="${h - 10}" text-anchor="middle" font-size="9.5" fill="#64748b">${B().escapeHtml(p.label.slice(0, 8))}</text>
+      <text class="ca4-svg-val" x="${p.x.toFixed(1)}" y="${(p.y - 9).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700">${p.score.toFixed(1)}</text>
+      <text class="ca4-svg-axis-label" x="${p.x.toFixed(1)}" y="${h - 10}" text-anchor="middle" font-size="9.5">${B().escapeHtml(p.label.slice(0, 8))}</text>
     `
       )
       .join('');
@@ -1347,12 +1490,12 @@
         <svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w}px;height:auto;display:block;">
           <defs>
             <linearGradient id="ca4AreaGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#1d4e89" stop-opacity="0.28"/>
-              <stop offset="100%" stop-color="#1d4e89" stop-opacity="0.02"/>
+              <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.28"/>
+              <stop offset="100%" stop-color="#3b82f6" stop-opacity="0.02"/>
             </linearGradient>
           </defs>
           ${gridLines}
-          ${pts.length > 1 ? `<polygon points="${areaPoints}" fill="url(#ca4AreaGrad)"/><polyline fill="none" stroke="#1d4e89" stroke-width="2.5" points="${polyPoints}"/>` : ''}
+          ${pts.length > 1 ? `<polygon points="${areaPoints}" fill="url(#ca4AreaGrad)"/><polyline class="ca4-svg-line" fill="none" stroke-width="2.5" points="${polyPoints}"/>` : ''}
           ${dots}
         </svg>
       </div>
@@ -1371,6 +1514,7 @@
       'Thông hiểu': { label: 'Thông hiểu (30%)', correct: 0, total: 0 },
       'Vận dụng': { label: 'Vận dụng (50%)', correct: 0, total: 0 }
     };
+    const byTopic = {};
 
     history.forEach((h) => {
       if (h.byType) {
@@ -1387,6 +1531,15 @@
             byLevel[k].correct += h.byLevel[k].correct || 0;
             byLevel[k].total += h.byLevel[k].total || 0;
           }
+        });
+      }
+      if (h.byTopic && typeof h.byTopic === 'object') {
+        Object.keys(h.byTopic).forEach((tk) => {
+          const stat = h.byTopic[tk];
+          if (!stat) return;
+          if (!byTopic[tk]) byTopic[tk] = { label: tk, correct: 0, total: 0 };
+          byTopic[tk].correct += stat.correct || 0;
+          byTopic[tk].total += stat.total || 0;
         });
       }
     });
@@ -1439,11 +1592,15 @@
     const savedEssays = B().getSavedEssaysList();
     const qualifiedEssays = savedEssays.filter((e) => e.wordCount >= 500).length;
 
-    // Projected ĐXT (thang 30) & Readiness Calculation
+    // Projected ĐXT (thang 30) & Readiness Calculation — prefer actual self-graded essay scores if present
     const recentAvgMcq = history.length
       ? history.slice(0, 5).reduce((s, h) => s + (Number(h.mcqScore) || 0), 0) / Math.min(5, history.length)
       : 0;
-    const estEssay = qualifiedEssays > 0 ? 22.5 : savedEssays.length > 0 ? 17.5 : 18.0;
+    const rubricEntries = history.filter((h) => !h.mcqOnly && h.essayRubric && typeof h.essayRubric.total === 'number');
+    const estEssay = rubricEntries.length
+      ? rubricEntries.slice(0, 5).reduce((s, h) => s + Number(h.essayRubric.total), 0) / Math.min(5, rubricEntries.length)
+      : qualifiedEssays > 0 ? 22.5 : savedEssays.length > 0 ? 17.5 : 18.0;
+    const estEssayNote = rubricEntries.length ? `TB ${Math.min(5, rubricEntries.length)} bài tự chấm: ${estEssay.toFixed(1)}đ` : `Ước tính TL: ${estEssay.toFixed(1)}đ`;
     const projectedDxt = history.length ? ((recentAvgMcq + estEssay) * 3) / 10 : 0;
     const readinessPct = Math.min(
       100,
@@ -1493,7 +1650,7 @@
         <div class="study-stat-card is-gold">
           <span>Dự báo ĐXT (thang 30)</span>
           <strong>${history.length ? projectedDxt.toFixed(2) + 'đ' : '—'}</strong>
-          <small>Mức độ sẵn sàng: ${readinessPct}% • Tự luận đạt ≥500 chữ: ${qualifiedEssays}/${savedEssays.length}</small>
+          <small>${estEssayNote} • Sẵn sàng: ${readinessPct}% • TL ≥500 chữ: ${qualifiedEssays}/${savedEssays.length}</small>
         </div>
       </div>
 
@@ -1514,6 +1671,7 @@
           ${renderBars(byType)}
           <hr style="border:none;border-top:1px solid var(--slate-200);margin:14px 0;"/>
           ${renderBars(byLevel)}
+          ${Object.keys(byTopic).length ? `<hr style="border:none;border-top:1px solid var(--slate-200);margin:14px 0;"/><h4 style="margin:0 0 8px;">Theo Chuyên đề</h4><div class="topic-mastery-grid">${renderBars(byTopic)}</div>` : ''}
         </div>
       </div>
 
@@ -1768,6 +1926,21 @@
       tag: 'VBQPPL 2025',
       title: 'Luật Ban hành VBQPPL số 64/2025/QH15 & số 87/2025/QH15',
       text: 'Theo Luật Ban hành văn bản quy phạm pháp luật năm 2025 (sửa đổi, bổ sung tại Luật số 87/2025/QH15), hệ thống VBQPPL gồm 15 khoản tại Điều 4, tăng cường thẩm quyền ban hành và kiểm soát pháp chế ở cả cấp tỉnh và cấp xã gắn với kỷ luật, kỷ cương hành chính.'
+    },
+    {
+      tag: 'Chuyển đổi số & Đề án 06',
+      title: 'Vai trò tiên phong của CAND trong Đề án 06/CP',
+      text: 'Lực lượng Công an nhân dân giữ vai trò nòng cốt triển khai Đề án 06 của Chính phủ về phát triển ứng dụng dữ liệu dân cư, định danh và xác thực điện tử (VNeID), góp phần xây dựng Chính phủ số, công dân số và cắt giảm thủ tục hành chính phục vụ nhân dân.'
+    },
+    {
+      tag: 'Phòng chống tội phạm số',
+      title: 'Bảo vệ an ninh mạng & đấu tranh tội phạm công nghệ cao',
+      text: 'Trước sự gia tăng của lừa đảo trực tuyến và tấn công mạng xuyên biên giới, mỗi cán bộ chiến sĩ và công dân cần nâng cao "sức đề kháng số", chấp hành nghiêm quy định về bảo vệ dữ liệu cá nhân và chủ động tố giác hành vi vi phạm pháp luật trên không gian mạng.'
+    },
+    {
+      tag: 'Văn hóa ứng xử & Liêm chính',
+      title: 'Thượng tôn pháp luật & liêm chính công vụ',
+      text: 'Sức mạnh của lực lượng Công an nhân dân bắt nguồn từ niềm tin của nhân dân. Tinh thần liêm chính, công tâm, khách quan, "không có vùng cấm, không có ngoại lệ" trong thực thi pháp luật chính là thước đo bản lĩnh và đạo đức công vụ.'
     }
   ];
 
@@ -2289,7 +2462,11 @@
 
     if (cfg.mode === 'mcq60') {
       let targetId = cfg.examTarget || 'exam-ref-2026';
-      if (targetId === 'random') {
+      if (cfg.customCodeNum) {
+        const total = window.CA4_TOTAL_EXAM_CODES || 800;
+        const n = Math.max(1, Math.min(total, parseInt(cfg.customCodeNum, 10) || 1));
+        targetId = 'exam-' + n;
+      } else if (targetId === 'random') {
         const total = window.CA4_TOTAL_EXAM_CODES || 800;
         targetId = 'exam-' + (Math.floor(Math.random() * total) + 1);
       }
@@ -2333,6 +2510,12 @@
     if (scope === '2025') {
       const pool2025 = allQuestionsCache.filter((q) => q.is2025Update);
       picked = pickRandom(pool2025, count);
+    } else if (scope === 'state') {
+      picked = pickRandom((bank.singlePool || []).filter((q) => q.topic === 'Nhà nước học'), count);
+    } else if (scope === 'law') {
+      picked = pickRandom((bank.singlePool || []).filter((q) => q.topic === 'Pháp luật học'), count);
+    } else if (scope === 'count_short') {
+      picked = pickRandom((bank.shortPool || []).filter((q) => /bao nhiêu nhận định|nhận định đúng/i.test(q.prompt || '')), count);
     } else if (scope === 'short') {
       picked = pickRandom(bank.shortPool || [], count);
     } else if (scope === 'group') {
@@ -2423,10 +2606,12 @@
         className: 'btn btn-primary',
         onClick: () => {
           const targetSel = $('qe-target-select') ? $('qe-target-select').value : 'exam-ref-2026';
+          const customCodeRaw = $('qe-custom-code') ? $('qe-custom-code').value.trim() : '';
           const scopeSel = $('qe-scope-select') ? $('qe-scope-select').value : 'matrix';
           const examObj = buildQuickExamObject({
             mode: upState.quickMode,
             examTarget: targetSel,
+            customCodeNum: targetSel === 'custom' ? customCodeRaw : '',
             count: upState.quickMode === 'short30' ? 30 : 15,
             scope: scopeSel
           });
@@ -2443,17 +2628,30 @@
       const box = $('quick-exam-extra-options');
       if (!box) return;
       if (upState.quickMode === 'mcq60') {
+        const totalCodes = window.CA4_TOTAL_EXAM_CODES || 800;
         box.innerHTML = `
           <div class="form-field">
             <label for="qe-target-select">Chọn mã đề thi 60 câu:</label>
             <select id="qe-target-select">
               <option value="exam-ref-2026">Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)</option>
-              <option value="random">Bốc ngẫu nhiên 1 trong 800 mã đề (CA4-001..800)</option>
+              <option value="random">Bốc ngẫu nhiên 1 trong ${totalCodes} mã đề (CA4-001..${totalCodes})</option>
+              <option value="custom">Nhập số mã đề cụ thể (1 – ${totalCodes})</option>
               <option value="exam-1">Mã đề CA4-001</option>
               <option value="exam-2">Mã đề CA4-002</option>
             </select>
+            <div id="qe-custom-code-wrap" class="custom-code-inline hidden">
+              <label for="qe-custom-code" style="margin:0;font-weight:600;font-size:13px;">Số mã đề (1–${totalCodes}):</label>
+              <input type="number" id="qe-custom-code" min="1" max="${totalCodes}" value="1" placeholder="vd: 389" />
+            </div>
           </div>
         `;
+        const tSel = $('qe-target-select');
+        const cWrap = $('qe-custom-code-wrap');
+        if (tSel && cWrap) {
+          tSel.addEventListener('change', () => {
+            cWrap.classList.toggle('hidden', tSel.value !== 'custom');
+          });
+        }
       } else if (upState.quickMode === 'short15' || upState.quickMode === 'short30') {
         box.innerHTML = `
           <div class="form-field">
@@ -2461,6 +2659,9 @@
             <select id="qe-scope-select">
               <option value="matrix">Tổng hợp chuẩn ma trận BCA (20% Biết • 30% Hiểu • 50% Vận dụng)</option>
               <option value="2025">Chỉ câu Cập nhật Pháp luật &amp; Bộ máy 2025–2026</option>
+              <option value="state">Chỉ chuyên đề Lý luận Nhà nước</option>
+              <option value="law">Chỉ chuyên đề Lý luận Pháp luật</option>
+              <option value="count_short">Chỉ dạng Đếm số nhận định đúng (mới 6/2026)</option>
               <option value="short">Chỉ Dạng 3: Trả lời ngắn (55–60)</option>
               <option value="group">Chỉ Dạng 2: Nhóm ngữ liệu tình huống</option>
             </select>
@@ -2535,6 +2736,25 @@
     }
   }
 
+  function updateClearHighlightBtn() {
+    const btn = $('btn-clear-highlights');
+    if (!btn) return;
+    const count = document.querySelectorAll('mark.ca4-highlight').length;
+    btn.classList.toggle('hidden', count === 0);
+  }
+
+  function clearAllHighlights() {
+    const marks = document.querySelectorAll('mark.ca4-highlight');
+    marks.forEach((mark) => {
+      const parent = mark.parentNode;
+      if (!parent) return;
+      while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+      parent.removeChild(mark);
+    });
+    updateClearHighlightBtn();
+    B().showToast(`Đã xóa ${marks.length} đánh dấu vàng.`);
+  }
+
   function highlightCurrentSelection() {
     const sel = window.getSelection && window.getSelection();
     if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
@@ -2556,11 +2776,13 @@
       mark.appendChild(range.extractContents());
       range.insertNode(mark);
       sel.removeAllRanges();
+      updateClearHighlightBtn();
       mark.addEventListener('click', () => {
         const parent = mark.parentNode;
         if (!parent) return;
         while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
         parent.removeChild(mark);
+        updateClearHighlightBtn();
       });
     } catch {
       B().showToast('Hãy chọn đoạn chữ nằm trong cùng một đoạn văn để bôi vàng.');
@@ -2620,6 +2842,54 @@
 
       if (e.target.closest('#btn-highlight-text')) {
         highlightCurrentSelection();
+        return;
+      }
+
+      if (e.target.closest('#btn-clear-highlights')) {
+        clearAllHighlights();
+        return;
+      }
+
+      if (e.target.closest('#btn-search-reset-filters')) {
+        upState.searchQuery = '';
+        upState.searchTopic = 'all';
+        upState.searchType = 'all';
+        upState.searchLevel = 'all';
+        upState.searchOnly2025 = false;
+        upState.searchPage = 1;
+        const stage = $('smart-hub-stage');
+        if (stage) {
+          stage.innerHTML = '';
+          renderSearchTab(stage);
+        }
+        return;
+      }
+
+      if (e.target.closest('#btn-search-launch-quiz')) {
+        const { filtered } = getFilteredSearchEntries();
+        if (!filtered.length) {
+          B().showToast('Chưa có câu hỏi nào khớp bộ lọc để tạo đề.');
+          return;
+        }
+        const pool = filtered.slice().map((e) => e.q);
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = pool[i];
+          pool[i] = pool[j];
+          pool[j] = tmp;
+        }
+        const selected = pool.slice(0, Math.min(30, pool.length)).map((q, idx) => Object.assign({}, q, { id: idx + 1 }));
+        B().startExam({
+          id: 'quick-search-' + Date.now(),
+          code: `LUYỆN LỌC (${selected.length} câu)`,
+          title: `Đề luyện từ kết quả tra cứu (${selected.length} câu)`,
+          mcqOnly: true,
+          isQuickExam: true,
+          mcqMinutes: Math.max(10, Math.round(selected.length * 1.5)),
+          mcqMaxScore: 70,
+          essay: { title: 'Chế độ Chỉ thi Trắc nghiệm — Luyện từ Tra cứu', minWords: 500 },
+          questions: selected
+        });
         return;
       }
 
@@ -2800,16 +3070,26 @@
         return;
       }
 
+      if (e.target.closest('#btn-md-retry-remaining')) {
+        startMistakeDrill();
+        return;
+      }
+
       if (e.target.closest('#btn-md-next') && upState.mistakeDrill) {
         const md = upState.mistakeDrill;
-        if (md.passedCurrent && md.idx < md.items.length - 1) {
-          md.idx++;
-          md.wrongAttempts = [];
-          md.shortAttempts = 0;
-          md.passedCurrent = false;
-          md.revealedAnswer = false;
-          md.hadMistake = false;
-          md.userVal = null;
+        if (md.passedCurrent) {
+          if (md.idx < md.items.length - 1) {
+            md.idx++;
+            md.wrongAttempts = [];
+            md.shortAttempts = 0;
+            md.passedCurrent = false;
+            md.revealedAnswer = false;
+            md.hadMistake = false;
+            md.userVal = null;
+          } else {
+            md.finished = true;
+            md.retriedCount = Math.max(0, md.items.length - md.resolvedCount);
+          }
           renderSmartHub();
         }
         return;
@@ -2977,13 +3257,13 @@
         const now = Date.now();
         let nextEntry;
         if (rate === 'learning') {
-          nextEntry = { status: 'learning', reps: 0, dueAt: now + 60 * 1000 };
+          nextEntry = { status: 'learning', reps: 0, dueAt: now + 60 * 1000, updatedAt: now };
         } else if (rate === 'review') {
-          nextEntry = { status: 'review', reps: Math.max(1, prev.reps), dueAt: now + 10 * 60 * 1000 };
+          nextEntry = { status: 'review', reps: Math.max(1, prev.reps), dueAt: now + 10 * 60 * 1000, updatedAt: now };
         } else {
           const nextReps = prev.reps + 1;
           const days = Math.pow(2, Math.min(5, nextReps - 1));
-          nextEntry = { status: 'mastered', reps: nextReps, dueAt: now + days * 24 * 60 * 60 * 1000 };
+          nextEntry = { status: 'mastered', reps: nextReps, dueAt: now + days * 24 * 60 * 60 * 1000, updatedAt: now };
         }
         map[key] = nextEntry;
         writeJsonStorage(STORAGE_FLASHCARD_KEY, map);
@@ -3009,8 +3289,14 @@
             upState.fcIdx = filtered.length > 1 ? (upState.fcIdx + 1) % filtered.length : 0;
           }
         } else {
-          if (upState.fcFilter !== 'todo' && upState.fcFilter !== 'review') {
-            upState.fcIdx++;
+          const { filtered } = getFilteredFlashcardItems();
+          if (upState.fcFilter !== 'todo' && upState.fcFilter !== 'review' && upState.fcFilter !== 'due') {
+            if (filtered.length && upState.fcIdx >= filtered.length - 1) {
+              B().showToast('🎉 Bạn đã hoàn thành trọn vẹn 1 lượt duyệt bộ Flashcard!');
+              upState.fcIdx = 0;
+            } else {
+              upState.fcIdx++;
+            }
           }
         }
         upState.fcFlipped = false;
@@ -3045,7 +3331,23 @@
         return;
       }
 
-      if (B().state.currentView === 'smart-hub' && upState.hubTab === 'flashcards') {
+      if (B().state.currentView === 'smart-hub' && upState.hubTab === 'mistakes' && upState.mistakeDrill && !upState.mistakeDrill.finished) {
+        const md = upState.mistakeDrill;
+        if (e.key === 'ArrowLeft') {
+          const prev = $('btn-md-prev');
+          if (prev && !prev.disabled) prev.click();
+        } else if (e.key === 'ArrowRight') {
+          const next = $('btn-md-next');
+          if (next && !next.disabled) next.click();
+        } else if (!md.passedCurrent) {
+          const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
+          const oi = keyMap[String(e.key).toLowerCase()];
+          if (typeof oi === 'number') {
+            const optEl = document.querySelector(`[data-md-opt="${oi}"]`);
+            if (optEl) optEl.click();
+          }
+        }
+      } else if (B().state.currentView === 'smart-hub' && upState.hubTab === 'flashcards') {
         if (e.key === ' ' || e.key === 'Enter') {
           e.preventDefault();
           const btn = $('btn-fc-flip');
@@ -3126,7 +3428,7 @@
     });
 
     document.addEventListener('ca4:data-synced', () => {
-      mistakeStatsCache = null;
+      invalidateUpgradeStorageCache();
       renderDailyGoalStrip();
       updateMistakeBadges();
       if (B().state.currentView === 'smart-hub') {
@@ -3135,6 +3437,14 @@
         if (!isTypingInSearch && !upState.mistakeDrill) {
           renderSmartHub();
         }
+      }
+    });
+
+    document.addEventListener('ca4:apply-prefs', (e) => {
+      const p = e && e.detail;
+      if (!p) return;
+      if (p.theme === 'dark' || p.theme === 'light') {
+        applyTheme(p.theme);
       }
     });
 
@@ -3215,6 +3525,24 @@
       updateMistakeBadges();
     });
 
+    document.addEventListener('ca4:star-batch', (e) => {
+      const list = (e.detail && Array.isArray(e.detail.questions)) ? e.detail.questions : [];
+      if (!list.length) return;
+      const map = getStarredMap();
+      let added = 0;
+      const now = Date.now();
+      list.forEach((q) => {
+        const k = q._qKey || makeQuestionKey(q);
+        if (!map[k]) {
+          map[k] = now;
+          added++;
+        }
+      });
+      writeJsonStorage(STORAGE_STARRED_KEY, map);
+      B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'starred' });
+      B().showToast(added ? `Đã lưu thêm ${added} câu sai vào bộ Flashcard cá nhân!` : 'Tất cả câu sai này đã có sẵn trong Flashcard đã lưu.');
+    });
+
     document.addEventListener('ca4:timer-tick', (e) => {
       const sec = e.detail && e.detail.remainingSeconds;
       if (sec === 300 && !upState.chimePlayed300) {
@@ -3245,9 +3573,29 @@
     if ('speechSynthesis' in window && typeof window.speechSynthesis.addEventListener === 'function') {
       window.speechSynthesis.addEventListener('voiceschanged', refreshCachedVoices);
     }
-    updateMistakeBadges();
-    renderDailyGoalStrip();
     bindUpgradeEvents();
+    const paintStats = () => {
+      updateMistakeBadges();
+      renderDailyGoalStrip();
+    };
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(paintStats);
+    } else {
+      paintStats();
+    }
+    // Pre-warm search & flashcard index during idle time for instant tab switching
+    const warmIdle = () => {
+      try {
+        ensureBankIndexes();
+      } catch {
+        // Ignore
+      }
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(warmIdle, { timeout: 1500 });
+    } else {
+      setTimeout(warmIdle, 180);
+    }
   }
 
   if (window.CA4_BRIDGE) {

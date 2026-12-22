@@ -163,9 +163,13 @@
 
   let historyCache = null;
   let savedEssaysCache = null;
+  let topicProgressCache = null;
+  let activeDraftCache = undefined;
   let examSearchCache = null;
   let essaySearchCache = null;
   let draftSaveTimer = null;
+  let wordCounterRafId = null;
+  let lastWordCounterText = null;
 
   function debounce(fn, waitMs) {
     let t = null;
@@ -289,25 +293,24 @@
       return;
     }
     try {
-      localStorage.setItem(
-        STORAGE_DRAFT_KEY,
-        JSON.stringify({
-          examId: state.activeExam.id,
-          customExam: state.activeExam.isQuickExam ? state.activeExam : undefined,
-          examPhase: state.examPhase,
-          strictMode: state.strictMode,
-          essayText: state.essayText,
-          essaySubmitted: state.essaySubmitted,
-          essayLocked: state.essayLocked,
-          answers: state.answers,
-          flagged: state.flagged,
-          eliminated: state.eliminated,
-          currentQuestionIndex: state.currentQuestionIndex,
-          remainingSeconds: state.remainingSeconds,
-          startedAt: state.startedAt,
-          savedAt: Date.now()
-        })
-      );
+      const draftObj = {
+        examId: state.activeExam.id,
+        customExam: state.activeExam.isQuickExam ? state.activeExam : undefined,
+        examPhase: state.examPhase,
+        strictMode: state.strictMode,
+        essayText: state.essayText,
+        essaySubmitted: state.essaySubmitted,
+        essayLocked: state.essayLocked,
+        answers: state.answers,
+        flagged: state.flagged,
+        eliminated: state.eliminated,
+        currentQuestionIndex: state.currentQuestionIndex,
+        remainingSeconds: state.remainingSeconds,
+        startedAt: state.startedAt,
+        savedAt: Date.now()
+      };
+      activeDraftCache = draftObj;
+      localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(draftObj));
       updateAutosaveTimestamp('Đã lưu nháp lúc ');
       emitCA4Event('ca4:draft-saved', { examId: state.activeExam.id, examPhase: state.examPhase });
     } catch (e) {
@@ -336,6 +339,7 @@
       clearTimeout(draftSaveTimer);
       draftSaveTimer = null;
     }
+    activeDraftCache = null;
     try {
       localStorage.removeItem(STORAGE_DRAFT_KEY);
       emitCA4Event('ca4:draft-cleared', {});
@@ -345,13 +349,22 @@
   }
 
   function getActiveDraft() {
+    if (activeDraftCache !== undefined) return activeDraftCache;
     try {
       const raw = localStorage.getItem(STORAGE_DRAFT_KEY);
-      if (!raw) return null;
+      if (!raw) {
+        activeDraftCache = null;
+        return null;
+      }
       const d = JSON.parse(raw);
-      if (!d || !d.examId || (d.examPhase !== 'essay' && d.examPhase !== 'mcq')) return null;
+      if (!d || !d.examId || (d.examPhase !== 'essay' && d.examPhase !== 'mcq')) {
+        activeDraftCache = null;
+        return null;
+      }
+      activeDraftCache = d;
       return d;
     } catch (e) {
+      activeDraftCache = null;
       return null;
     }
   }
@@ -401,13 +414,15 @@
   }
 
   function getTopicProgressMap() {
+    if (topicProgressCache) return topicProgressCache;
     try {
       const raw = localStorage.getItem(STORAGE_TOPIC_PROGRESS_KEY);
       const parsed = raw ? JSON.parse(raw) : {};
-      return parsed && typeof parsed === 'object' ? parsed : {};
+      topicProgressCache = parsed && typeof parsed === 'object' ? parsed : {};
     } catch (e) {
-      return {};
+      topicProgressCache = {};
     }
+    return topicProgressCache;
   }
 
   function saveTopicProgress(topicId, tq) {
@@ -422,6 +437,7 @@
         mistakePrompts: (tq.mistakeItems || []).map((q) => q.prompt).slice(0, 200),
         updatedAt: Date.now()
       };
+      topicProgressCache = map;
       localStorage.setItem(STORAGE_TOPIC_PROGRESS_KEY, JSON.stringify(map));
     } catch (e) {
       // Ignore quota errors
@@ -432,6 +448,7 @@
     try {
       const map = getTopicProgressMap();
       delete map[topicId];
+      topicProgressCache = map;
       localStorage.setItem(STORAGE_TOPIC_PROGRESS_KEY, JSON.stringify(map));
     } catch (e) {
       // Ignore
@@ -490,7 +507,15 @@
     }
 
     document.querySelectorAll('.nav-btn').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.view === viewName);
+      const isAct = btn.dataset.view === viewName;
+      btn.classList.toggle('active', isAct);
+      if (isAct && typeof window !== 'undefined' && window.innerWidth <= 960 && typeof btn.scrollIntoView === 'function') {
+        try {
+          btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        } catch {
+          // Ignore older browsers
+        }
+      }
     });
 
     const prevView = state.currentView;
@@ -1056,40 +1081,66 @@
   }
 
   function updateWordCounterUI() {
-    const text = $('essay-textarea').value;
+    const area = $('essay-textarea');
+    if (!area) return;
+    const text = area.value;
     state.essayText = text;
-    const minWords = (state.activeExam && state.activeExam.essay.minWords) || 500;
-    const words = countVietnameseWords(text);
-    const chars = text.length;
-    const paras = countParagraphs(text);
-    state.essayWordCount = words;
+    if (wordCounterRafId) return;
+    const runCalc = () => {
+      wordCounterRafId = null;
+      const curText = ($('essay-textarea') && $('essay-textarea').value) || '';
+      state.essayText = curText;
+      if (curText === lastWordCounterText && state.examPhase !== 'essay' && state.examPhase !== 'essay-practice') return;
+      lastWordCounterText = curText;
+      const minWords = (state.activeExam && state.activeExam.essay.minWords) || 500;
+      const words = countVietnameseWords(curText);
+      const chars = curText.length;
+      const paras = countParagraphs(curText);
+      state.essayWordCount = words;
 
-    $('word-count-value').textContent = String(words);
-    $('char-count-value').textContent = String(chars);
-    $('para-count-value').textContent = String(paras);
+      const wcEl = $('word-count-value');
+      const ccEl = $('char-count-value');
+      const pcEl = $('para-count-value');
+      if (wcEl) wcEl.textContent = String(words);
+      if (ccEl) ccEl.textContent = String(chars);
+      if (pcEl) pcEl.textContent = String(paras);
 
-    const pct = Math.min(100, Math.round((words / minWords) * 100));
-    $('word-progress-fill').style.width = pct + '%';
+      const pct = Math.min(100, Math.round((words / minWords) * 100));
+      const fillEl = $('word-progress-fill');
+      if (fillEl) fillEl.style.width = pct + '%';
 
-    const badge = $('word-status-badge');
-    if (words >= minWords) {
-      badge.className = 'word-status-badge status-ok';
-      badge.textContent = `Đạt chuẩn tối thiểu (${words}/${minWords} từ)`;
+      const badge = $('word-status-badge');
+      if (badge) {
+        if (words >= minWords) {
+          badge.className = 'word-status-badge status-ok';
+          badge.textContent = `Đạt chuẩn tối thiểu (${words}/${minWords} từ)`;
+        } else {
+          badge.className = 'word-status-badge status-warn';
+          badge.textContent = `Còn thiếu ${minWords - words} từ để đạt mốc ${minWords} từ`;
+        }
+      }
+      emitCA4Event('ca4:essay-input', {
+        text: curText,
+        words: words,
+        chars: chars,
+        paras: paras,
+        essay: state.activeExam && state.activeExam.essay,
+        examId: state.activeExam && state.activeExam.id
+      });
+    };
+    if (typeof window.requestAnimationFrame === 'function') {
+      wordCounterRafId = window.requestAnimationFrame(runCalc);
     } else {
-      badge.className = 'word-status-badge status-warn';
-      badge.textContent = `Còn thiếu ${minWords - words} từ để đạt mốc ${minWords} từ`;
+      runCalc();
     }
-    emitCA4Event('ca4:essay-input', {
-      text: text,
-      words: words,
-      chars: chars,
-      paras: paras,
-      essay: state.activeExam && state.activeExam.essay,
-      examId: state.activeExam && state.activeExam.id
-    });
   }
 
   function handleRequestSubmitEssay() {
+    const area = $('essay-textarea');
+    if (area) {
+      state.essayText = area.value;
+      state.essayWordCount = countVietnameseWords(state.essayText);
+    }
     const minWords = (state.activeExam && state.activeExam.essay.minWords) || 500;
     const words = state.essayWordCount;
     const warningHtml =
@@ -1276,6 +1327,11 @@
 
   function finishEssayPracticeOnly() {
     stopTimer();
+    const area = $('essay-textarea');
+    if (area) {
+      state.essayText = area.value;
+      state.essayWordCount = countVietnameseWords(state.essayText);
+    }
     const essay = state.activeExam.essay;
     const words = state.essayWordCount;
     const minW = essay.minWords || 500;
@@ -1350,7 +1406,7 @@
       ? `Phần I Tự luận (${state.essayWordCount} từ): Đã nộp & Khóa`
       : `Phần I Tự luận (${state.essayWordCount} từ): Đã lưu`;
 
-    document.querySelectorAll('.filter-tab').forEach((tab) => {
+    document.querySelectorAll('#view-exam-mcq .filter-tab').forEach((tab) => {
       if (tab.dataset.part) {
         tab.classList.toggle('active', tab.dataset.part === state.mcqFilter);
       }
@@ -1360,12 +1416,35 @@
     if (!q) return;
 
     if (q.type === 'single') {
-      $('mcq-part-title').textContent = 'Dạng 1 — Trắc nghiệm khách quan 4 lựa chọn (Câu 1 – 48)';
+      const singleQs = qs.filter((item) => item.type === 'single');
+      const sMin = singleQs.length ? singleQs[0].id : 1;
+      const sMax = singleQs.length ? singleQs[singleQs.length - 1].id : 48;
+      $('mcq-part-title').textContent = `Dạng 1 — Trắc nghiệm khách quan 4 lựa chọn (Câu ${sMin}${sMax !== sMin ? ' – ' + sMax : ''})`;
     } else if (q.type === 'group') {
-      $('mcq-part-title').textContent = 'Dạng 2 — Câu hỏi trắc nghiệm dạng nhóm ngữ liệu (Câu 49 – 54)';
+      const groupQs = qs.filter((item) => item.type === 'group');
+      const gMin = groupQs.length ? groupQs[0].id : 49;
+      const gMax = groupQs.length ? groupQs[groupQs.length - 1].id : 54;
+      $('mcq-part-title').textContent = `Dạng 2 — Câu hỏi trắc nghiệm dạng nhóm ngữ liệu (Câu ${gMin}${gMax !== gMin ? ' – ' + gMax : ''})`;
     } else {
-      $('mcq-part-title').textContent = 'Dạng 3 — Câu hỏi trắc nghiệm trả lời ngắn (Câu 55 – 60)';
+      const shortQs = qs.filter((item) => item.type === 'short');
+      const shMin = shortQs.length ? shortQs[0].id : 55;
+      const shMax = shortQs.length ? shortQs[shortQs.length - 1].id : 60;
+      $('mcq-part-title').textContent = `Dạng 3 — Câu hỏi trắc nghiệm trả lời ngắn (Câu ${shMin}${shMax !== shMin ? ' – ' + shMax : ''})`;
     }
+
+    // Update dynamic part tab counts for non-standard/quick exams
+    const setPartTab = (part, label, count) => {
+      const el = document.querySelector(`.mcq-filter-tabs [data-part="${part}"]`);
+      if (!el) return;
+      el.classList.toggle('hidden', count === 0);
+      if (count > 0) el.textContent = `${label} (${count})`;
+    };
+    const cSingle = qs.filter((item) => item.type === 'single').length;
+    const cGroup = qs.filter((item) => item.type === 'group').length;
+    const cShort = qs.filter((item) => item.type === 'short').length;
+    setPartTab('single', 'Dạng 1', cSingle);
+    setPartTab('group', 'Dạng 2', cGroup);
+    setPartTab('short', 'Dạng 3', cShort);
 
     renderCurrentQuestionCard(q);
     renderMcqNavigator();
@@ -1447,6 +1526,13 @@
         if (navBtn) navBtn.classList.toggle('done', isQuestionAnswered(q));
         scheduleSaveDraft();
       });
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const nextBtn = $('btn-next-q');
+          if (nextBtn && !nextBtn.disabled) nextBtn.click();
+        }
+      });
     } else {
       stage.querySelectorAll('.opt-elim-btn').forEach((btn) => {
         btn.addEventListener('click', (ev) => {
@@ -1465,28 +1551,38 @@
         });
       });
 
+      const selectOpt = (idx) => {
+        state.answers[q.id] = idx;
+        if (state.eliminated[q.id]) {
+          state.eliminated[q.id] = state.eliminated[q.id].filter((x) => x !== idx);
+        }
+        saveDraft();
+        renderMcqPhase();
+        if (state.autoAdvance) {
+          const filtered = getFilteredQuestionIndices();
+          const pos = filtered.indexOf(state.currentQuestionIndex);
+          if (pos >= 0 && pos < filtered.length - 1) {
+            const nextIdx = filtered[pos + 1];
+            const prevCur = state.currentQuestionIndex;
+            setTimeout(() => {
+              if (state.currentView === 'exam-mcq' && state.currentQuestionIndex === prevCur) {
+                state.currentQuestionIndex = nextIdx;
+                renderMcqPhase();
+              }
+            }, 220);
+          }
+        }
+      };
+
       stage.querySelectorAll('.option-item').forEach((el) => {
         el.addEventListener('click', () => {
-          const idx = parseInt(el.dataset.optIdx, 10);
-          state.answers[q.id] = idx;
-          if (state.eliminated[q.id]) {
-            state.eliminated[q.id] = state.eliminated[q.id].filter((x) => x !== idx);
+          selectOpt(parseInt(el.dataset.optIdx, 10));
+        });
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectOpt(parseInt(el.dataset.optIdx, 10));
           }
-          saveDraft();
-          if (state.autoAdvance) {
-            const filtered = getFilteredQuestionIndices();
-            const pos = filtered.indexOf(state.currentQuestionIndex);
-            if (pos >= 0 && pos < filtered.length - 1) {
-              setTimeout(() => {
-                if (state.currentView === 'exam-mcq') {
-                  state.currentQuestionIndex = filtered[pos + 1];
-                  renderMcqPhase();
-                }
-              }, 160);
-              return;
-            }
-          }
-          renderMcqPhase();
         });
       });
     }
@@ -1573,6 +1669,7 @@
       'Thông hiểu': { correct: 0, total: 0 },
       'Vận dụng': { correct: 0, total: 0 }
     };
+    const byTopic = {};
 
     const details = qs.map((q) => {
       const userVal = safeAnswers[q.id];
@@ -1592,12 +1689,16 @@
         byLevel[q.level].total++;
         if (ok) byLevel[q.level].correct++;
       }
+      const topicKey = q.topic || 'Khác';
+      if (!byTopic[topicKey]) byTopic[topicKey] = { correct: 0, total: 0 };
+      byTopic[topicKey].total++;
+      if (ok) byTopic[topicKey].correct++;
 
       return { question: q, userVal, isCorrect: ok };
     });
 
     const mcqScore = qs.length ? (totalCorrect / qs.length) * (exam.mcqMaxScore || 70) : 0;
-    return { totalCorrect, totalQuestions: qs.length, mcqScore, byType, byLevel, details };
+    return { totalCorrect, totalQuestions: qs.length, mcqScore, byType, byLevel, byTopic, details };
   }
 
   function evaluateMcq() {
@@ -1641,13 +1742,14 @@
       mcqScore: evalRes.mcqScore,
       byType: evalRes.byType,
       byLevel: evalRes.byLevel,
+      byTopic: evalRes.byTopic,
       elapsedMinutes: totalElapsedMin,
       completedAt: new Date().toISOString()
     };
     saveHistoryItem(histRecord);
     emitCA4Event('ca4:exam-submitted', { record: histRecord, evalRes: evalRes });
 
-    renderResultView(evalRes, autoFormScore);
+    renderResultView(evalRes, autoFormScore, { historyId: histRecord.id });
     switchView('exam-result');
   }
 
@@ -1665,10 +1767,12 @@
     const letters = ['A', 'B', 'C', 'D'];
     const minW = (exam.essay && exam.essay.minWords) || 500;
 
+    const savedRubric = ctx.savedRubric && typeof ctx.savedRubric === 'object' ? ctx.savedRubric : null;
     const isMcqOnly = Boolean(exam.mcqOnly || ctx.mcqOnly);
-    const initForm = isMcqOnly ? 0 : Math.min(5, initialFormScore);
-    const initContent = isMcqOnly ? 0 : essayWordCount >= 400 ? 11 : essayWordCount >= 150 ? 6 : 0;
-    const initPractice = isMcqOnly ? 0 : essayWordCount >= 400 ? 7 : essayWordCount >= 150 ? 4 : 0;
+    const initForm = isMcqOnly ? 0 : savedRubric ? Math.min(5, Math.max(0, Number(savedRubric.form) || 0)) : Math.min(5, initialFormScore);
+    const initContent = isMcqOnly ? 0 : savedRubric ? Math.min(15, Math.max(0, Number(savedRubric.content) || 0)) : essayWordCount >= 400 ? 11 : essayWordCount >= 150 ? 6 : 0;
+    const initPractice = isMcqOnly ? 0 : savedRubric ? Math.min(10, Math.max(0, Number(savedRubric.practice) || 0)) : essayWordCount >= 400 ? 7 : essayWordCount >= 150 ? 4 : 0;
+    const initBonus = savedRubric ? Math.min(5, Math.max(0, Number(savedRubric.bonus) || 0)) : 0;
     const submittedTimeStr = ctx.submittedAt
       ? new Date(ctx.submittedAt).toLocaleString('vi-VN')
       : new Date().toLocaleString('vi-VN');
@@ -1772,9 +1876,10 @@
           </div>
           <div class="rubric-item">
             <label for="rubric-bonus">Điểm cộng ưu tiên + thưởng</label>
-            <input type="number" id="rubric-bonus" min="0" max="5" step="0.05" value="0" />
+            <input type="number" id="rubric-bonus" min="0" max="5" step="0.05" value="${initBonus}" />
           </div>
         </div>
+        ${ctx.historyId ? `<div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;" class="no-print"><span style="font-size:12.5px;color:#78350f;">💾 Điểm tự chấm được tự động lưu vào Lịch sử thi và cập nhật vào Dự báo ĐXT.</span><span id="rubric-save-status" class="badge badge-emerald hidden">Đã lưu điểm</span></div>` : ''}
       </div>
 
       <div class="essay-review-box ${isMcqOnly ? 'hidden' : ''}">
@@ -1807,6 +1912,8 @@
               ? `
             <button class="filter-tab" data-rev-filter="wrong">Chỉ câu sai (${evalRes.totalQuestions - evalRes.totalCorrect})</button>
             <button class="filter-tab" data-rev-filter="correct">Câu đúng (${evalRes.totalCorrect})</button>
+            ${ctx.savedFlagged && Object.values(ctx.savedFlagged).some(Boolean) ? `<button class="filter-tab" data-rev-filter="flagged">Đã đánh dấu ⚑ (${evalRes.details.filter((d) => ctx.savedFlagged[d.question.id]).length})</button>` : ''}
+            ${evalRes.totalQuestions - evalRes.totalCorrect > 0 ? `<button class="btn btn-outline btn-sm no-print" id="btn-star-all-wrong" title="Lưu toàn bộ câu sai của đề này vào bộ Flashcard đã lưu">☆ Lưu câu sai vào Flashcard</button>` : ''}
           `
               : ''
           }
@@ -1847,7 +1954,8 @@
       backHistoryBtn.addEventListener('click', () => switchView('history'));
     }
 
-    const recalcResultScores = () => {
+    let rubricSaveTimer = null;
+    const recalcResultScores = (shouldPersist) => {
       const f = Math.min(5, Math.max(0, parseFloat($('rubric-form').value) || 0));
       const c = Math.min(15, Math.max(0, parseFloat($('rubric-content').value) || 0));
       const p = Math.min(10, Math.max(0, parseFloat($('rubric-practice').value) || 0));
@@ -1857,12 +1965,29 @@
       const dxt = (total100 * 3) / 10 + b;
       $('res-essay-score').textContent = essayScore.toFixed(2);
       $('res-dxt-score').textContent = dxt.toFixed(2);
+
+      if (shouldPersist && ctx.historyId) {
+        if (rubricSaveTimer) clearTimeout(rubricSaveTimer);
+        rubricSaveTimer = setTimeout(() => {
+          const list = getHistory().slice();
+          const idx = list.findIndex((item) => item && item.id === ctx.historyId);
+          if (idx >= 0) {
+            list[idx] = Object.assign({}, list[idx], {
+              essayRubric: { form: f, content: c, practice: p, bonus: b, total: essayScore, updatedAt: Date.now() }
+            });
+            persistHistory(list);
+            const st = $('rubric-save-status');
+            if (st) st.classList.remove('hidden');
+            emitCA4Event('ca4:study-updated', { source: 'rubric' });
+          }
+        }, 300);
+      }
     };
 
     ['rubric-form', 'rubric-content', 'rubric-practice', 'rubric-bonus'].forEach((id) => {
-      $(id).addEventListener('input', recalcResultScores);
+      $(id).addEventListener('input', () => recalcResultScores(true));
     });
-    recalcResultScores();
+    recalcResultScores(false);
 
     $('btn-back-home-result').addEventListener('click', () => switchView('home'));
 
@@ -1883,6 +2008,7 @@
         if (!hasSavedAnswers) return true;
         if (filterMode === 'wrong') return !d.isCorrect;
         if (filterMode === 'correct') return d.isCorrect;
+        if (filterMode === 'flagged') return Boolean(ctx.savedFlagged && ctx.savedFlagged[d.question.id]);
         return true;
       });
       $('review-questions-list').innerHTML = filtered
@@ -1973,6 +2099,15 @@
     };
 
     renderReviewList('all');
+    const starAllBtn = $('btn-star-all-wrong');
+    if (starAllBtn) {
+      starAllBtn.addEventListener('click', () => {
+        const wrongQs = evalRes.details.filter((d) => !d.isCorrect).map((d) => d.question);
+        emitCA4Event('ca4:star-batch', { questions: wrongQs });
+        starAllBtn.textContent = `✓ Đã lưu ${wrongQs.length} câu sai`;
+        starAllBtn.disabled = true;
+      });
+    }
     $('review-filter-tabs').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-rev-filter]');
       if (!btn) return;
@@ -2024,6 +2159,9 @@
 
     renderResultView(evalRes, autoFormScore, {
       isHistoryReview: true,
+      historyId: hist.id,
+      savedRubric: hist.essayRubric || null,
+      savedFlagged: hist.flagged || null,
       mcqOnly: Boolean(hist.mcqOnly),
       exam: exam,
       hasSavedAnswers: hasSavedAnswers,
@@ -2877,6 +3015,7 @@
     $('brand-home').addEventListener('click', () => switchView('home'));
     $('strict-mode-toggle').addEventListener('change', (e) => {
       state.strictMode = e.target.checked;
+      emitCA4Event('ca4:study-updated', { source: 'prefs' });
     });
 
     const debouncedExamSearch = debounce((val) => {
@@ -2935,10 +3074,12 @@
     $('btn-font-dec').addEventListener('click', () => {
       state.fontSizePx = Math.max(13, state.fontSizePx - 1);
       applyExamFontSize();
+      emitCA4Event('ca4:study-updated', { source: 'prefs' });
     });
     $('btn-font-inc').addEventListener('click', () => {
       state.fontSizePx = Math.min(20, state.fontSizePx + 1);
       applyExamFontSize();
+      emitCA4Event('ca4:study-updated', { source: 'prefs' });
     });
     $('btn-fullscreen').addEventListener('click', () => {
       if (!document.fullscreenElement) {
@@ -3233,8 +3374,25 @@
             const oi = keyMap[String(e.key).toLowerCase()];
             if (typeof oi === 'number' && curQ.options && oi < curQ.options.length) {
               state.answers[curQ.id] = oi;
-              renderMcqPhase();
+              if (state.eliminated[curQ.id]) {
+                state.eliminated[curQ.id] = state.eliminated[curQ.id].filter((x) => x !== oi);
+              }
               saveDraft();
+              renderMcqPhase();
+              if (state.autoAdvance) {
+                const filtered = getFilteredQuestionIndices();
+                const pos = filtered.indexOf(state.currentQuestionIndex);
+                if (pos >= 0 && pos < filtered.length - 1) {
+                  const nextIdx = filtered[pos + 1];
+                  const prevCur = state.currentQuestionIndex;
+                  setTimeout(() => {
+                    if (state.currentView === 'exam-mcq' && state.currentQuestionIndex === prevCur) {
+                      state.currentQuestionIndex = nextIdx;
+                      renderMcqPhase();
+                    }
+                  }, 220);
+                }
+              }
             }
           }
         }
@@ -3258,6 +3416,9 @@
   function invalidateCaches() {
     historyCache = null;
     savedEssaysCache = null;
+    topicProgressCache = null;
+    activeDraftCache = undefined;
+    lastWordCounterText = null;
   }
 
   function init() {
@@ -3305,6 +3466,7 @@
       renderHistoryView: renderHistoryView,
       extractMemoryAnchors: extractMemoryAnchors,
       buildRecallHint: buildRecallHint,
+      applyExamFontSize: applyExamFontSize,
       emitCA4Event: emitCA4Event
     };
     loadCandidateProfile();

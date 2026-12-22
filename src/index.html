@@ -2,7 +2,9 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0c2340" />
   <meta name="description" content="Website ôn thi Văn bằng 2 Công an nhân dân Tổ hợp CA4 chuẩn cấu trúc Bộ Công an: Đề tham khảo BCA 6/2026, 800 mã đề không trùng lặp, Tự luận 500+ từ đếm từ tự động và 3.000+ câu Trắc nghiệm cập nhật pháp luật 2025-2026." />
   <title>Ôn Thi Tổ Hợp CA4 — Văn Bằng 2 Công An Nhân Dân (Chuẩn Cấu Trúc BCA)</title>
@@ -12,10 +14,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="preload" as="style" href="css/styles.css?v=20261219-7" />
+  <link rel="preload" as="style" href="css/styles.css?v=20261221-2" />
   <link rel="preload" as="script" href="data/ca4_bank.bundle.js" />
   <link rel="preload" as="script" href="data/exams.js" />
-  <link rel="stylesheet" href="css/styles.css?v=20261219-7" />
+  <link rel="stylesheet" href="css/styles.css?v=20261221-2" />
 </head>
 <body>
   <div id="app">
@@ -79,6 +81,7 @@
             <button id="btn-font-dec" class="btn-tool-mini" title="Giảm cỡ chữ">A-</button>
             <button id="btn-font-inc" class="btn-tool-mini" title="Tăng cỡ chữ">A+</button>
             <button id="btn-highlight-text" class="btn-tool-mini" title="Bôi vàng cụm từ đang chọn trong ngữ liệu">🖍</button>
+            <button id="btn-clear-highlights" class="btn-tool-mini hidden" title="Xóa toàn bộ đánh dấu vàng trên đề hiện tại">🧹</button>
             <button id="btn-scratchpad" class="btn-tool-mini" title="Sổ nháp nhanh trong phòng thi">📝</button>
             <button id="btn-sound-toggle" class="btn-tool-mini" title="Bật/tắt âm báo 5 phút cuối">🔔</button>
             <button id="btn-exam-theme-toggle" class="btn-tool-mini" title="Chuyển giao diện Sáng / Tối">🌙</button>
@@ -553,49 +556,6 @@
                 </button>
               </div>
             </div>
-
-            <h3 style="margin-top:26px;">Sổ Tay Tổng Hợp Các Mốc Pháp Luật &amp; Bộ Máy Mới (2025–2026)</h3>
-            <div class="law-handbook-grid">
-              <div class="handbook-card">
-                <span class="badge badge-crimson">HIẾN PHÁP &amp; NGHỊ QUYẾT 66</span>
-                <h4>Hiến pháp sửa đổi 2025 &amp; NQ 66-NQ/TW</h4>
-                <ul>
-                  <li><strong>NQ 203/2025/QH15:</strong> Sửa đổi, bổ sung một số điều Hiến pháp 2013; tổ chức chính quyền địa phương 2 cấp, bỏ cấp huyện.</li>
-                  <li><strong>NQ 66-NQ/TW (30/4/2025):</strong> Đổi mới xây dựng &amp; thi hành pháp luật là <em>"đột phá của đột phá"</em>; 2025 tháo gỡ điểm nghẽn, 2030 đồng bộ, 2045 tiệm cận quốc tế.</li>
-                </ul>
-              </div>
-              <div class="handbook-card">
-                <span class="badge badge-navy">BỘ MÁY HÀNH CHÍNH &amp; CAND</span>
-                <h4>34 Tỉnh/TP • CQĐP 2 cấp • Công an 3 cấp</h4>
-                <ul>
-                  <li><strong>NQ 202/2025/QH15:</strong> Cả nước còn <strong>34 đơn vị hành chính cấp tỉnh</strong> (28 tỉnh, 6 TP trực thuộc TW).</li>
-                  <li><strong>Luật 72/2025/QH15:</strong> Chính quyền địa phương <strong>2 cấp</strong> (Cấp tỉnh &amp; Cấp xã/phường/đặc khu).</li>
-                  <li><strong>NQ 176/2025/QH15 &amp; CAND:</strong> Chính phủ gồm <strong>14 Bộ + 3 cơ quan ngang bộ</strong>; Công an nhân dân <strong>3 cấp</strong> (Bộ – Tỉnh – Xã).</li>
-                </ul>
-              </div>
-              <div class="handbook-card">
-                <span class="badge badge-gold">HỆ THỐNG VBQPPL &amp; TƯ PHÁP</span>
-                <h4>Luật VBQPPL 64 &amp; 87/2025 • TAND/VKSND 3 cấp</h4>
-                <ul>
-                  <li><strong>Điều 4 Luật VBQPPL 2025 (15 khoản):</strong> Bổ sung Nghị quyết Chính phủ, Quyết định Chủ tịch UBND tỉnh, Nghị quyết HĐND &amp; Quyết định UBND cấp xã; bỏ VBQPPL cấp huyện.</li>
-                  <li><strong>Luật 81 &amp; 82/2025/QH15:</strong> TAND &amp; VKSND tổ chức theo <strong>3 cấp</strong> (Tối cao – Cấp tỉnh – Khu vực).</li>
-                  <li><strong>Luật Thanh tra 84/2025/QH15:</strong> Tinh gọn hệ thống cơ quan thanh tra.</li>
-                </ul>
-              </div>
-              <div class="handbook-card">
-                <span class="badge badge-emerald">HÌNH SỰ &amp; AN NINH DỮ LIỆU</span>
-                <h4>BLHS 2025 • DLCN 91/2025 • ANM 116/2025</h4>
-                <ul>
-                  <li><strong>BLHS sửa đổi 2025:</strong> Bãi bỏ hình phạt tử hình đối với <strong>8 tội danh</strong>.</li>
-                  <li><strong>Luật Bảo vệ Dữ liệu cá nhân 91/2025/QH15:</strong> Quy định chặt chẽ quyền của chủ thể dữ liệu và xử lý dữ liệu nhạy cảm.</li>
-                  <li><strong>Luật An ninh mạng 116/2025/QH15:</strong> Hợp nhất bảo vệ an ninh mạng và an toàn thông tin mạng (hiệu lực <strong>01/7/2026</strong>).</li>
-                </ul>
-              </div>
-            </div>
-            <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-sm" data-open-hub="flashcards">🃏 Ôn 1.000 Flashcard chuẩn 6/2026</button>
-              <button type="button" class="btn btn-outline btn-sm" data-open-hub="search">🔍 Tra cứu nhanh điều luật trong 3.031 câu</button>
-            </div>
           </div>
         </div>
       </section>
@@ -703,49 +663,6 @@
                   </button>
                 </div>
               </div>
-            </div>
-
-            <h3 style="margin-top:26px;">Sổ Tay Tổng Hợp Các Mốc Pháp Luật &amp; Bộ Máy Mới (2025–2026)</h3>
-            <div class="law-handbook-grid">
-              <div class="handbook-card">
-                <span class="badge badge-crimson">HIẾN PHÁP &amp; NGHỊ QUYẾT 66</span>
-                <h4>Hiến pháp sửa đổi 2025 &amp; NQ 66-NQ/TW</h4>
-                <ul>
-                  <li><strong>NQ 203/2025/QH15:</strong> Sửa đổi, bổ sung một số điều Hiến pháp 2013; tổ chức chính quyền địa phương 2 cấp, bỏ cấp huyện.</li>
-                  <li><strong>NQ 66-NQ/TW (30/4/2025):</strong> Đổi mới xây dựng &amp; thi hành pháp luật là <em>"đột phá của đột phá"</em>; 2025 tháo gỡ điểm nghẽn, 2030 đồng bộ, 2045 tiệm cận quốc tế.</li>
-                </ul>
-              </div>
-              <div class="handbook-card">
-                <span class="badge badge-navy">BỘ MÁY HÀNH CHÍNH &amp; CAND</span>
-                <h4>34 Tỉnh/TP • CQĐP 2 cấp • Công an 3 cấp</h4>
-                <ul>
-                  <li><strong>NQ 202/2025/QH15:</strong> Cả nước còn <strong>34 đơn vị hành chính cấp tỉnh</strong> (28 tỉnh, 6 TP trực thuộc TW).</li>
-                  <li><strong>Luật 72/2025/QH15:</strong> Chính quyền địa phương <strong>2 cấp</strong> (Cấp tỉnh &amp; Cấp xã/phường/đặc khu).</li>
-                  <li><strong>NQ 176/2025/QH15 &amp; CAND:</strong> Chính phủ gồm <strong>14 Bộ + 3 cơ quan ngang bộ</strong>; Công an nhân dân <strong>3 cấp</strong> (Bộ – Tỉnh – Xã).</li>
-                </ul>
-              </div>
-              <div class="handbook-card">
-                <span class="badge badge-gold">HỆ THỐNG VBQPPL &amp; TƯ PHÁP</span>
-                <h4>Luật VBQPPL 64 &amp; 87/2025 • TAND/VKSND 3 cấp</h4>
-                <ul>
-                  <li><strong>Điều 4 Luật VBQPPL 2025 (15 khoản):</strong> Bổ sung Nghị quyết Chính phủ, Quyết định Chủ tịch UBND tỉnh, Nghị quyết HĐND &amp; Quyết định UBND cấp xã; bỏ VBQPPL cấp huyện.</li>
-                  <li><strong>Luật 81 &amp; 82/2025/QH15:</strong> TAND &amp; VKSND tổ chức theo <strong>3 cấp</strong> (Tối cao – Cấp tỉnh – Khu vực).</li>
-                  <li><strong>Luật Thanh tra 84/2025/QH15:</strong> Tinh gọn hệ thống cơ quan thanh tra.</li>
-                </ul>
-              </div>
-              <div class="handbook-card">
-                <span class="badge badge-emerald">HÌNH SỰ &amp; AN NINH DỮ LIỆU</span>
-                <h4>BLHS 2025 • DLCN 91/2025 • ANM 116/2025</h4>
-                <ul>
-                  <li><strong>BLHS sửa đổi 2025:</strong> Bãi bỏ hình phạt tử hình đối với <strong>8 tội danh</strong>.</li>
-                  <li><strong>Luật Bảo vệ Dữ liệu cá nhân 91/2025/QH15:</strong> Quy định chặt chẽ quyền của chủ thể dữ liệu và xử lý dữ liệu nhạy cảm.</li>
-                  <li><strong>Luật An ninh mạng 116/2025/QH15:</strong> Hợp nhất bảo vệ an ninh mạng và an toàn thông tin mạng (hiệu lực <strong>01/7/2026</strong>).</li>
-                </ul>
-              </div>
-            </div>
-            <div style="margin-top:14px;display:flex;gap:10px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-sm" data-open-hub="flashcards">🃏 Ôn 1.000 Flashcard chuẩn 6/2026</button>
-              <button type="button" class="btn btn-outline btn-sm" data-open-hub="search">🔍 Tra cứu nhanh điều luật trong 3.031 câu</button>
             </div>
           </div>
         </div>
@@ -934,9 +851,9 @@
 
   <script src="data/ca4_bank.bundle.js" defer></script>
   <script src="data/exams.js" defer></script>
-  <script src="js/app.js?v=20261219-7" defer></script>
-  <script src="js/upgrades.js?v=20261219-7" defer></script>
-  <script src="js/auth-sync.js?v=20261219-7" defer></script>
+  <script src="js/app.js?v=20261221-2" defer></script>
+  <script src="js/upgrades.js?v=20261221-2" defer></script>
+  <script src="js/auth-sync.js?v=20261221-2" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', function () {
