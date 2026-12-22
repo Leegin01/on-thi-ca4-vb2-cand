@@ -14,10 +14,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="preload" as="style" href="css/styles.css?v=20261221-2" />
+  <link rel="preload" as="style" href="css/styles.css?v=20261222-1" />
   <link rel="preload" as="script" href="data/ca4_bank.bundle.js" />
   <link rel="preload" as="script" href="data/exams.js" />
-  <link rel="stylesheet" href="css/styles.css?v=20261221-2" />
+  <link rel="stylesheet" href="css/styles.css?v=20261222-1" />
 </head>
 <body>
   <div id="app">
@@ -829,9 +829,14 @@
   <div id="tts-floating-bar" class="tts-floating-bar hidden" aria-live="polite">
     <span id="tts-status-label">🔊 Đang đọc câu hỏi...</span>
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-      <select id="tts-engine-select" class="tts-rate-select" title="Chọn giọng đọc tiếng Việt">
+      <select id="tts-engine-select" class="tts-rate-select" title="Chọn nguồn giọng đọc tiếng Việt">
         <option value="ai" selected>🇻🇳 Giọng AI Tự nhiên</option>
         <option value="local">🖥 Giọng thiết bị</option>
+      </select>
+      <select id="tts-region-select" class="tts-rate-select" title="Chọn giọng vùng miền Việt Nam">
+        <option value="north" selected>Miền Bắc (Hà Nội)</option>
+        <option value="central">Miền Trung (Huế)</option>
+        <option value="south">Miền Nam (TP.HCM)</option>
       </select>
       <select id="tts-rate-select" class="tts-rate-select" title="Tốc độ đọc">
         <option value="0.9">0.9x</option>
@@ -851,9 +856,9 @@
 
   <script src="data/ca4_bank.bundle.js" defer></script>
   <script src="data/exams.js" defer></script>
-  <script src="js/app.js?v=20261221-2" defer></script>
-  <script src="js/upgrades.js?v=20261221-2" defer></script>
-  <script src="js/auth-sync.js?v=20261221-2" defer></script>
+  <script src="js/app.js?v=20261222-1" defer></script>
+  <script src="js/upgrades.js?v=20261222-1" defer></script>
+  <script src="js/auth-sync.js?v=20261222-1" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', function () {

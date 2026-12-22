@@ -10,7 +10,13 @@
   const STORAGE_STARRED_KEY = 'ca4_custom_flashcards_v1';
   const STORAGE_SNAPSHOTS_KEY = 'ca4_essay_snapshots_v1';
   const STORAGE_TTS_ENGINE_KEY = 'ca4_tts_engine_v1';
+  const STORAGE_TTS_REGION_KEY = 'ca4_tts_region_v1';
   const STORAGE_TTS_RATE_KEY = 'ca4_tts_rate_v1';
+  const TTS_REGION_LABELS = {
+    north: 'Miền Bắc',
+    central: 'Miền Trung',
+    south: 'Miền Nam'
+  };
   const PROD_TTS_ORIGIN = 'https://on-thi-ca4-vb2-cand.vercel.app';
 
   const CORE_CAND_KEYWORDS = [
@@ -2014,6 +2020,7 @@
     active: false,
     paused: false,
     engine: 'ai', // 'ai' | 'local'
+    region: 'north', // 'north' | 'central' | 'south'
     rate: 1,
     queue: [],
     prefetchCache: new Map(),
@@ -2022,6 +2029,8 @@
     currentObjectUrl: null,
     currentUtter: null,
     cachedVoices: [],
+    nativeRegional: null, // null = unknown | boolean
+    warnedFallbackRegions: new Set(),
     runId: 0
   };
 
@@ -2031,7 +2040,24 @@
   }
 
   function buildAiTtsUrl(chunk) {
-    return `${getTtsApiBase()}/api/tts?q=${encodeURIComponent(chunk)}`;
+    const qs = new URLSearchParams({
+      q: chunk,
+      region: ttsState.region || 'north',
+      speed: String(ttsState.rate || 1)
+    });
+    return `${getTtsApiBase()}/api/tts?${qs.toString()}`;
+  }
+
+  function ensureTtsStatusChecked() {
+    if (ttsState.nativeRegional !== null) return;
+    fetch(`${getTtsApiBase()}/api/tts?mode=status`, { method: 'GET' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && data.ok) {
+          ttsState.nativeRegional = Boolean(data.nativeRegional);
+        }
+      })
+      .catch(() => {});
   }
 
   function ensureSharedAudioPlayer() {
@@ -2246,11 +2272,22 @@
     return [];
   }
 
-  function pickBestVietnameseVoice() {
+  function pickBestVietnameseVoice(region) {
     const voices = refreshCachedVoices();
     const pool = voices.length ? voices : ttsState.cachedVoices;
     const viVoices = pool.filter((v) => v.lang && v.lang.toLowerCase().startsWith('vi'));
     if (!viVoices.length) return null;
+    const reg = region || ttsState.region || 'north';
+    const regionPatterns = {
+      north: [/ha\s*noi|hanoi|north|mi[eề]n\s*b[aắ]c|namminh|an\b|quynhanh|banmai|leminh/i],
+      central: [/hu[eế]|da\s*nang|central|mi[eề]n\s*trung|baoquoc|maingoc|giahuy|myan/i],
+      south: [/hcm|sai\s*gon|saigon|south|mi[eề]n\s*nam|hoaimy|diemmy|lannhi|linhsan/i]
+    };
+    const rList = regionPatterns[reg] || [];
+    for (let i = 0; i < rList.length; i++) {
+      const rFound = viVoices.find((v) => rList[i].test(v.name || ''));
+      if (rFound) return rFound;
+    }
     const priority = [/hoaimy/i, /namminh/i, /natural/i, /online/i, /google/i, /an\b/i];
     for (let i = 0; i < priority.length; i++) {
       const found = viVoices.find((v) => priority[i].test(v.name || ''));
@@ -2259,26 +2296,47 @@
     return viVoices[0];
   }
 
+  function notifyRegionFallbackIfNeeded(region) {
+    if (region === 'north' || ttsState.warnedFallbackRegions.has(region)) return;
+    ttsState.warnedFallbackRegions.add(region);
+    const label = TTS_REGION_LABELS[region] || region;
+    B().showToast(
+      `Chưa gắn API key giọng ${label} gốc (VIETTEL_AI_TOKEN / FPT_AI_API_KEY) — đang đọc mượt bằng giọng Tiếng Việt chuẩn.`
+    );
+  }
+
   function fetchAiTtsBlob(chunk) {
-    if (ttsState.prefetchCache.has(chunk)) {
-      return ttsState.prefetchCache.get(chunk);
+    const cacheKey = `${ttsState.region}|${ttsState.rate}|${chunk}`;
+    if (ttsState.prefetchCache.has(cacheKey)) {
+      return ttsState.prefetchCache.get(cacheKey);
     }
     const url = buildAiTtsUrl(chunk);
     const p = fetch(url, { method: 'GET' })
       .then((res) => {
         if (!res.ok) throw new Error('TTS HTTP ' + res.status);
-        return res.blob();
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('audio') && !ct.includes('octet-stream')) {
+          throw new Error('TTS invalid content-type: ' + ct);
+        }
+        const fallbackReg = res.headers.get('x-tts-fallback-region') === '1';
+        const provider = res.headers.get('x-tts-provider') || 'google';
+        return res.blob().then((blob) => {
+          if (!blob || blob.size < 256) throw new Error('TTS empty audio');
+          return { blob, fallbackReg, provider, settled: true };
+        });
       })
-      .then((blob) => ({ blob, settled: true }))
       .catch((err) => {
-        ttsState.prefetchCache.delete(chunk);
+        ttsState.prefetchCache.delete(cacheKey);
         throw err;
       });
     p._resolvedBlob = null;
     p.then((entry) => {
       p._resolvedBlob = entry.blob;
+      if (entry.fallbackReg) {
+        notifyRegionFallbackIfNeeded(ttsState.region);
+      }
     }).catch(() => {});
-    ttsState.prefetchCache.set(chunk, p);
+    ttsState.prefetchCache.set(cacheKey, p);
     return p;
   }
 
@@ -2358,22 +2416,57 @@
         ttsState.currentObjectUrl = null;
       }
 
-      const cachedPromise = ttsState.prefetchCache.get(chunk);
+      const cacheKey = `${ttsState.region}|${ttsState.rate}|${chunk}`;
+      const cachedPromise = ttsState.prefetchCache.get(cacheKey);
       let nextSrc = buildAiTtsUrl(chunk);
+      let usedBlob = false;
       if (cachedPromise && cachedPromise._resolvedBlob) {
         const objUrl = URL.createObjectURL(cachedPromise._resolvedBlob);
         ttsState.currentObjectUrl = objUrl;
         nextSrc = objUrl;
+        usedBlob = true;
       }
+
+      let retriedViaBlob = false;
+      const handleAudioFail = () => {
+        if (ttsState.runId !== myRun) return;
+        if (!usedBlob && !retriedViaBlob) {
+          retriedViaBlob = true;
+          fetchAiTtsBlob(chunk)
+            .then((entry) => {
+              if (ttsState.runId !== myRun || !entry || !entry.blob) return;
+              if (ttsState.currentObjectUrl) {
+                try { URL.revokeObjectURL(ttsState.currentObjectUrl); } catch {}
+              }
+              const objUrl = URL.createObjectURL(entry.blob);
+              ttsState.currentObjectUrl = objUrl;
+              audio.src = objUrl;
+              audio.playbackRate = ttsState.rate || 1;
+              ttsState.currentAudio = audio;
+              const p2 = audio.play();
+              if (p2 && typeof p2.catch === 'function') {
+                p2.catch(() => {
+                  if (ttsState.runId !== myRun) return;
+                  cleanupCurrentAudio();
+                  speakViaLocalSynthesis([chunk].concat(ttsState.queue), myRun, true);
+                });
+              }
+            })
+            .catch(() => {
+              if (ttsState.runId !== myRun) return;
+              cleanupCurrentAudio();
+              speakViaLocalSynthesis([chunk].concat(ttsState.queue), myRun, true);
+            });
+          return;
+        }
+        cleanupCurrentAudio();
+        speakViaLocalSynthesis([chunk].concat(ttsState.queue), myRun, true);
+      };
 
       audio.onended = () => {
         if (ttsState.runId === myRun) playNext();
       };
-      audio.onerror = () => {
-        if (ttsState.runId !== myRun) return;
-        cleanupCurrentAudio();
-        speakViaLocalSynthesis([chunk].concat(ttsState.queue), myRun, true);
-      };
+      audio.onerror = handleAudioFail;
 
       try {
         audio.pause();
@@ -2383,16 +2476,10 @@
         // Call play() synchronously inside user-click / onended without awaiting fetch first
         const p = audio.play();
         if (p && typeof p.catch === 'function') {
-          p.catch(() => {
-            if (ttsState.runId !== myRun) return;
-            cleanupCurrentAudio();
-            speakViaLocalSynthesis([chunk].concat(ttsState.queue), myRun, true);
-          });
+          p.catch(handleAudioFail);
         }
       } catch {
-        if (ttsState.runId !== myRun) return;
-        cleanupCurrentAudio();
-        speakViaLocalSynthesis([chunk].concat(ttsState.queue), myRun, true);
+        handleAudioFail();
       }
     };
 
@@ -2404,11 +2491,14 @@
     if (!chunks.length) return;
 
     stopVietnameseSpeech();
+    ensureTtsStatusChecked();
     const myRun = ttsState.runId;
     ttsState.active = true;
     ttsState.paused = false;
     ttsState.queue = chunks.slice();
-    setTtsBarVisible(true, label || '🔊 Đang đọc câu hỏi & đáp án...');
+    const regLabel = TTS_REGION_LABELS[ttsState.region] || 'Miền Bắc';
+    const baseLabel = label || '🔊 Đang đọc câu hỏi & đáp án...';
+    setTtsBarVisible(true, baseLabel.replace('🔊', `🔊 [${regLabel}]`));
 
     if (ttsState.engine === 'local' || typeof Audio === 'undefined') {
       speakViaLocalSynthesis(ttsState.queue, myRun, false);
@@ -3384,6 +3474,18 @@
             ? 'Đã chọn Giọng AI Tự nhiên (Tiếng Việt).'
             : 'Đã chọn Giọng trình duyệt (ngoại tuyến).'
         );
+      } else if (e.target && e.target.id === 'tts-region-select') {
+        const val = ['north', 'central', 'south'].includes(e.target.value) ? e.target.value : 'north';
+        ttsState.region = val;
+        ttsState.prefetchCache.clear();
+        writeJsonStorage(STORAGE_TTS_REGION_KEY, val);
+        stopVietnameseSpeech();
+        ensureTtsStatusChecked();
+        const label = TTS_REGION_LABELS[val] || 'Miền Bắc';
+        const hint = val !== 'north' && ttsState.nativeRegional === false
+          ? ` (lưu ý: máy chủ chưa gắn API key giọng ${label} gốc — sẽ tạm dùng giọng chuẩn để phát ổn định)`
+          : '';
+        B().showToast(`Đã chọn giọng đọc: ${label}${hint}.`);
       }
     });
 
@@ -3563,10 +3665,14 @@
     applySoundPref(readJsonStorage(STORAGE_SOUND_KEY, true));
     const savedEngine = readJsonStorage(STORAGE_TTS_ENGINE_KEY, 'ai');
     ttsState.engine = savedEngine === 'local' ? 'local' : 'ai';
+    const savedRegion = readJsonStorage(STORAGE_TTS_REGION_KEY, 'north');
+    ttsState.region = ['north', 'central', 'south'].includes(savedRegion) ? savedRegion : 'north';
     const savedRate = parseFloat(readJsonStorage(STORAGE_TTS_RATE_KEY, 1));
     ttsState.rate = [0.9, 1, 1.15, 1.3].includes(savedRate) ? savedRate : 1;
     const engEl = $('tts-engine-select');
     if (engEl) engEl.value = ttsState.engine;
+    const regEl = $('tts-region-select');
+    if (regEl) regEl.value = ttsState.region;
     const rateEl = $('tts-rate-select');
     if (rateEl) rateEl.value = String(ttsState.rate);
     refreshCachedVoices();
