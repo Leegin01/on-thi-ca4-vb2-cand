@@ -87,6 +87,9 @@
       headers.Authorization = 'Bearer ' + authState.token;
     }
     opts.headers = headers;
+    if (!opts.signal && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      opts.signal = AbortSignal.timeout(12000);
+    }
     const res = await fetch(authState.apiBase + path, opts);
     const data = await res.json().catch(() => ({ ok: false, error: 'Phản hồi máy chủ không hợp lệ.' }));
     if (!res.ok) {

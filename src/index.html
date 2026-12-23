@@ -14,10 +14,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="preload" as="style" href="css/styles.css?v=20261223-2" />
+  <link rel="preload" as="style" href="css/styles.css?v=20261223-3" />
   <link rel="preload" as="script" href="data/ca4_bank.bundle.js" />
   <link rel="preload" as="script" href="data/exams.js" />
-  <link rel="stylesheet" href="css/styles.css?v=20261223-2" />
+  <link rel="stylesheet" href="css/styles.css?v=20261223-3" />
 </head>
 <body>
   <div id="app">
@@ -482,6 +482,17 @@
               <button id="btn-clear-history" class="btn btn-outline-danger btn-sm">Xóa tất cả</button>
             </div>
           </div>
+          <div class="exam-toolbar-500" style="margin-bottom:14px;">
+            <div class="search-code-group" style="width:100%;">
+              <input type="text" id="history-search-input" class="exam-search-input" placeholder="Tìm theo mã đề, tiêu đề tự luận hoặc SBD..." />
+              <div id="history-filter-tabs" class="mcq-filter-tabs" style="margin:0;">
+                <button class="filter-tab active" data-hist-filter="all">Tất cả</button>
+                <button class="filter-tab" data-hist-filter="full">Thi đầy đủ</button>
+                <button class="filter-tab" data-hist-filter="quick">Thi nhanh</button>
+                <button class="filter-tab" data-hist-filter="essay">Tự luận đã lưu</button>
+              </div>
+            </div>
+          </div>
           <div id="history-list"></div>
         </div>
       </section>
@@ -829,16 +840,7 @@
   <div id="tts-floating-bar" class="tts-floating-bar hidden" aria-live="polite">
     <span id="tts-status-label">🔊 Đang đọc câu hỏi...</span>
     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-      <select id="tts-gender-select" class="tts-rate-select" title="Chọn giọng Nam hoặc Nữ">
-        <option value="female" selected>Giọng Nữ</option>
-        <option value="male">Giọng Nam</option>
-      </select>
-      <select id="tts-region-select" class="tts-rate-select" title="Chọn giọng vùng miền Việt Nam">
-        <option value="north" selected>Miền Bắc (Hà Nội)</option>
-        <option value="central">Miền Trung (Huế)</option>
-        <option value="south">Miền Nam (TP.HCM)</option>
-        <option value="local">Giọng thiết bị (Offline)</option>
-      </select>
+      <span class="tts-voice-pill" title="Giọng đọc Tiếng Việt">🇻🇳 Giọng AI Tự nhiên</span>
       <select id="tts-rate-select" class="tts-rate-select" title="Tốc độ đọc">
         <option value="0.9">0.9x</option>
         <option value="1" selected>1.0x</option>
@@ -857,9 +859,9 @@
 
   <script src="data/ca4_bank.bundle.js" defer></script>
   <script src="data/exams.js" defer></script>
-  <script src="js/app.js?v=20261223-2" defer></script>
-  <script src="js/upgrades.js?v=20261223-2" defer></script>
-  <script src="js/auth-sync.js?v=20261223-2" defer></script>
+  <script src="js/app.js?v=20261223-3" defer></script>
+  <script src="js/upgrades.js?v=20261223-3" defer></script>
+  <script src="js/auth-sync.js?v=20261223-3" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', function () {

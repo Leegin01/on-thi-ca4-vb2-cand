@@ -26,6 +26,8 @@
     essayStatusFilter: 'all',
     essayBankPage: 1,
     essayTopicFilter: 'all',
+    historyQuery: '',
+    historyFilter: 'all',
     pendingExamId: null,
     candidate: {
       name: 'NGUYỄN VĂN AN',
@@ -965,21 +967,29 @@
     switchView('exam-essay');
   }
 
+  let phaseEndTimeMs = 0;
+  let lastTimerSyncSec = null;
+
   function startTimer() {
     stopTimer();
+    phaseEndTimeMs = Date.now() + Math.max(0, state.remainingSeconds) * 1000;
+    lastTimerSyncSec = state.remainingSeconds;
     updateTimerDisplay();
     state.timerInterval = setInterval(() => {
-      state.remainingSeconds--;
-      if (state.examPhase === 'essay') state.essayElapsedSeconds++;
-      if (state.examPhase === 'mcq') state.mcqElapsedSeconds++;
+      const nextRem = Math.max(0, Math.round((phaseEndTimeMs - Date.now()) / 1000));
+      const delta = Math.max(0, (lastTimerSyncSec == null ? nextRem : lastTimerSyncSec) - nextRem);
+      state.remainingSeconds = nextRem;
+      lastTimerSyncSec = nextRem;
+      if (state.examPhase === 'essay') state.essayElapsedSeconds += delta;
+      if (state.examPhase === 'mcq') state.mcqElapsedSeconds += delta;
       updateTimerDisplay();
       emitCA4Event('ca4:timer-tick', { remainingSeconds: state.remainingSeconds, examPhase: state.examPhase });
-      if (state.remainingSeconds % 10 === 0) saveDraft();
+      if (state.remainingSeconds > 0 && state.remainingSeconds % 10 === 0 && delta > 0) saveDraft();
       if (state.remainingSeconds <= 0) {
         stopTimer();
         handleTimeUp();
       }
-    }, 1000);
+    }, 500);
   }
 
   function stopTimer() {
@@ -987,6 +997,8 @@
       clearInterval(state.timerInterval);
       state.timerInterval = null;
     }
+    phaseEndTimeMs = 0;
+    lastTimerSyncSec = null;
   }
 
   function updateTimerDisplay() {
@@ -2781,12 +2793,49 @@
 
   // ==================== HISTORY VIEW ====================
   function renderHistoryView() {
-    const history = getHistory();
-    const savedEssays = getSavedEssaysList();
+    const allHistory = getHistory();
+    const allSavedEssays = getSavedEssaysList();
     const container = $('history-list');
-    if (!history.length && !savedEssays.length) {
+    if (!container) return;
+
+    const filterMode = state.historyFilter || 'all';
+    const qNorm = stripVietnameseAccents(normalizeShortAnswer(state.historyQuery || ''));
+
+    document.querySelectorAll('#history-filter-tabs [data-hist-filter]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.histFilter === filterMode);
+    });
+
+    if (!allHistory.length && !allSavedEssays.length) {
       container.innerHTML =
         '<div class="panel" style="text-align:center;">Bạn chưa nộp bài thi hay lưu bài viết Tự luận nào. Hãy chọn một mã đề trong 800 đề CA4 hoặc mở Phòng Luyện Viết Tự Luận!</div>';
+      return;
+    }
+
+    const savedEssays =
+      filterMode === 'all' || filterMode === 'essay'
+        ? allSavedEssays.filter((s) => {
+            if (!qNorm) return true;
+            const hay = stripVietnameseAccents(`${s.essayIdx + 1} ${s.title || ''}`.toLowerCase());
+            return hay.includes(qNorm);
+          })
+        : [];
+
+    const history = allHistory
+      .map((h, origIdx) => ({ h, origIdx }))
+      .filter(({ h }) => {
+        if (filterMode === 'essay') return false;
+        if (filterMode === 'full' && h.isQuickExam) return false;
+        if (filterMode === 'quick' && !h.isQuickExam) return false;
+        if (!qNorm) return true;
+        const hay = stripVietnameseAccents(
+          `${h.examCode || ''} ${h.essayTitle || ''} ${h.candidateSbd || ''}`.toLowerCase()
+        );
+        return hay.includes(qNorm);
+      });
+
+    if (!savedEssays.length && !history.length) {
+      container.innerHTML =
+        '<div class="panel" style="text-align:center;">Không tìm thấy bài thi hoặc bài Tự luận nào khớp bộ lọc hiện tại.</div>';
       return;
     }
 
@@ -2819,11 +2868,14 @@
 
     const fullExamHtml = history.length
       ? `
-        <h2 style="margin:${savedEssays.length ? '24px' : '0'} 0 12px;font-size:18px;color:var(--navy-900);">Lịch sử Bài thi thử đầy đủ (${history.length} lượt)</h2>
+        <h2 style="margin:${savedEssays.length ? '24px' : '0'} 0 12px;font-size:18px;color:var(--navy-900);">Lịch sử Bài thi đã nộp (${history.length} lượt)</h2>
         ${history
-          .map((h, idx) => {
+          .map(({ h, origIdx }) => {
             const dt = new Date(h.completedAt);
             const dateStr = dt.toLocaleString('vi-VN');
+            const rubricBadge = h.essayRubric && typeof h.essayRubric.total === 'number'
+              ? ` <span class="badge badge-gold">TL tự chấm: ${Number(h.essayRubric.total).toFixed(1)}/30đ</span>`
+              : '';
             return `
               <div class="review-question-item is-correct">
                 <div class="question-meta-row">
@@ -2833,13 +2885,13 @@
                 <p style="margin:4px 0 10px;font-size:14px;">
                   ${h.candidateSbd ? `<strong>SBD:</strong> ${escapeHtml(h.candidateSbd)} &nbsp;|&nbsp; ` : ''}
                   <strong>Trắc nghiệm:</strong> ${h.mcqCorrect}/${h.mcqTotal} câu đúng (<strong>${Number(h.mcqScore).toFixed(2)}/70đ</strong>) &nbsp;|&nbsp;
-                  <strong>Tự luận đã viết:</strong> ${h.essayWordCount} từ
+                  <strong>Tự luận:</strong> ${h.essayWordCount} từ${rubricBadge}
                 </p>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button class="btn btn-primary btn-sm" data-view-history-full="${idx}">Xem lại Trắc nghiệm &amp; Tự luận (Đầy đủ đáp án)</button>
-                  <button class="btn btn-outline btn-sm" data-view-history-essay="${idx}">Mở nhanh Đáp án Tự luận</button>
+                  <button class="btn btn-primary btn-sm" data-view-history-full="${origIdx}">Xem lại Trắc nghiệm &amp; Tự luận (Đầy đủ đáp án)</button>
+                  <button class="btn btn-outline btn-sm" data-view-history-essay="${origIdx}">Mở nhanh Đáp án Tự luận</button>
                   ${h.examId ? `<button class="btn btn-outline btn-sm" data-start-exam="${escapeHtml(h.examId)}">Thi lại mã đề này</button>` : ''}
-                  <button class="btn btn-outline-danger btn-sm" data-delete-history="${idx}">Xóa</button>
+                  <button class="btn btn-outline-danger btn-sm" data-delete-history="${origIdx}">Xóa</button>
                 </div>
               </div>
             `;
@@ -3322,6 +3374,25 @@
           }
         };
         reader.readAsText(file, 'utf8');
+      });
+    }
+
+    const histSearchEl = $('history-search-input');
+    if (histSearchEl) {
+      const debouncedHistSearch = debounce((val) => {
+        state.historyQuery = val;
+        renderHistoryView();
+      }, 100);
+      histSearchEl.addEventListener('input', (e) => debouncedHistSearch(e.target.value));
+    }
+
+    const histFilterEl = $('history-filter-tabs');
+    if (histFilterEl) {
+      histFilterEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-hist-filter]');
+        if (!btn) return;
+        state.historyFilter = btn.dataset.histFilter || 'all';
+        renderHistoryView();
       });
     }
 

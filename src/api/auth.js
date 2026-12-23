@@ -75,14 +75,45 @@ export async function POST(request) {
       if (!username || !password) {
         return jsonResponse({ ok: false, error: 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.' }, 400);
       }
+
+      // Brute-force protection: max 10 failed attempts per 10 minutes per IP+username
+      const fwd = request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip') || 'unknown';
+      const clientIp = String(fwd).split(',')[0].trim().slice(0, 64);
+      const rlKey = `ca4:rl:login:${clientIp}:${username}`;
+      try {
+        const attempts = Number(await redis.get(rlKey)) || 0;
+        if (attempts >= 10) {
+          metric('ca4.auth.login', 1, { outcome: 'rate_limited' });
+          return jsonResponse(
+            { ok: false, error: 'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau 10 phút.' },
+            429,
+            { 'Retry-After': '600' }
+          );
+        }
+      } catch {
+        // Do not block login if rate-limit read fails
+      }
+
       const user = await redis.get(KEYS.user(username));
       if (!user || !verifyPassword(password, user.passwordHash)) {
+        try {
+          const nextCnt = await redis.incr(rlKey);
+          if (nextCnt === 1) await redis.expire(rlKey, 600);
+        } catch {
+          // Ignore
+        }
         metric('ca4.auth.login', 1, { outcome: 'invalid' });
         return jsonResponse({ ok: false, error: 'Tên đăng nhập hoặc mật khẩu không đúng.' }, 401);
       }
       if (user.status === 'locked') {
         metric('ca4.auth.login', 1, { outcome: 'locked' });
         return jsonResponse({ ok: false, error: 'Tài khoản này đang bị tạm khóa. Liên hệ Quản trị viên.' }, 403);
+      }
+
+      try {
+        await redis.del(rlKey);
+      } catch {
+        // Ignore
       }
 
       const sessionId = crypto.randomUUID ? crypto.randomUUID() : 'sess_' + Date.now();

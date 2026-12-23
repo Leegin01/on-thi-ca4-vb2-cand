@@ -12,6 +12,6 @@ export async function GET() {
     return jsonResponse({ ok: true, storageReady: true, serverTime: Date.now() });
   } catch (err) {
     console.error('health check error:', err);
-    return jsonResponse({ ok: false, storageReady: false, error: err.message }, 500);
+    return jsonResponse({ ok: false, storageReady: false, error: 'Dịch vụ lưu trữ tạm thời gián đoạn.' }, 500);
   }
 }

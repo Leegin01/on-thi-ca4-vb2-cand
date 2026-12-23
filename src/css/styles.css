@@ -3364,6 +3364,20 @@ html[data-theme="dark"] .ca4-highlight {
   -webkit-tap-highlight-color: transparent;
 }
 
+.tts-voice-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(253, 230, 138, 0.3);
+  white-space: nowrap;
+}
+
 .sync-dot.is-syncing {
   animation: syncPulse 1.1s ease-in-out infinite;
 }
