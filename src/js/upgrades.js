@@ -3125,6 +3125,7 @@
 
       const mdOpt = e.target.closest('[data-md-opt]');
       if (mdOpt && upState.mistakeDrill && !upState.mistakeDrill.passedCurrent) {
+        if (ttsState.active) stopVietnameseSpeech();
         const md = upState.mistakeDrill;
         const q = md.items[md.idx];
         const oi = parseInt(mdOpt.dataset.mdOpt, 10);
@@ -3145,6 +3146,7 @@
       }
 
       if (e.target.closest('#btn-md-check-short') && upState.mistakeDrill) {
+        if (ttsState.active) stopVietnameseSpeech();
         const md = upState.mistakeDrill;
         const q = md.items[md.idx];
         const val = ($('md-short-input') && $('md-short-input').value) || '';
@@ -3496,7 +3498,12 @@
       updateMistakeBadges();
     });
 
+    document.addEventListener('ca4:answer-selected', () => {
+      if (ttsState.active) stopVietnameseSpeech();
+    });
+
     document.addEventListener('ca4:topic-answered', () => {
+      if (ttsState.active) stopVietnameseSpeech();
       mistakeStatsCache = null;
       recordDailyActivity('mcq', 1);
       updateMistakeBadges();

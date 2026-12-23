@@ -1530,6 +1530,9 @@
       const inp = $('short-answer-input');
       inp.addEventListener('input', (e) => {
         state.answers[q.id] = e.target.value;
+        if (String(e.target.value || '').trim().length > 0) {
+          emitCA4Event('ca4:answer-selected', { source: 'exam-mcq-short', questionId: q.id });
+        }
         const ansCount = state.activeExam.questions.filter(isQuestionAnswered).length;
         $('mcq-answered-count').textContent = String(ansCount);
         const unansBadge = $('mcq-unanswered-badge');
@@ -1565,6 +1568,7 @@
 
       const selectOpt = (idx) => {
         state.answers[q.id] = idx;
+        emitCA4Event('ca4:answer-selected', { source: 'exam-mcq', questionId: q.id });
         if (state.eliminated[q.id]) {
           state.eliminated[q.id] = state.eliminated[q.id].filter((x) => x !== idx);
         }
@@ -3445,6 +3449,7 @@
             const oi = keyMap[String(e.key).toLowerCase()];
             if (typeof oi === 'number' && curQ.options && oi < curQ.options.length) {
               state.answers[curQ.id] = oi;
+              emitCA4Event('ca4:answer-selected', { source: 'exam-mcq-key', questionId: curQ.id });
               if (state.eliminated[curQ.id]) {
                 state.eliminated[curQ.id] = state.eliminated[curQ.id].filter((x) => x !== oi);
               }
