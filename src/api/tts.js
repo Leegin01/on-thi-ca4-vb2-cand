@@ -3,7 +3,7 @@ import { CORS_HEADERS, jsonResponse, optionsResponse } from './_lib/http.js';
 
 const TTS_CORS_HEADERS = {
   ...CORS_HEADERS,
-  'Access-Control-Expose-Headers': 'X-TTS-Provider, X-TTS-Region, X-TTS-Fallback-Region, X-TTS-Voice'
+  'Access-Control-Expose-Headers': 'X-TTS-Provider, X-TTS-Region, X-TTS-Gender, X-TTS-Fallback-Region, X-TTS-Fallback-Voice, X-TTS-Voice'
 };
 
 const VALID_REGIONS = new Set(['north', 'central', 'south']);
@@ -164,8 +164,13 @@ export async function GET(request) {
             google: true
           },
           nativeRegional,
+          nativeVoices: {
+            north: { female: nativeRegional || true, male: nativeRegional },
+            central: { female: nativeRegional, male: nativeRegional },
+            south: { female: nativeRegional, male: nativeRegional }
+          },
           regions: {
-            north: { label: 'Miền Bắc (Hà Nội)', native: nativeRegional || true },
+            north: { label: 'Miền Bắc (Hà Nội)', native: nativeRegional },
             central: { label: 'Miền Trung (Huế)', native: nativeRegional },
             south: { label: 'Miền Nam (TP.HCM)', native: nativeRegional }
           }
@@ -211,8 +216,9 @@ export async function GET(request) {
       );
     }
 
-    const isRegionFallback = region !== 'north' && !result.nativeRegion;
-    metric('ca4.tts.synthesize', 1, { outcome: 'success', provider: result.provider, region });
+    const isVoiceFallback = !result.nativeRegion && (region !== 'north' || gender === 'male');
+    const isRegionFallback = !result.nativeRegion && region !== 'north';
+    metric('ca4.tts.synthesize', 1, { outcome: 'success', provider: result.provider, region, gender });
     return new Response(result.buf, {
       status: 200,
       headers: {
@@ -220,8 +226,10 @@ export async function GET(request) {
         'Cache-Control': 'public, max-age=86400, s-maxage=604800',
         'X-TTS-Provider': result.provider,
         'X-TTS-Region': region,
+        'X-TTS-Gender': gender,
         'X-TTS-Voice': result.voice,
         'X-TTS-Fallback-Region': isRegionFallback ? '1' : '0',
+        'X-TTS-Fallback-Voice': isVoiceFallback ? '1' : '0',
         ...TTS_CORS_HEADERS
       }
     });

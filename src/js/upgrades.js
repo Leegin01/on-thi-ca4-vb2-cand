@@ -11,11 +11,16 @@
   const STORAGE_SNAPSHOTS_KEY = 'ca4_essay_snapshots_v1';
   const STORAGE_TTS_ENGINE_KEY = 'ca4_tts_engine_v1';
   const STORAGE_TTS_REGION_KEY = 'ca4_tts_region_v1';
+  const STORAGE_TTS_GENDER_KEY = 'ca4_tts_gender_v1';
   const STORAGE_TTS_RATE_KEY = 'ca4_tts_rate_v1';
   const TTS_REGION_LABELS = {
     north: 'Miền Bắc',
     central: 'Miền Trung',
     south: 'Miền Nam'
+  };
+  const TTS_GENDER_LABELS = {
+    female: 'Nữ',
+    male: 'Nam'
   };
   const PROD_TTS_ORIGIN = 'https://on-thi-ca4-vb2-cand.vercel.app';
 
@@ -2021,6 +2026,7 @@
     paused: false,
     engine: 'regional', // 'regional' | 'local'
     region: 'north', // 'north' | 'central' | 'south'
+    gender: 'female', // 'female' | 'male'
     rate: 1,
     queue: [],
     prefetchCache: new Map(),
@@ -2030,7 +2036,7 @@
     currentUtter: null,
     cachedVoices: [],
     nativeRegional: null, // null = unknown | boolean
-    warnedFallbackRegions: new Set(),
+    warnedFallbackVoices: new Set(),
     runId: 0
   };
 
@@ -2043,6 +2049,7 @@
     const qs = new URLSearchParams({
       q: chunk,
       region: ttsState.region || 'north',
+      gender: ttsState.gender === 'male' ? 'male' : 'female',
       speed: String(ttsState.rate || 1)
     });
     return `${getTtsApiBase()}/api/tts?${qs.toString()}`;
@@ -2272,23 +2279,42 @@
     return [];
   }
 
-  function pickBestVietnameseVoice(region) {
+  function pickBestVietnameseVoice(region, gender) {
     const voices = refreshCachedVoices();
     const pool = voices.length ? voices : ttsState.cachedVoices;
     const viVoices = pool.filter((v) => v.lang && v.lang.toLowerCase().startsWith('vi'));
     if (!viVoices.length) return null;
     const reg = region || ttsState.region || 'north';
+    const gen = gender || ttsState.gender || 'female';
     const regionPatterns = {
-      north: [/ha\s*noi|hanoi|north|mi[eề]n\s*b[aắ]c|namminh|an\b|quynhanh|banmai|leminh/i],
-      central: [/hu[eế]|da\s*nang|central|mi[eề]n\s*trung|baoquoc|maingoc|giahuy|myan/i],
-      south: [/hcm|sai\s*gon|saigon|south|mi[eề]n\s*nam|hoaimy|diemmy|lannhi|linhsan/i]
+      north: /ha\s*noi|hanoi|north|mi[eề]n\s*b[aắ]c|quynhanh|tienquan|banmai|leminh/i,
+      central: /hu[eế]|da\s*nang|central|mi[eề]n\s*trung|baoquoc|maingoc|giahuy|myan/i,
+      south: /hcm|sai\s*gon|saigon|south|mi[eề]n\s*nam|diemmy|minhquan|lannhi|linhsan|minhquang/i
     };
-    const rList = regionPatterns[reg] || [];
-    for (let i = 0; i < rList.length; i++) {
-      const rFound = viVoices.find((v) => rList[i].test(v.name || ''));
-      if (rFound) return rFound;
+    const genderPatterns = {
+      male: /namminh|male|\bnam\b|tienquan|leminh|baoquoc|giahuy|minhquan|minhquang|hung|tuan/i,
+      female: /hoaimy|female|\bnu\b|\bnữ\b|quynhanh|banmai|maingoc|myan|diemmy|lannhi|linhsan|\ban\b/i
+    };
+    const rRx = regionPatterns[reg];
+    const gRx = genderPatterns[gen];
+    // 1. Exact match: region + gender
+    if (rRx && gRx) {
+      const exact = viVoices.find((v) => rRx.test(v.name || '') && gRx.test(v.name || ''));
+      if (exact) return exact;
     }
-    const priority = [/hoaimy/i, /namminh/i, /natural/i, /online/i, /google/i, /an\b/i];
+    // 2. Match gender
+    if (gRx) {
+      const byGender = viVoices.find((v) => gRx.test(v.name || ''));
+      if (byGender) return byGender;
+    }
+    // 3. Match region
+    if (rRx) {
+      const byRegion = viVoices.find((v) => rRx.test(v.name || ''));
+      if (byRegion) return byRegion;
+    }
+    const priority = gen === 'male'
+      ? [/namminh/i, /hoaimy/i, /google/i, /an\b/i]
+      : [/hoaimy/i, /namminh/i, /google/i, /an\b/i];
     for (let i = 0; i < priority.length; i++) {
       const found = viVoices.find((v) => priority[i].test(v.name || ''));
       if (found) return found;
@@ -2296,17 +2322,24 @@
     return viVoices[0];
   }
 
-  function notifyRegionFallbackIfNeeded(region) {
-    if (region === 'north' || ttsState.warnedFallbackRegions.has(region)) return;
-    ttsState.warnedFallbackRegions.add(region);
-    const label = TTS_REGION_LABELS[region] || region;
+  function getVoiceDisplayLabel(region, gender) {
+    const gLbl = TTS_GENDER_LABELS[gender] || 'Nữ';
+    const rLbl = TTS_REGION_LABELS[region] || 'Miền Bắc';
+    return `${gLbl} • ${rLbl}`;
+  }
+
+  function notifyVoiceFallbackIfNeeded(region, gender) {
+    const key = `${region}|${gender}`;
+    if ((region === 'north' && gender === 'female') || ttsState.warnedFallbackVoices.has(key)) return;
+    ttsState.warnedFallbackVoices.add(key);
+    const label = getVoiceDisplayLabel(region, gender);
     B().showToast(
-      `Chưa cấu hình API key giọng ${label} gốc (VIETTEL_AI_TOKEN / FPT_AI_API_KEY) — đang đọc bằng giọng Tiếng Việt chuẩn.`
+      `Máy chủ chưa cấu hình key giọng ${label} gốc (VIETTEL_AI_TOKEN / FPT_AI_API_KEY) — tạm đọc bằng giọng Tiếng Việt chuẩn.`
     );
   }
 
   function fetchAiTtsBlob(chunk) {
-    const cacheKey = `${ttsState.region}|${ttsState.rate}|${chunk}`;
+    const cacheKey = `${ttsState.region}|${ttsState.gender}|${ttsState.rate}|${chunk}`;
     if (ttsState.prefetchCache.has(cacheKey)) {
       return ttsState.prefetchCache.get(cacheKey);
     }
@@ -2318,11 +2351,13 @@
         if (!ct.includes('audio') && !ct.includes('octet-stream')) {
           throw new Error('TTS invalid content-type: ' + ct);
         }
-        const fallbackReg = res.headers.get('x-tts-fallback-region') === '1';
+        const fallbackVoice =
+          res.headers.get('x-tts-fallback-voice') === '1' ||
+          res.headers.get('x-tts-fallback-region') === '1';
         const provider = res.headers.get('x-tts-provider') || 'google';
         return res.blob().then((blob) => {
           if (!blob || blob.size < 256) throw new Error('TTS empty audio');
-          return { blob, fallbackReg, provider, settled: true };
+          return { blob, fallbackVoice, provider, settled: true };
         });
       })
       .catch((err) => {
@@ -2332,8 +2367,8 @@
     p._resolvedBlob = null;
     p.then((entry) => {
       p._resolvedBlob = entry.blob;
-      if (entry.fallbackReg) {
-        notifyRegionFallbackIfNeeded(ttsState.region);
+      if (entry.fallbackVoice) {
+        notifyVoiceFallbackIfNeeded(ttsState.region, ttsState.gender);
       }
     }).catch(() => {});
     ttsState.prefetchCache.set(cacheKey, p);
@@ -2346,7 +2381,7 @@
       B().showToast('Thiết bị không hỗ trợ đọc giọng nói offline.');
       return;
     }
-    const viVoice = pickBestVietnameseVoice();
+    const viVoice = pickBestVietnameseVoice(ttsState.region, ttsState.gender);
     if (!viVoice) {
       if (!fromAiFallback && typeof Audio !== 'undefined') {
         ttsState.engine = 'regional';
@@ -2356,8 +2391,8 @@
         writeJsonStorage(STORAGE_TTS_REGION_KEY, fallbackReg);
         const regEl = $('tts-region-select');
         if (regEl) regEl.value = fallbackReg;
-        const regLabel = TTS_REGION_LABELS[fallbackReg] || 'Miền Bắc';
-        B().showToast(`Thiết bị chưa cài giọng Tiếng Việt offline — đã chuyển sang giọng ${regLabel}.`);
+        const vLabel = getVoiceDisplayLabel(fallbackReg, ttsState.gender);
+        B().showToast(`Thiết bị chưa cài giọng Tiếng Việt offline — đã chuyển sang giọng ${vLabel}.`);
         playAiChunks(chunks, myRun);
         return;
       }
@@ -2420,7 +2455,7 @@
         ttsState.currentObjectUrl = null;
       }
 
-      const cacheKey = `${ttsState.region}|${ttsState.rate}|${chunk}`;
+      const cacheKey = `${ttsState.region}|${ttsState.gender}|${ttsState.rate}|${chunk}`;
       const cachedPromise = ttsState.prefetchCache.get(cacheKey);
       let nextSrc = buildAiTtsUrl(chunk);
       let usedBlob = false;
@@ -2500,12 +2535,12 @@
     ttsState.active = true;
     ttsState.paused = false;
     ttsState.queue = chunks.slice();
-    const regLabel =
+    const voiceBadge =
       ttsState.engine === 'local'
-        ? 'Giọng thiết bị'
-        : TTS_REGION_LABELS[ttsState.region] || 'Miền Bắc';
+        ? `${TTS_GENDER_LABELS[ttsState.gender] || 'Nữ'} • Thiết bị`
+        : getVoiceDisplayLabel(ttsState.region, ttsState.gender);
     const baseLabel = label || '🔊 Đang đọc câu hỏi & đáp án...';
-    setTtsBarVisible(true, baseLabel.replace('🔊', `🔊 [${regLabel}]`));
+    setTtsBarVisible(true, baseLabel.replace('🔊', `🔊 [${voiceBadge}]`));
 
     if (ttsState.engine === 'local' || typeof Audio === 'undefined') {
       speakViaLocalSynthesis(ttsState.queue, myRun, false);
@@ -3472,6 +3507,21 @@
           ttsState.currentAudio.playbackRate = ttsState.rate;
         }
         B().showToast(`Đã đặt tốc độ đọc: ${ttsState.rate}x`);
+      } else if (e.target && e.target.id === 'tts-gender-select') {
+        const gVal = e.target.value === 'male' ? 'male' : 'female';
+        ttsState.gender = gVal;
+        ttsState.prefetchCache.clear();
+        writeJsonStorage(STORAGE_TTS_GENDER_KEY, gVal);
+        stopVietnameseSpeech();
+        ensureTtsStatusChecked();
+        const isLocal = ttsState.engine === 'local';
+        const label = isLocal
+          ? `Giọng ${TTS_GENDER_LABELS[gVal]} (Thiết bị)`
+          : getVoiceDisplayLabel(ttsState.region, gVal);
+        const hint = !isLocal && !(ttsState.region === 'north' && gVal === 'female') && ttsState.nativeRegional === false
+          ? ` (chưa gắn key giọng ${label} gốc — tạm dùng giọng chuẩn)`
+          : '';
+        B().showToast(`Đã chọn giọng: ${label}${hint}.`);
       } else if (e.target && e.target.id === 'tts-region-select') {
         const rawVal = e.target.value;
         ttsState.prefetchCache.clear();
@@ -3480,7 +3530,7 @@
           ttsState.engine = 'local';
           writeJsonStorage(STORAGE_TTS_ENGINE_KEY, 'local');
           writeJsonStorage(STORAGE_TTS_REGION_KEY, 'local');
-          B().showToast('Đã chọn giọng đọc: Giọng thiết bị (Offline).');
+          B().showToast(`Đã chọn: Giọng ${TTS_GENDER_LABELS[ttsState.gender] || 'Nữ'} (Thiết bị Offline).`);
         } else {
           const val = ['north', 'central', 'south'].includes(rawVal) ? rawVal : 'north';
           ttsState.engine = 'regional';
@@ -3488,11 +3538,11 @@
           writeJsonStorage(STORAGE_TTS_ENGINE_KEY, 'regional');
           writeJsonStorage(STORAGE_TTS_REGION_KEY, val);
           ensureTtsStatusChecked();
-          const label = TTS_REGION_LABELS[val] || 'Miền Bắc';
-          const hint = val !== 'north' && ttsState.nativeRegional === false
-            ? ` (máy chủ chưa cấu hình API key giọng ${label} gốc — tạm dùng giọng chuẩn để phát ổn định)`
+          const label = getVoiceDisplayLabel(val, ttsState.gender);
+          const hint = !(val === 'north' && ttsState.gender === 'female') && ttsState.nativeRegional === false
+            ? ` (chưa gắn key giọng ${label} gốc — tạm dùng giọng chuẩn)`
             : '';
-          B().showToast(`Đã chọn giọng đọc: ${label}${hint}.`);
+          B().showToast(`Đã chọn giọng: ${label}${hint}.`);
         }
       }
     });
@@ -3671,6 +3721,8 @@
     if (!B()) return;
     applyTheme(readJsonStorage(STORAGE_THEME_KEY, 'light'));
     applySoundPref(readJsonStorage(STORAGE_SOUND_KEY, true));
+    const savedGender = readJsonStorage(STORAGE_TTS_GENDER_KEY, 'female');
+    ttsState.gender = savedGender === 'male' ? 'male' : 'female';
     const savedRegion = readJsonStorage(STORAGE_TTS_REGION_KEY, 'north');
     const savedEngine = readJsonStorage(STORAGE_TTS_ENGINE_KEY, 'regional');
     if (savedRegion === 'local' || (savedEngine === 'local' && !['north', 'central', 'south'].includes(savedRegion))) {
@@ -3682,6 +3734,8 @@
     }
     const savedRate = parseFloat(readJsonStorage(STORAGE_TTS_RATE_KEY, 1));
     ttsState.rate = [0.9, 1, 1.15, 1.3].includes(savedRate) ? savedRate : 1;
+    const genEl = $('tts-gender-select');
+    if (genEl) genEl.value = ttsState.gender;
     const regEl = $('tts-region-select');
     if (regEl) regEl.value = ttsState.engine === 'local' ? 'local' : ttsState.region;
     const rateEl = $('tts-rate-select');
