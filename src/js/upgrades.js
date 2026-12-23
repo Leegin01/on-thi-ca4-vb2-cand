@@ -2019,7 +2019,7 @@
   const ttsState = {
     active: false,
     paused: false,
-    engine: 'ai', // 'ai' | 'local'
+    engine: 'regional', // 'regional' | 'local'
     region: 'north', // 'north' | 'central' | 'south'
     rate: 1,
     queue: [],
@@ -2301,7 +2301,7 @@
     ttsState.warnedFallbackRegions.add(region);
     const label = TTS_REGION_LABELS[region] || region;
     B().showToast(
-      `Chưa gắn API key giọng ${label} gốc (VIETTEL_AI_TOKEN / FPT_AI_API_KEY) — đang đọc mượt bằng giọng Tiếng Việt chuẩn.`
+      `Chưa cấu hình API key giọng ${label} gốc (VIETTEL_AI_TOKEN / FPT_AI_API_KEY) — đang đọc bằng giọng Tiếng Việt chuẩn.`
     );
   }
 
@@ -2349,16 +2349,20 @@
     const viVoice = pickBestVietnameseVoice();
     if (!viVoice) {
       if (!fromAiFallback && typeof Audio !== 'undefined') {
-        ttsState.engine = 'ai';
-        writeJsonStorage(STORAGE_TTS_ENGINE_KEY, 'ai');
-        const engEl = $('tts-engine-select');
-        if (engEl) engEl.value = 'ai';
-        B().showToast('Thiết bị chưa cài giọng Tiếng Việt offline — đã chuyển sang Giọng AI Tiếng Việt.');
+        ttsState.engine = 'regional';
+        const fallbackReg = ['north', 'central', 'south'].includes(ttsState.region) ? ttsState.region : 'north';
+        ttsState.region = fallbackReg;
+        writeJsonStorage(STORAGE_TTS_ENGINE_KEY, 'regional');
+        writeJsonStorage(STORAGE_TTS_REGION_KEY, fallbackReg);
+        const regEl = $('tts-region-select');
+        if (regEl) regEl.value = fallbackReg;
+        const regLabel = TTS_REGION_LABELS[fallbackReg] || 'Miền Bắc';
+        B().showToast(`Thiết bị chưa cài giọng Tiếng Việt offline — đã chuyển sang giọng ${regLabel}.`);
         playAiChunks(chunks, myRun);
         return;
       }
       stopVietnameseSpeech();
-      B().showToast('Không thể phát Giọng AI (kiểm tra mạng/âm lượng) và thiết bị chưa cài giọng Tiếng Việt.');
+      B().showToast('Không thể phát giọng đọc lúc này (kiểm tra mạng/âm lượng) và thiết bị chưa cài giọng Tiếng Việt.');
       return;
     }
 
@@ -2496,7 +2500,10 @@
     ttsState.active = true;
     ttsState.paused = false;
     ttsState.queue = chunks.slice();
-    const regLabel = TTS_REGION_LABELS[ttsState.region] || 'Miền Bắc';
+    const regLabel =
+      ttsState.engine === 'local'
+        ? 'Giọng thiết bị'
+        : TTS_REGION_LABELS[ttsState.region] || 'Miền Bắc';
     const baseLabel = label || '🔊 Đang đọc câu hỏi & đáp án...';
     setTtsBarVisible(true, baseLabel.replace('🔊', `🔊 [${regLabel}]`));
 
@@ -3465,27 +3472,28 @@
           ttsState.currentAudio.playbackRate = ttsState.rate;
         }
         B().showToast(`Đã đặt tốc độ đọc: ${ttsState.rate}x`);
-      } else if (e.target && e.target.id === 'tts-engine-select') {
-        ttsState.engine = e.target.value === 'local' ? 'local' : 'ai';
-        writeJsonStorage(STORAGE_TTS_ENGINE_KEY, ttsState.engine);
-        stopVietnameseSpeech();
-        B().showToast(
-          ttsState.engine === 'ai'
-            ? 'Đã chọn Giọng AI Tự nhiên (Tiếng Việt).'
-            : 'Đã chọn Giọng trình duyệt (ngoại tuyến).'
-        );
       } else if (e.target && e.target.id === 'tts-region-select') {
-        const val = ['north', 'central', 'south'].includes(e.target.value) ? e.target.value : 'north';
-        ttsState.region = val;
+        const rawVal = e.target.value;
         ttsState.prefetchCache.clear();
-        writeJsonStorage(STORAGE_TTS_REGION_KEY, val);
         stopVietnameseSpeech();
-        ensureTtsStatusChecked();
-        const label = TTS_REGION_LABELS[val] || 'Miền Bắc';
-        const hint = val !== 'north' && ttsState.nativeRegional === false
-          ? ` (lưu ý: máy chủ chưa gắn API key giọng ${label} gốc — sẽ tạm dùng giọng chuẩn để phát ổn định)`
-          : '';
-        B().showToast(`Đã chọn giọng đọc: ${label}${hint}.`);
+        if (rawVal === 'local') {
+          ttsState.engine = 'local';
+          writeJsonStorage(STORAGE_TTS_ENGINE_KEY, 'local');
+          writeJsonStorage(STORAGE_TTS_REGION_KEY, 'local');
+          B().showToast('Đã chọn giọng đọc: Giọng thiết bị (Offline).');
+        } else {
+          const val = ['north', 'central', 'south'].includes(rawVal) ? rawVal : 'north';
+          ttsState.engine = 'regional';
+          ttsState.region = val;
+          writeJsonStorage(STORAGE_TTS_ENGINE_KEY, 'regional');
+          writeJsonStorage(STORAGE_TTS_REGION_KEY, val);
+          ensureTtsStatusChecked();
+          const label = TTS_REGION_LABELS[val] || 'Miền Bắc';
+          const hint = val !== 'north' && ttsState.nativeRegional === false
+            ? ` (máy chủ chưa cấu hình API key giọng ${label} gốc — tạm dùng giọng chuẩn để phát ổn định)`
+            : '';
+          B().showToast(`Đã chọn giọng đọc: ${label}${hint}.`);
+        }
       }
     });
 
@@ -3663,16 +3671,19 @@
     if (!B()) return;
     applyTheme(readJsonStorage(STORAGE_THEME_KEY, 'light'));
     applySoundPref(readJsonStorage(STORAGE_SOUND_KEY, true));
-    const savedEngine = readJsonStorage(STORAGE_TTS_ENGINE_KEY, 'ai');
-    ttsState.engine = savedEngine === 'local' ? 'local' : 'ai';
     const savedRegion = readJsonStorage(STORAGE_TTS_REGION_KEY, 'north');
-    ttsState.region = ['north', 'central', 'south'].includes(savedRegion) ? savedRegion : 'north';
+    const savedEngine = readJsonStorage(STORAGE_TTS_ENGINE_KEY, 'regional');
+    if (savedRegion === 'local' || (savedEngine === 'local' && !['north', 'central', 'south'].includes(savedRegion))) {
+      ttsState.engine = 'local';
+      ttsState.region = 'north';
+    } else {
+      ttsState.engine = 'regional';
+      ttsState.region = ['north', 'central', 'south'].includes(savedRegion) ? savedRegion : 'north';
+    }
     const savedRate = parseFloat(readJsonStorage(STORAGE_TTS_RATE_KEY, 1));
     ttsState.rate = [0.9, 1, 1.15, 1.3].includes(savedRate) ? savedRate : 1;
-    const engEl = $('tts-engine-select');
-    if (engEl) engEl.value = ttsState.engine;
     const regEl = $('tts-region-select');
-    if (regEl) regEl.value = ttsState.region;
+    if (regEl) regEl.value = ttsState.engine === 'local' ? 'local' : ttsState.region;
     const rateEl = $('tts-rate-select');
     if (rateEl) rateEl.value = String(ttsState.rate);
     refreshCachedVoices();
