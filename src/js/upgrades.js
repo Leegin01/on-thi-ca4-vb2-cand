@@ -2105,6 +2105,7 @@
     if (lbl && label) lbl.textContent = label;
     if (pauseBtn) pauseBtn.textContent = ttsState.paused ? '▶ Tiếp tục' : '⏸ Tạm dừng';
     if (bar) bar.classList.toggle('hidden', !visible);
+    if (document.body) document.body.classList.toggle('has-tts', Boolean(visible));
   }
 
   function cleanupCurrentAudio() {
@@ -3568,6 +3569,115 @@
       B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'starred' });
       B().showToast(added ? `Đã lưu thêm ${added} câu sai vào bộ Flashcard cá nhân!` : 'Tất cả câu sai này đã có sẵn trong Flashcard đã lưu.');
     });
+
+    document.addEventListener('ca4:study-updated', (e) => {
+      const src = e && e.detail && e.detail.source;
+      if (src === 'history' || src === 'mistakes') {
+        mistakeStatsCache = null;
+        updateMistakeBadges();
+      }
+    });
+
+    // Smooth Back-to-Top floating button
+    // Smooth Back-to-Top floating button & Mobile jump-to-question-grid
+    const mobileGridBtn = $('btn-mobile-jump-grid');
+    if (mobileGridBtn) {
+      mobileGridBtn.addEventListener('click', () => {
+        const sb = document.querySelector('#view-exam-mcq .mcq-sidebar');
+        if (sb && typeof sb.scrollIntoView === 'function') {
+          sb.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          sb.classList.remove('flash-focus');
+          void sb.offsetWidth;
+          sb.classList.add('flash-focus');
+          setTimeout(() => sb.classList.remove('flash-focus'), 1200);
+        }
+      });
+    }
+
+    // Fluid horizontal touch swipe gestures for Flashcard, Exam MCQ, and Topic Quiz
+    (function bindSwipeGestures() {
+      let startX = 0;
+      let startY = 0;
+      let startTime = 0;
+      let activeZone = null;
+
+      document.addEventListener(
+        'touchstart',
+        (ev) => {
+          if (!ev.touches || ev.touches.length !== 1) {
+            activeZone = null;
+            return;
+          }
+          const t = ev.target;
+          if (!t || !t.closest) {
+            activeZone = null;
+            return;
+          }
+          if (t.closest('input, textarea, select, .table-wrap, .admin-table-wrap, .mcq-filter-tabs, .main-nav')) {
+            activeZone = null;
+            return;
+          }
+          if (t.closest('#fc-card-el')) activeZone = 'fc';
+          else if (t.closest('#mcq-question-stage')) activeZone = 'mcq';
+          else if (t.closest('#topic-quiz-container')) activeZone = 'topic';
+          else {
+            activeZone = null;
+            return;
+          }
+          startX = ev.touches[0].clientX;
+          startY = ev.touches[0].clientY;
+          startTime = Date.now();
+        },
+        { passive: true }
+      );
+
+      document.addEventListener(
+        'touchend',
+        (ev) => {
+          if (!activeZone || !ev.changedTouches || !ev.changedTouches.length) return;
+          const zone = activeZone;
+          activeZone = null;
+          if (Date.now() - startTime > 550) return;
+          const sel = window.getSelection && window.getSelection();
+          if (sel && String(sel.toString()).trim().length > 0) return;
+
+          const dx = ev.changedTouches[0].clientX - startX;
+          const dy = ev.changedTouches[0].clientY - startY;
+          if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+
+          const goNext = dx < 0;
+          if (zone === 'fc') {
+            const btn = $(goNext ? 'btn-fc-next' : 'btn-fc-prev');
+            if (btn && !btn.disabled) btn.click();
+          } else if (zone === 'mcq') {
+            const btn = $(goNext ? 'btn-next-q' : 'btn-prev-q');
+            if (btn && !btn.disabled) btn.click();
+          } else if (zone === 'topic') {
+            const btn = $(goNext ? 'btn-topic-next' : 'btn-topic-prev');
+            if (btn && !btn.disabled) btn.click();
+          }
+        },
+        { passive: true }
+      );
+    })();
+
+    const topBtn = $('btn-back-to-top');
+    if (topBtn) {
+      let ticking = false;
+      const syncTopBtn = () => {
+        ticking = false;
+        topBtn.classList.toggle('hidden', (window.scrollY || document.documentElement.scrollTop || 0) < 420);
+      };
+      window.addEventListener('scroll', () => {
+        if (!ticking) {
+          ticking = true;
+          window.requestAnimationFrame ? window.requestAnimationFrame(syncTopBtn) : syncTopBtn();
+        }
+      }, { passive: true });
+      topBtn.addEventListener('click', () => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
 
     document.addEventListener('ca4:timer-tick', (e) => {
       const sec = e.detail && e.detail.remainingSeconds;

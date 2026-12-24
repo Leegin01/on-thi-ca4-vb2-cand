@@ -14,10 +14,17 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
-  <link rel="preload" as="style" href="css/styles.css?v=20261223-4" />
+  <script>
+    try {
+      if (JSON.parse(localStorage.getItem('ca4_theme_v1') || '"light"') === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    } catch (e) {}
+  </script>
+  <link rel="preload" as="style" href="css/styles.css?v=20261224-1" />
   <link rel="preload" as="script" href="data/ca4_bank.bundle.js" />
   <link rel="preload" as="script" href="data/exams.js" />
-  <link rel="stylesheet" href="css/styles.css?v=20261223-4" />
+  <link rel="stylesheet" href="css/styles.css?v=20261224-1" />
 </head>
 <body>
   <div id="app">
@@ -190,7 +197,7 @@
           <div class="section-heading">
             <div>
               <h2>Ngân Hàng 800 Mã Đề Thi Thử Chuẩn BCA (CA4-001 → CA4-800)</h2>
-              <p id="bank-stats-subtitle">Kho dữ liệu độc lập: 400 đề Tự luận Nghị luận XH + 600+ câu 4 lựa chọn + 30 nhóm ngữ liệu (90 câu) + 60 câu trả lời ngắn.</p>
+              <p id="bank-stats-subtitle">Kho dữ liệu độc lập: 451 đề Tự luận • 1.868 câu 4 lựa chọn • 196 nhóm ngữ liệu (587 câu) • 576 câu trả lời ngắn → 800 mã đề không trùng lặp.</p>
             </div>
             <label class="mode-toggle" for="strict-mode-toggle">
               <input type="checkbox" id="strict-mode-toggle" checked />
@@ -476,6 +483,7 @@
               <p>Xem lại toàn bộ bài Tự luận, 60 câu Trắc nghiệm, đáp án chuẩn và giải thích pháp lý của các lần thi đã nộp.</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btn-export-history-csv" class="btn btn-outline btn-sm">📊 Xuất bảng điểm (.csv)</button>
               <button id="btn-export-history" class="btn btn-outline btn-sm">⬇ Xuất sao lưu (.json)</button>
               <button id="btn-import-history" class="btn btn-outline btn-sm">⬆ Nhập khôi phục (.json)</button>
               <input type="file" id="import-history-file" accept=".json,application/json" class="hidden" />
@@ -698,6 +706,7 @@
                   <div class="mcq-progress-text">
                     Đã trả lời: <strong id="mcq-answered-count">0</strong> / <strong id="mcq-total-count">60</strong> câu
                   </div>
+                  <button type="button" id="btn-mobile-jump-grid" class="btn btn-outline btn-sm mobile-only-btn" title="Nhảy tới bảng chọn câu hỏi">📋 Bảng câu</button>
                 </div>
               </div>
 
@@ -855,13 +864,14 @@
     <span>🔄 Phiên bản nâng cấp mới của Hệ thống CA4 đã sẵn sàng.</span>
     <button type="button" id="btn-sw-reload" class="btn btn-primary btn-sm">Cập nhật ngay</button>
   </div>
+  <button type="button" id="btn-back-to-top" class="btn-back-to-top no-print hidden" title="Lên đầu trang" aria-label="Lên đầu trang">↑</button>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="data/ca4_bank.bundle.js" defer></script>
   <script src="data/exams.js" defer></script>
-  <script src="js/app.js?v=20261223-4" defer></script>
-  <script src="js/upgrades.js?v=20261223-4" defer></script>
-  <script src="js/auth-sync.js?v=20261223-4" defer></script>
+  <script src="js/app.js?v=20261224-1" defer></script>
+  <script src="js/upgrades.js?v=20261224-1" defer></script>
+  <script src="js/auth-sync.js?v=20261224-1" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', function () {

@@ -1855,19 +1855,31 @@
         <div class="structure-grid" style="margin-bottom:0;">
           <div class="struct-box">
             <h4 style="margin-top:0;">Theo 3 dạng thức đề BCA</h4>
-            <ul>
-              <li>Dạng 1 (4 lựa chọn, câu 1–48): <strong>${formatStatCell(byTypeSummary.single)}</strong> câu đúng</li>
-              <li>Dạng 2 (Nhóm ngữ liệu, câu 49–54): <strong>${formatStatCell(byTypeSummary.group)}</strong> câu đúng</li>
-              <li>Dạng 3 (Trả lời ngắn, câu 55–60): <strong>${formatStatCell(byTypeSummary.short)}</strong> câu đúng</li>
-            </ul>
+            ${[
+              { label: 'Dạng 1 (4 lựa chọn)', stat: byTypeSummary.single },
+              { label: 'Dạng 2 (Nhóm ngữ liệu)', stat: byTypeSummary.group },
+              { label: 'Dạng 3 (Trả lời ngắn)', stat: byTypeSummary.short }
+            ]
+              .map((row) => {
+                const pct = hasBreakdown && row.stat && row.stat.total ? Math.round((row.stat.correct / row.stat.total) * 100) : 0;
+                const clr = pct >= 80 ? '#059669' : pct >= 60 ? '#f59e0b' : '#dc2626';
+                return `<div class="res-breakdown-row"><div class="res-breakdown-head"><span>${row.label}</span><strong>${formatStatCell(row.stat)}${hasBreakdown && row.stat && row.stat.total ? ` (${pct}%)` : ''}</strong></div><div class="mastery-track"><div class="mastery-fill" style="width:${pct}%;background:${clr};"></div></div></div>`;
+              })
+              .join('')}
           </div>
           <div class="struct-box">
             <h4 style="margin-top:0;">Theo mức độ nhận thức (20-30-50)</h4>
-            <ul>
-              <li>Nhận biết: <strong>${formatStatCell(byLevelSummary['Nhận biết'])}</strong> câu đúng</li>
-              <li>Thông hiểu: <strong>${formatStatCell(byLevelSummary['Thông hiểu'])}</strong> câu đúng</li>
-              <li>Vận dụng: <strong>${formatStatCell(byLevelSummary['Vận dụng'])}</strong> câu đúng</li>
-            </ul>
+            ${[
+              { label: 'Nhận biết', stat: byLevelSummary['Nhận biết'] },
+              { label: 'Thông hiểu', stat: byLevelSummary['Thông hiểu'] },
+              { label: 'Vận dụng', stat: byLevelSummary['Vận dụng'] }
+            ]
+              .map((row) => {
+                const pct = hasBreakdown && row.stat && row.stat.total ? Math.round((row.stat.correct / row.stat.total) * 100) : 0;
+                const clr = pct >= 80 ? '#059669' : pct >= 60 ? '#f59e0b' : '#dc2626';
+                return `<div class="res-breakdown-row"><div class="res-breakdown-head"><span>${row.label}</span><strong>${formatStatCell(row.stat)}${hasBreakdown && row.stat && row.stat.total ? ` (${pct}%)` : ''}</strong></div><div class="mastery-track"><div class="mastery-fill" style="width:${pct}%;background:${clr};"></div></div></div>`;
+              })
+              .join('')}
           </div>
         </div>
       </div>
@@ -2965,9 +2977,24 @@
         const idx = parseInt(delHistBtn.dataset.deleteHistory, 10);
         const list = getHistory().slice();
         if (idx >= 0 && idx < list.length) {
-          list.splice(idx, 1);
-          persistHistory(list);
-          renderHistoryView();
+          const targetCode = (list[idx] && list[idx].examCode) || 'lượt thi này';
+          showModal('Xóa lượt thi?', `<p>Bạn có chắc muốn xóa lịch sử bài thi <strong>${escapeHtml(targetCode)}</strong>?</p>`, [
+            { label: 'Hủy', className: 'btn btn-outline' },
+            {
+              label: 'Xóa',
+              className: 'btn btn-danger',
+              onClick: () => {
+                const cur = getHistory().slice();
+                if (idx >= 0 && idx < cur.length) {
+                  cur.splice(idx, 1);
+                  persistHistory(cur);
+                  renderHistoryView();
+                  emitCA4Event('ca4:study-updated', { source: 'history' });
+                  showToast(`Đã xóa lịch sử ${targetCode}.`);
+                }
+              }
+            }
+          ]);
         }
         return;
       }
@@ -3081,6 +3108,19 @@
     }, 100);
     $('exam-search-input').addEventListener('input', (e) => {
       debouncedExamSearch(e.target.value);
+    });
+    $('exam-search-input').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const raw = String(e.target.value || '').trim();
+      const numMatch = raw.match(/(?:ca4[-\s]*)?0*(\d{1,3})$/i);
+      const total = window.CA4_TOTAL_EXAM_CODES || 800;
+      if (numMatch) {
+        const num = parseInt(numMatch[1], 10);
+        if (num >= 1 && num <= total) {
+          e.preventDefault();
+          openExamCheckin('exam-' + num);
+        }
+      }
     });
 
     const essaySearchEl = $('essay-bank-search');
@@ -3290,6 +3330,47 @@
       );
     });
 
+    const exportCsvBtn = $('btn-export-history-csv');
+    if (exportCsvBtn) {
+      exportCsvBtn.addEventListener('click', () => {
+        const history = getHistory();
+        if (!history.length) {
+          showToast('Chưa có bài thi nào để xuất bảng điểm CSV.');
+          return;
+        }
+        const csvCell = (v) => {
+          const s = String(v == null ? '' : v);
+          const safe = /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+          return '"' + safe.replace(/"/g, '""') + '"';
+        };
+        const headers = ['STT', 'Ma de', 'SBD', 'Chuyen de Tu luan', 'Dung TN', 'Tong TN', 'Diem TN (/70)', 'So tu TL', 'TL tu cham (/30)', 'Thoi gian (phut)', 'Ngay nop'];
+        const rows = history.map((h, i) => [
+          i + 1,
+          h.examCode || '',
+          h.candidateSbd || '',
+          h.essayTitle || '',
+          h.mcqCorrect || 0,
+          h.mcqTotal || 0,
+          Number(h.mcqScore || 0).toFixed(2),
+          h.essayWordCount || 0,
+          h.essayRubric && typeof h.essayRubric.total === 'number' ? Number(h.essayRubric.total).toFixed(2) : '',
+          h.elapsedMinutes || 0,
+          h.completedAt ? new Date(h.completedAt).toLocaleString('vi-VN') : ''
+        ]);
+        const csv = '\uFEFF' + [headers].concat(rows).map((r) => r.map(csvCell).join(',')).join('\r\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ca4-bang-diem-ca-nhan-${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Đã xuất bảng điểm cá nhân (.csv chuẩn Excel).');
+      });
+    }
+
     const exportBtn = $('btn-export-history');
     if (exportBtn) {
       exportBtn.addEventListener('click', () => {
@@ -3413,9 +3494,19 @@
             localStorage.removeItem(STORAGE_SAVED_ESSAYS_KEY);
             updateHistoryCountBadge();
             renderHistoryView();
+            emitCA4Event('ca4:study-updated', { source: 'history' });
+            showToast('Đã xóa toàn bộ lịch sử bài thi.');
           }
         }
       ]);
+    });
+
+    window.addEventListener('beforeunload', (e) => {
+      if ((state.currentView === 'exam-essay' || state.currentView === 'exam-mcq') && state.activeExam) {
+        flushDraftSave();
+        e.preventDefault();
+        e.returnValue = '';
+      }
     });
 
     $('modal-close-x').addEventListener('click', hideModal);
