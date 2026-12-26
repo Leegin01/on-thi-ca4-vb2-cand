@@ -4972,15 +4972,18 @@ html[data-theme="dark"] .form-field select:focus {
   .mobile-nav-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 8px 13px;
-    border-radius: 999px;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 12px;
     border: 1px solid rgba(255, 255, 255, 0.24);
     background: rgba(255, 255, 255, 0.12);
     color: #fff;
     font-family: inherit;
-    font-size: 13px;
+    font-size: 18px;
     font-weight: 700;
+    line-height: 1;
     cursor: pointer;
     flex-shrink: 0;
     -webkit-tap-highlight-color: transparent;
