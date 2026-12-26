@@ -41,7 +41,10 @@ export async function GET(request) {
   const startedAt = performance.now();
   try {
     const url = new URL(request.url);
-    const rawQ = String(url.searchParams.get('q') || '').replace(/\s+/g, ' ').trim();
+    const rawQ = String(url.searchParams.get('q') || '')
+      .replace(/[\x00-\x1F\x7F]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
     if (!rawQ) {
       return jsonResponse({ ok: false, error: 'Thiếu nội dung văn bản cần đọc.' }, 400);
     }
@@ -61,7 +64,8 @@ export async function GET(request) {
       status: 200,
       headers: {
         'Content-Type': 'audio/mpeg',
-        'Cache-Control': 'public, max-age=86400, s-maxage=604800',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000',
         ...CORS_HEADERS
       }
     });

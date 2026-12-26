@@ -78,7 +78,7 @@ export async function POST(request) {
     }
 
     const body = await readJsonBody(request, 2500000);
-    const clientData = body.data || {};
+    const clientData = body.data && typeof body.data === 'object' && !Array.isArray(body.data) ? body.data : {};
     const serverData = await redis.get(KEYS.userData(auth.user.username));
     const merged = mergeUserData(serverData, clientData);
 
@@ -89,9 +89,9 @@ export async function POST(request) {
 
     const sessions = await upsertSession(redis, auth.user.username, {
       sessionId: auth.payload.sid,
-      deviceLabel: body.deviceLabel || getDeviceLabel(request),
+      deviceLabel: String(body.deviceLabel || getDeviceLabel(request)).slice(0, 80),
       origin: request.headers.get('origin') || '',
-      currentView: body.currentView || 'home',
+      currentView: String(body.currentView || 'home').slice(0, 40),
       activeExamCode: (merged.activeDraft && merged.activeDraft.examId) || body.examCode || null
     });
 

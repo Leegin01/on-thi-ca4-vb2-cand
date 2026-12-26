@@ -1,10 +1,16 @@
 import crypto from 'node:crypto';
 
+let warnedDefaultSecret = false;
+
 function getAuthSecret() {
-  const raw =
-    process.env.CA4_AUTH_SECRET ||
-    process.env.KV_REST_API_TOKEN ||
-    'ca4-vb2-cand-local-dev-secret-change-in-prod';
+  const raw = process.env.CA4_AUTH_SECRET || process.env.KV_REST_API_TOKEN;
+  if (!raw) {
+    if (process.env.NODE_ENV === 'production' && !warnedDefaultSecret) {
+      warnedDefaultSecret = true;
+      console.warn('CA4_AUTH_SECRET is not set; using fallback secret.');
+    }
+    return crypto.createHash('sha256').update('ca4-vb2-cand-local-dev-secret-change-in-prod').digest();
+  }
   return crypto.createHash('sha256').update(String(raw)).digest();
 }
 
@@ -19,10 +25,15 @@ export function verifyPassword(password, storedHash) {
   const parts = storedHash.split('$');
   if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
   const [, salt, hexHash] = parts;
-  const expectedBuf = Buffer.from(hexHash, 'hex');
-  const actualBuf = crypto.scryptSync(String(password), salt, 64);
-  if (expectedBuf.length !== actualBuf.length) return false;
-  return crypto.timingSafeEqual(expectedBuf, actualBuf);
+  if (!salt || !/^[a-f0-9]+$/i.test(hexHash) || hexHash.length !== 128) return false;
+  try {
+    const expectedBuf = Buffer.from(hexHash, 'hex');
+    const actualBuf = crypto.scryptSync(String(password), salt, 64);
+    if (expectedBuf.length !== actualBuf.length) return false;
+    return crypto.timingSafeEqual(expectedBuf, actualBuf);
+  } catch {
+    return false;
+  }
 }
 
 function base64UrlEncode(input) {

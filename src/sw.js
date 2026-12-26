@@ -1,13 +1,13 @@
-const CACHE_NAME = 'ca4-vb2-cache-v20261224-2';
+const CACHE_NAME = 'ca4-vb2-cache-v20261226-1';
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './css/styles.css?v=20261224-2',
+  './css/styles.css?v=20261226-1',
   './data/ca4_bank.bundle.js',
   './data/exams.js',
-  './js/app.js?v=20261224-2',
-  './js/upgrades.js?v=20261224-2',
-  './js/auth-sync.js?v=20261224-2',
+  './js/app.js?v=20261226-1',
+  './js/upgrades.js?v=20261226-1',
+  './js/auth-sync.js?v=20261226-1',
   './manifest.webmanifest'
 ];
 
@@ -54,7 +54,24 @@ self.addEventListener('fetch', (event) => {
   // Never intercept /api/ endpoints (TTS audio, auth, sync, health, admin)
   if (url.pathname.startsWith('/api/')) return;
 
-  // HTML navigation & core JS/CSS: network-first with cached offline fallback
+  // Versioned JS/CSS assets (?v=...): cache-first for 0ms instant repeat loads
+  if ((url.pathname.includes('/js/') || url.pathname.includes('/css/')) && url.searchParams.has('v')) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // HTML navigation & unversioned JS/CSS: network-first with cached offline fallback
   if (
     req.mode === 'navigate' ||
     url.pathname.endsWith('/') ||

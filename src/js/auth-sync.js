@@ -1811,7 +1811,23 @@
       if (authState.token) pullCloudSync(true);
     });
 
+    const updateNetworkBanner = () => {
+      const banner = $('network-status-banner');
+      const isOnline = navigator.onLine !== false;
+      if (banner) banner.classList.toggle('hidden', isOnline);
+      if (!isOnline) {
+        authState.syncStatus = 'offline';
+        renderAuthUI();
+      }
+    };
+    updateNetworkBanner();
+
+    window.addEventListener('offline', () => {
+      updateNetworkBanner();
+    });
+
     window.addEventListener('online', () => {
+      updateNetworkBanner();
       if (!authState.token) return;
       if (authState.syncDirty) pushCloudSync(true);
       else pullCloudSync(true);
@@ -1832,6 +1848,12 @@
     renderAuthUI();
     bindAuthSyncEvents();
 
+    if (navigator.onLine === false) {
+      authState.syncStatus = 'offline';
+      renderAuthUI();
+      return;
+    }
+
     await detectLocalApiBase();
     await loadBootstrap();
 
@@ -1841,7 +1863,7 @@
 
     if (periodicTimer) clearInterval(periodicTimer);
     periodicTimer = setInterval(() => {
-      if (document.visibilityState === 'visible' && authState.token) {
+      if (document.visibilityState === 'visible' && navigator.onLine !== false && authState.token) {
         pullCloudSync(true);
       }
     }, 15000);

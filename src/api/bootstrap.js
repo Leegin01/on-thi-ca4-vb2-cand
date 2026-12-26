@@ -5,6 +5,12 @@ export function OPTIONS() {
   return optionsResponse();
 }
 
+function maskSbd(raw) {
+  const s = String(raw || '').trim();
+  if (s.length <= 4) return s ? '***' : '';
+  return s.slice(0, 2) + '***' + s.slice(-3);
+}
+
 export async function GET() {
   try {
     const redis = getRedis();
@@ -26,7 +32,7 @@ export async function GET() {
           const avgMcq = exams.reduce((s, e) => s + (Number(e.mcqScore) || 0), 0) / exams.length;
           leaderboard.push({
             displayName: u.displayName || uname,
-            sbd: u.sbd || '',
+            sbd: maskSbd(u.sbd),
             school: u.school || '',
             role: u.role,
             bestMcq: Number(bestMcq.toFixed(2)),
@@ -38,13 +44,17 @@ export async function GET() {
       leaderboard.sort((a, b) => b.bestMcq - a.bestMcq || b.avgMcq - a.avgMcq || b.examCount - a.examCount);
     }
 
-    return jsonResponse({
-      ok: true,
-      config,
-      customExams,
-      leaderboard: leaderboard.slice(0, 10),
-      serverTime: Date.now()
-    });
+    return jsonResponse(
+      {
+        ok: true,
+        config,
+        customExams,
+        leaderboard: leaderboard.slice(0, 10),
+        serverTime: Date.now()
+      },
+      200,
+      { 'Cache-Control': 'public, max-age=15, s-maxage=30, stale-while-revalidate=60' }
+    );
   } catch (err) {
     console.error('bootstrap error:', err);
     return jsonResponse({ ok: false, error: 'Không thể tải cấu hình hệ thống.' }, 500);

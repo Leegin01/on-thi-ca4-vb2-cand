@@ -27,13 +27,18 @@ export function optionsResponse() {
 }
 
 export async function readJsonBody(request, maxBytes = 2000000) {
+  const contentLength = Number(request.headers.get('content-length') || 0);
+  if (contentLength > maxBytes) {
+    throw new Error('PAYLOAD_TOO_LARGE');
+  }
   const raw = await request.text();
-  if (raw.length > maxBytes) {
+  if (Buffer.byteLength(raw, 'utf8') > maxBytes) {
     throw new Error('PAYLOAD_TOO_LARGE');
   }
   if (!raw.trim()) return {};
   try {
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
     throw new Error('INVALID_JSON');
   }

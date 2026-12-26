@@ -1,17 +1,42 @@
 {
+  "id": "./",
   "name": "Ôn Thi Tổ Hợp CA4 — Văn Bằng 2 Công An Nhân Dân",
   "short_name": "Ôn Thi CA4",
   "description": "Phòng thi mô phỏng chuẩn Bộ Công an: 800 mã đề CA4, Đề tham khảo BCA 6/2026, 451 đề Tự luận đếm từ real-time và 3.000+ câu Trắc nghiệm Lý luận Nhà nước & Pháp luật.",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#071629",
   "theme_color": "#0f2942",
   "lang": "vi",
+  "categories": ["education"],
   "icons": [
     {
       "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23dc2626'/%3E%3Cstop offset='1' stop-color='%23991b1b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='128' height='128' rx='26' fill='%23071629'/%3E%3Crect x='10' y='10' width='108' height='108' rx='20' fill='url(%23g)' stroke='%23f59e0b' stroke-width='5'/%3E%3Ctext x='64' y='78' text-anchor='middle' font-family='Arial,sans-serif' font-weight='900' font-size='44' fill='%23fef08a'%3ECA4%3C/text%3E%3C/svg%3E",
       "sizes": "128x128",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Đề tham khảo BCA 6/2026",
+      "short_name": "Đề 6/2026",
+      "description": "Vào ngay đề tham khảo chuẩn cấu trúc Bộ Công an",
+      "url": "./#home"
+    },
+    {
+      "name": "Luyện Tự luận",
+      "short_name": "Tự luận",
+      "description": "Luyện 451 đề nghị luận xã hội có đếm từ real-time",
+      "url": "./#essay-bank"
+    },
+    {
+      "name": "Kho ôn & Phân tích",
+      "short_name": "Kho ôn",
+      "description": "Flashcard, câu sai và tìm kiếm ngân hàng câu hỏi",
+      "url": "./#smart-hub"
     }
   ]
 }
