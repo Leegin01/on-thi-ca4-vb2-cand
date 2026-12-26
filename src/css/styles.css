@@ -4403,3 +4403,832 @@ html[data-theme="dark"] .form-field select:focus {
 [data-theme="dark"] .network-status-banner {
   background: rgba(146, 64, 14, 0.94);
 }
+
+/* ==================== UNIVERSAL ADAPTIVE MULTI-DEVICE SYSTEM (2026) ==================== */
+
+/* Thin live exam progress strip under exam topbar */
+.exam-progress-strip {
+  width: 100%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.exam-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #fbbf24 0%, #f59e0b 55%, #10b981 100%);
+  transition: width 0.28s var(--apple-spring);
+  will-change: width;
+}
+
+.exam-tools-toggle-btn {
+  display: none;
+}
+
+.mcq-drawer-backdrop,
+.mcq-drawer-handle,
+.btn-drawer-close {
+  display: none;
+}
+
+/* Fluid typography & comfortable scaling across every viewport */
+.hero-copy h1 {
+  font-size: clamp(1.5rem, 2.8vw + 0.6rem, 2.55rem);
+  line-height: 1.22;
+}
+
+.section-heading h2,
+.section-heading h1 {
+  font-size: clamp(1.22rem, 1.5vw + 0.7rem, 1.75rem);
+}
+
+.essay-textarea {
+  min-height: clamp(260px, 46dvh, 520px);
+}
+
+/* Smooth scrolling tables with subtle affordance on narrow devices */
+.table-wrap,
+.admin-table-wrap {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+/* Desktop & Ultrawide (>= 961px): Sticky essay prompt pane while writing long essays */
+@media (min-width: 961px) {
+  .essay-prompt-pane {
+    position: sticky;
+    top: 84px;
+    max-height: calc(100dvh - 102px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+/* Ultrawide & Large Monitors (>= 1536px) */
+@media (min-width: 1536px) {
+  .container {
+    max-width: 1400px;
+    padding: 0 32px;
+  }
+
+  .cards-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .essay-layout {
+    grid-template-columns: 0.92fr 1.32fr;
+    gap: 28px;
+  }
+
+  .mcq-layout {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 28px;
+  }
+}
+
+/* Standard Desktop / Large Tablet Landscape (1025px – 1535px) */
+@media (min-width: 1025px) and (max-width: 1535px) {
+  .container {
+    padding: 0 clamp(18px, 2.2vw, 28px);
+  }
+}
+
+/* Tablets & Foldables Unfolded (601px – 1024px) */
+@media (min-width: 601px) and (max-width: 1024px) {
+  .container {
+    padding: 0 clamp(16px, 2.5vw, 24px);
+  }
+
+  .cards-grid,
+  .feature-grid,
+  .law-handbook-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .study-stats-strip,
+  .calculator-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hero-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .essay-layout {
+    gap: 16px;
+  }
+}
+
+/* Mobile Slide-Up Bottom Sheet Drawer for 60-Question Navigator (<= 960px) */
+@media (max-width: 960px) {
+  .mcq-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 94;
+    background: rgba(6, 19, 38, 0.56);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.24s ease;
+  }
+
+  .mcq-drawer-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .mcq-drawer-backdrop.hidden {
+    display: none !important;
+  }
+
+  .mcq-sidebar {
+    position: fixed !important;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 95;
+    max-height: 82dvh;
+    background: var(--apple-surface, #ffffff);
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -16px 48px rgba(6, 19, 38, 0.28);
+    transform: translate3d(0, 105%, 0);
+    transition: transform 0.3s var(--apple-spring);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  html[data-theme="dark"] .mcq-sidebar {
+    background: #111927;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .mcq-sidebar.drawer-open {
+    transform: translate3d(0, 0, 0);
+  }
+
+  .mcq-sidebar .sidebar-card {
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 16px 20px;
+    max-height: calc(82dvh - 22px);
+  }
+
+  .mcq-drawer-handle {
+    display: block;
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(100, 116, 139, 0.42);
+    margin: 10px auto 4px;
+    flex-shrink: 0;
+  }
+
+  .btn-drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 1px solid var(--apple-hairline-strong, rgba(15, 23, 42, 0.14));
+    background: var(--slate-100, #f1f5f9);
+    color: var(--slate-700, #334155);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  html[data-theme="dark"] .btn-drawer-close {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #e2e8f0;
+  }
+}
+
+/* Mobile Floating Frosted-Glass Bottom Tab Bar (<= 900px, browsing mode only) */
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .mobile-bottom-nav {
+    display: flex;
+    position: fixed;
+    left: max(10px, env(safe-area-inset-left, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+    bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    z-index: 48;
+    align-items: stretch;
+    justify-content: space-around;
+    gap: 2px;
+    padding: 6px;
+    border-radius: 22px;
+    background: rgba(8, 22, 42, 0.88);
+    backdrop-filter: saturate(180%) blur(18px);
+    -webkit-backdrop-filter: saturate(180%) blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 12px 32px rgba(6, 19, 38, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    transition: transform 0.25s var(--apple-spring), opacity 0.2s ease;
+  }
+
+  html[data-theme="dark"] .mobile-bottom-nav {
+    background: rgba(10, 17, 30, 0.92);
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  body.in-exam-mode .mobile-bottom-nav,
+  body.keyboard-open .mobile-bottom-nav,
+  body.keyboard-open .btn-back-to-top {
+    transform: translate3d(0, 140%, 0);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  body:not(.in-exam-mode) .site-footer {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body:not(.in-exam-mode) .btn-back-to-top {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body:not(.in-exam-mode) .toast-container {
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body:not(.in-exam-mode).has-tts .toast-container {
+    bottom: calc(168px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body:not(.in-exam-mode).has-tts .tts-floating-bar {
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mbn-item {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: rgba(226, 232, 240, 0.8);
+    padding: 6px 4px;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-family: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.2s ease, color 0.2s ease, transform 0.16s var(--apple-spring);
+  }
+
+  .mbn-item:active {
+    transform: scale(0.92);
+  }
+
+  .mbn-item.active {
+    background: rgba(251, 191, 36, 0.2);
+    color: #fde68a;
+  }
+
+  .mbn-ico {
+    font-size: 16px;
+    line-height: 1.1;
+  }
+
+  .mbn-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .mbn-badge {
+    position: absolute;
+    top: 3px;
+    right: calc(50% - 20px);
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #dc2626;
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Compact Collapsible Exam Topbar on Phones (<= 720px) */
+@media (max-width: 720px) {
+  .exam-topbar-inner {
+    gap: 8px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    min-height: 52px;
+  }
+
+  .exam-identity {
+    gap: 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .candidate-strip {
+    display: none;
+  }
+
+  .exam-phase-steps {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .exam-phase-steps::-webkit-scrollbar {
+    display: none;
+  }
+
+  .phase-step {
+    font-size: 11px;
+    padding: 4px 8px;
+    flex: 1 1 auto;
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  .step-arrow {
+    display: none;
+  }
+
+  .exam-timer-box {
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  .timer-meta span {
+    display: none;
+  }
+
+  .timer-digits {
+    font-size: 17px;
+  }
+
+  .exam-tools-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 16px;
+  }
+
+  .exam-tools-mini {
+    display: none;
+    order: 4;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 0 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  .exam-topbar.tools-open .exam-tools-mini {
+    display: flex;
+  }
+
+  .essay-pacing-pill {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .essay-pacing-pill > div {
+    margin-left: 0 !important;
+    width: 100%;
+  }
+
+  .mcq-nav-footer {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .mcq-nav-footer .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .editor-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .editor-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .editor-actions .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .question-nav-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+  }
+}
+
+/* Extra-Small Phones & Fold Outer Screens (<= 380px) */
+@media (max-width: 380px) {
+  .container {
+    padding: 0 10px;
+  }
+
+  .brand-text strong {
+    font-size: 12px;
+  }
+
+  .badge {
+    font-size: 10px;
+    padding: 3px 7px;
+  }
+
+  .mbn-label {
+    font-size: 9.5px;
+  }
+
+  .question-nav-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .option-item {
+    font-size: 13.5px;
+    padding: 10px;
+  }
+}
+
+/* Phone Landscape Orientation (short vertical height) */
+@media (max-height: 520px) and (orientation: landscape) {
+  .site-header,
+  .exam-topbar {
+    position: static;
+  }
+
+  .mobile-bottom-nav {
+    display: none !important;
+  }
+
+  body:not(.in-exam-mode) .site-footer {
+    padding-bottom: 24px;
+  }
+
+  .exam-workspace {
+    padding-top: 10px;
+    padding-bottom: 14px;
+  }
+
+  .essay-textarea {
+    min-height: 200px;
+  }
+
+  .mcq-sidebar {
+    max-height: 92dvh;
+  }
+}
+
+@media print {
+  .mobile-bottom-nav,
+  .mobile-nav-toggle,
+  .mobile-tab-dropdown,
+  .mcq-drawer-backdrop,
+  .exam-progress-strip,
+  .btn-drawer-close,
+  .mcq-drawer-handle,
+  .exam-tools-toggle-btn {
+    display: none !important;
+  }
+}
+
+/* ==================== MOBILE DROPDOWN MENUS (REPLACE LONG HORIZONTAL ROWS) ==================== */
+.mobile-nav-toggle {
+  display: none;
+}
+
+.mobile-tab-dropdown {
+  display: none;
+}
+
+/* Top Navbar Dropdown (<= 960px) */
+@media (max-width: 960px) {
+  .header-inner {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: center;
+    position: relative;
+  }
+
+  .brand {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .brand-text {
+    min-width: 0;
+  }
+
+  .brand-text strong {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.18s ease, transform 0.16s var(--apple-spring);
+  }
+
+  .mobile-nav-toggle:active {
+    transform: scale(0.95);
+  }
+
+  .mobile-nav-toggle[aria-expanded="true"] {
+    background: rgba(251, 191, 36, 0.24);
+    border-color: rgba(251, 191, 36, 0.55);
+    color: #fde68a;
+  }
+
+  .site-header .main-nav {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+    z-index: 60;
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: nowrap;
+    overflow: visible;
+    max-height: calc(100dvh - 110px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+    padding: 10px;
+    border-radius: 18px;
+    background: rgba(8, 22, 42, 0.96);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 20px 48px rgba(6, 19, 38, 0.45);
+    animation: viewFadeIn 0.2s var(--apple-spring);
+  }
+
+  .site-header.nav-open .main-nav {
+    display: flex;
+  }
+
+  .site-header .main-nav .nav-btn,
+  .site-header .main-nav .account-nav-pill {
+    width: 100%;
+    justify-content: flex-start;
+    text-align: left;
+    padding: 11px 14px;
+    border-radius: 12px;
+    font-size: 14.5px;
+    white-space: normal;
+  }
+
+  .site-header .main-nav .theme-toggle-btn {
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    margin-top: 4px;
+    padding-top: 12px;
+  }
+}
+
+/* Filter / Category Tab Bars -> Sleek Collapsible Dropdown (<= 720px) */
+@media (max-width: 720px) {
+  .mobile-tab-dropdown {
+    display: block;
+    position: relative;
+    width: 100%;
+    margin-bottom: 12px;
+    z-index: 25;
+  }
+
+  .mobile-tab-dropdown.open {
+    z-index: 55;
+  }
+
+  .mtd-trigger {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 14px;
+    border-radius: 13px;
+    border: 1.5px solid var(--apple-hairline-strong, rgba(15, 23, 42, 0.14));
+    background: var(--apple-surface, #ffffff);
+    color: var(--navy-950, #061326);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(6, 19, 38, 0.06);
+    -webkit-tap-highlight-color: transparent;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  }
+
+  .mtd-trigger:active {
+    transform: scale(0.99);
+  }
+
+  .mobile-tab-dropdown.open .mtd-trigger {
+    border-color: var(--navy-700, #1d4e89);
+    box-shadow: 0 0 0 3px rgba(29, 78, 137, 0.14);
+  }
+
+  .mtd-current {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mtd-caret {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--slate-500, #64748b);
+    transition: transform 0.2s var(--apple-spring);
+  }
+
+  .mobile-tab-dropdown.open .mtd-caret {
+    transform: rotate(180deg);
+  }
+
+  .mtd-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    max-height: min(60dvh, 340px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 6px;
+    border-radius: 14px;
+    background: var(--apple-surface, #ffffff);
+    border: 1px solid var(--apple-hairline-strong, rgba(15, 23, 42, 0.14));
+    box-shadow: 0 18px 42px rgba(6, 19, 38, 0.22);
+    flex-direction: column;
+    gap: 3px;
+    animation: viewFadeIn 0.18s var(--apple-spring);
+  }
+
+  .mobile-tab-dropdown.open .mtd-menu {
+    display: flex;
+  }
+
+  .mtd-option {
+    width: 100%;
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--slate-700, #334155);
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mtd-option.active {
+    background: rgba(12, 35, 64, 0.08);
+    color: var(--navy-950, #061326);
+    font-weight: 700;
+  }
+
+  .mtd-option.active::after {
+    content: "✓";
+    color: var(--navy-700, #1d4e89);
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+
+  html[data-theme="dark"] .mtd-trigger,
+  html[data-theme="dark"] .mtd-menu {
+    background: #141f32;
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #f1f5f9;
+  }
+
+  html[data-theme="dark"] .mtd-option {
+    color: #cbd5e1;
+  }
+
+  html[data-theme="dark"] .mtd-option.active {
+    background: rgba(251, 191, 36, 0.18);
+    color: #fde68a;
+  }
+
+  html[data-theme="dark"] .mtd-option.active::after {
+    color: #fde68a;
+  }
+
+  /* Hide the original horizontal tab bar when mobile dropdown wraps it */
+  .has-mobile-dropdown {
+    display: none !important;
+  }
+
+  /* Exam phase steps: compact dropdown summary instead of horizontal scroll strip */
+  .exam-phase-steps {
+    overflow: visible !important;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .exam-phase-steps:not(.steps-open) .phase-step:not(.active) {
+    display: none;
+  }
+
+  .exam-phase-steps .phase-step.active {
+    width: 100%;
+    justify-content: space-between;
+    padding: 6px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .exam-phase-steps .phase-step.active::after {
+    content: "▾";
+    margin-left: auto;
+    font-size: 11px;
+    opacity: 0.85;
+  }
+
+  .exam-phase-steps.steps-open .phase-step.active::after {
+    content: "▴";
+  }
+
+  .exam-phase-steps.steps-open .phase-step {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 7px 12px;
+    border-radius: 10px;
+  }
+
+  /* Stack history filter inside toolbar cleanly */
+  #history-filter-tabs + .mobile-tab-dropdown,
+  .search-code-group > .mobile-tab-dropdown {
+    margin-bottom: 0;
+  }
+}

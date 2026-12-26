@@ -29,10 +29,10 @@
       }
     } catch (e) {}
   </script>
-  <link rel="preload" as="style" href="css/styles.css?v=20261226-1" />
+  <link rel="preload" as="style" href="css/styles.css?v=20261226-3" />
   <link rel="preload" as="script" href="data/ca4_bank.bundle.js" />
   <link rel="preload" as="script" href="data/exams.js" />
-  <link rel="stylesheet" href="css/styles.css?v=20261226-1" />
+  <link rel="stylesheet" href="css/styles.css?v=20261226-3" />
 </head>
 <body>
   <a href="#main-content" class="skip-link">Chuyển tới nội dung chính</a>
@@ -52,7 +52,11 @@
             <span>Mã bài thi CA4 • Nghị luận XH &amp; Lý luận Nhà nước – Pháp luật</span>
           </div>
         </div>
-        <nav class="main-nav" aria-label="Điều hướng chính">
+        <button type="button" id="btn-mobile-nav-toggle" class="mobile-nav-toggle" aria-expanded="false" aria-controls="main-nav-menu" aria-label="Mở menu điều hướng">
+          <span class="mnt-ico" aria-hidden="true">☰</span>
+          <span class="mnt-text">Menu</span>
+        </button>
+        <nav id="main-nav-menu" class="main-nav" aria-label="Điều hướng chính">
           <button class="nav-btn active" data-view="home">Trang chủ</button>
           <button class="nav-btn" data-view="structure">Cấu trúc BCA</button>
           <button class="nav-btn" data-view="essay-bank">Luyện Tự luận</button>
@@ -107,12 +111,16 @@
             <button id="btn-shortcut-help" class="btn-tool-mini" title="Phím tắt phòng thi (?)">?</button>
             <button id="btn-fullscreen" class="btn-tool-mini" title="Toàn màn hình">⛶</button>
           </div>
+          <button id="btn-exam-tools-toggle" type="button" class="btn-tool-mini exam-tools-toggle-btn" title="Mở/đóng công cụ phòng thi" aria-expanded="false" aria-label="Công cụ phòng thi">⋯</button>
           <div class="timer-meta">
             <span id="timer-label">Thời gian Phần I (Tự luận)</span>
             <strong id="exam-timer" class="timer-digits">60:00</strong>
           </div>
           <button id="btn-exit-exam" class="btn btn-outline-light btn-sm" title="Thoát phòng thi">Thoát</button>
         </div>
+      </div>
+      <div id="exam-progress-strip" class="exam-progress-strip" aria-hidden="true">
+        <div id="exam-progress-fill" class="exam-progress-fill" style="width: 0%;"></div>
       </div>
     </header>
 
@@ -744,11 +752,16 @@
               </div>
             </div>
 
-            <!-- Right Sidebar: Question Navigator -->
-            <aside class="mcq-sidebar">
+            <!-- Right Sidebar: Question Navigator (Becomes slide-up drawer on <= 960px) -->
+            <div id="mcq-drawer-backdrop" class="mcq-drawer-backdrop hidden" aria-hidden="true"></div>
+            <aside class="mcq-sidebar" id="mcq-sidebar-drawer" aria-label="Bảng chọn câu hỏi">
+              <div class="mcq-drawer-handle" aria-hidden="true"></div>
               <div class="sidebar-card">
                 <div class="sidebar-header">
-                  <h3>Bảng câu hỏi (60 câu)</h3>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
+                    <h3>Bảng câu hỏi (60 câu)</h3>
+                    <button type="button" id="btn-close-mcq-drawer" class="btn-drawer-close" aria-label="Đóng bảng câu hỏi">✕</button>
+                  </div>
                   <span class="essay-locked-pill" id="essay-locked-badge">Phần I Tự luận: Đã nộp &amp; Khóa</span>
                 </div>
 
@@ -876,14 +889,37 @@
     <span>🔄 Phiên bản nâng cấp mới của Hệ thống CA4 đã sẵn sàng.</span>
     <button type="button" id="btn-sw-reload" class="btn btn-primary btn-sm">Cập nhật ngay</button>
   </div>
+  <nav id="mobile-bottom-nav" class="mobile-bottom-nav no-print" aria-label="Điều hướng nhanh trên di động">
+    <button type="button" class="mbn-item active" data-view="home">
+      <span class="mbn-ico" aria-hidden="true">🏠</span>
+      <span class="mbn-label">Trang chủ</span>
+    </button>
+    <button type="button" class="mbn-item" data-view="essay-bank">
+      <span class="mbn-ico" aria-hidden="true">✍️</span>
+      <span class="mbn-label">Tự luận</span>
+    </button>
+    <button type="button" class="mbn-item" data-view="topic-practice">
+      <span class="mbn-ico" aria-hidden="true">⚖️</span>
+      <span class="mbn-label">Trắc nghiệm</span>
+    </button>
+    <button type="button" class="mbn-item" data-view="smart-hub">
+      <span class="mbn-ico" aria-hidden="true">🧠</span>
+      <span class="mbn-label">Kho ôn</span>
+      <span id="mobile-mistake-badge" class="mbn-badge hidden">0</span>
+    </button>
+    <button type="button" class="mbn-item" data-view="history">
+      <span class="mbn-ico" aria-hidden="true">📊</span>
+      <span class="mbn-label">Lịch sử</span>
+    </button>
+  </nav>
   <button type="button" id="btn-back-to-top" class="btn-back-to-top no-print hidden" title="Lên đầu trang" aria-label="Lên đầu trang">↑</button>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="data/ca4_bank.bundle.js" defer></script>
   <script src="data/exams.js" defer></script>
-  <script src="js/app.js?v=20261226-1" defer></script>
-  <script src="js/upgrades.js?v=20261226-1" defer></script>
-  <script src="js/auth-sync.js?v=20261226-1" defer></script>
+  <script src="js/app.js?v=20261226-3" defer></script>
+  <script src="js/upgrades.js?v=20261226-3" defer></script>
+  <script src="js/auth-sync.js?v=20261226-3" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', function () {

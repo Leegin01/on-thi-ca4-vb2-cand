@@ -3578,7 +3578,352 @@
       }
     });
 
-    // Smooth Back-to-Top floating button
+    // Adaptive multi-device controller: mobile bottom nav, MCQ slide-up drawer, collapsible exam tools, live progress bar & keyboard detection
+    (function initAdaptiveUI() {
+      const root = document.documentElement;
+      const body = document.body;
+      const bottomNav = $('mobile-bottom-nav');
+      const mobileMistakeBadge = $('mobile-mistake-badge');
+      const navMistakeBadge = $('mistake-nav-badge');
+      const mcqSidebar = $('mcq-sidebar-drawer') || document.querySelector('#view-exam-mcq .mcq-sidebar');
+      const mcqBackdrop = $('mcq-drawer-backdrop');
+      const mcqCloseBtn = $('btn-close-mcq-drawer');
+      const mobileGridBtnEl = $('btn-mobile-jump-grid');
+      const examHeader = $('exam-header');
+      const toolsToggleBtn = $('btn-exam-tools-toggle');
+      const examProgressFill = $('exam-progress-fill');
+
+      const syncDeviceAttr = () => {
+        const w = window.innerWidth || 1280;
+        root.dataset.device = w <= 600 ? 'phone' : w <= 1024 ? 'tablet' : 'desktop';
+        if (w > 960) closeMcqDrawer();
+        if (w > 720 && examHeader) {
+          examHeader.classList.remove('tools-open');
+          if (toolsToggleBtn) toolsToggleBtn.setAttribute('aria-expanded', 'false');
+        }
+      };
+
+      const openMcqDrawer = () => {
+        if (!mcqSidebar || !mcqBackdrop) return;
+        mcqBackdrop.classList.remove('hidden');
+        void mcqBackdrop.offsetWidth;
+        mcqBackdrop.classList.add('open');
+        mcqSidebar.classList.add('drawer-open');
+        body.style.overflow = 'hidden';
+      };
+
+      const closeMcqDrawer = () => {
+        if (!mcqSidebar || !mcqBackdrop) return;
+        mcqSidebar.classList.remove('drawer-open');
+        mcqBackdrop.classList.remove('open');
+        body.style.overflow = '';
+        setTimeout(() => {
+          if (!mcqBackdrop.classList.contains('open')) {
+            mcqBackdrop.classList.add('hidden');
+          }
+        }, 260);
+      };
+
+      if (mobileGridBtnEl && mcqSidebar && mcqBackdrop) {
+        mobileGridBtnEl.addEventListener(
+          'click',
+          (ev) => {
+            if (window.innerWidth <= 960) {
+              ev.stopImmediatePropagation();
+              if (mcqSidebar.classList.contains('drawer-open')) closeMcqDrawer();
+              else openMcqDrawer();
+            }
+          },
+          true
+        );
+      }
+
+      if (mcqCloseBtn) mcqCloseBtn.addEventListener('click', closeMcqDrawer);
+      if (mcqBackdrop) mcqBackdrop.addEventListener('click', closeMcqDrawer);
+      if (mcqSidebar) {
+        mcqSidebar.addEventListener('click', (ev) => {
+          if (window.innerWidth <= 960 && ev.target && ev.target.closest && ev.target.closest('.q-nav-btn, #btn-submit-exam')) {
+            closeMcqDrawer();
+          }
+        });
+      }
+
+      if (toolsToggleBtn && examHeader) {
+        toolsToggleBtn.addEventListener('click', () => {
+          const opened = examHeader.classList.toggle('tools-open');
+          toolsToggleBtn.setAttribute('aria-expanded', opened ? 'true' : 'false');
+        });
+      }
+
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && mcqSidebar && mcqSidebar.classList.contains('drawer-open')) {
+          closeMcqDrawer();
+        }
+      });
+
+      const syncBottomNavActive = (viewName) => {
+        const isExam = viewName === 'exam-essay' || viewName === 'exam-mcq';
+        body.classList.toggle('in-exam-mode', isExam);
+        if (bottomNav) {
+          bottomNav.querySelectorAll('.mbn-item').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.view === viewName);
+          });
+        }
+        if (examHeader && !isExam) {
+          examHeader.classList.remove('tools-open');
+          if (toolsToggleBtn) toolsToggleBtn.setAttribute('aria-expanded', 'false');
+        }
+        if (viewName !== 'exam-mcq') closeMcqDrawer();
+        syncExamProgressBar(viewName);
+      };
+
+      if (bottomNav) {
+        bottomNav.addEventListener('click', (ev) => {
+          const btn = ev.target && ev.target.closest ? ev.target.closest('.mbn-item') : null;
+          if (!btn || !btn.dataset.view) return;
+          B().switchView(btn.dataset.view);
+        });
+      }
+
+      const syncMistakeMirror = () => {
+        if (!mobileMistakeBadge || !navMistakeBadge) return;
+        mobileMistakeBadge.textContent = navMistakeBadge.textContent || '0';
+        mobileMistakeBadge.classList.toggle('hidden', navMistakeBadge.classList.contains('hidden'));
+      };
+
+      const syncExamProgressBar = (viewName) => {
+        if (!examProgressFill) return;
+        const activeView = viewName || (B().state && B().state.currentView) || '';
+        if (activeView === 'exam-essay') {
+          const wf = $('word-progress-fill');
+          examProgressFill.style.width = (wf && wf.style.width) || '0%';
+        } else if (activeView === 'exam-mcq') {
+          const ans = parseInt(($('mcq-answered-count') && $('mcq-answered-count').textContent) || '0', 10) || 0;
+          const tot = parseInt(($('mcq-total-count') && $('mcq-total-count').textContent) || '60', 10) || 60;
+          const pct = Math.max(0, Math.min(100, Math.round((ans / Math.max(1, tot)) * 100)));
+          examProgressFill.style.width = pct + '%';
+          if (mobileGridBtnEl) {
+            mobileGridBtnEl.textContent = `📋 ${ans}/${tot}`;
+          }
+        } else {
+          examProgressFill.style.width = '0%';
+        }
+      };
+
+      document.addEventListener('ca4:view-changed', (ev) => {
+        syncBottomNavActive((ev && ev.detail && ev.detail.viewName) || '');
+      });
+
+      if (typeof MutationObserver !== 'undefined') {
+        const wordFill = $('word-progress-fill');
+        if (wordFill) {
+          new MutationObserver(() => syncExamProgressBar('exam-essay')).observe(wordFill, { attributes: true, attributeFilter: ['style'] });
+        }
+        const ansEl = $('mcq-answered-count');
+        const totEl = $('mcq-total-count');
+        if (ansEl) {
+          new MutationObserver(() => syncExamProgressBar('exam-mcq')).observe(ansEl, { childList: true, characterData: true, subtree: true });
+        }
+        if (totEl) {
+          new MutationObserver(() => syncExamProgressBar('exam-mcq')).observe(totEl, { childList: true, characterData: true, subtree: true });
+        }
+        if (navMistakeBadge) {
+          new MutationObserver(syncMistakeMirror).observe(navMistakeBadge, { attributes: true, childList: true, subtree: true, attributeFilter: ['class'] });
+        }
+      }
+
+      // Detect mobile virtual keyboard open via visualViewport so bottom bar never blocks inputs
+      if (window.visualViewport) {
+        let baseH = window.visualViewport.height;
+        window.addEventListener('orientationchange', () => {
+          setTimeout(() => {
+            baseH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+          }, 250);
+        });
+        const onVvResize = () => {
+          const curH = window.visualViewport.height;
+          if (curH > baseH) baseH = curH;
+          const isPhoneOrTablet = window.innerWidth <= 960;
+          const shrunk = baseH - curH > 140;
+          const el = document.activeElement;
+          const typing = el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+          body.classList.toggle('keyboard-open', Boolean(isPhoneOrTablet && shrunk && typing));
+        };
+        window.visualViewport.addEventListener('resize', onVvResize);
+        document.addEventListener('focusout', () => setTimeout(onVvResize, 120));
+      }
+
+      let rzTimer = null;
+      window.addEventListener('resize', () => {
+        clearTimeout(rzTimer);
+        rzTimer = setTimeout(syncDeviceAttr, 100);
+      });
+
+      syncDeviceAttr();
+      syncMistakeMirror();
+      syncBottomNavActive((B().state && B().state.currentView) || 'home');
+
+      // Mobile Top Navbar Dropdown Toggle (<= 960px)
+      const siteHeader = $('main-header');
+      const mobileNavToggle = $('btn-mobile-nav-toggle');
+      const mainNavMenu = $('main-nav-menu');
+      const closeMobileNav = () => {
+        if (!siteHeader) return;
+        siteHeader.classList.remove('nav-open');
+        if (mobileNavToggle) {
+          mobileNavToggle.setAttribute('aria-expanded', 'false');
+          const ico = mobileNavToggle.querySelector('.mnt-ico');
+          if (ico) ico.textContent = '☰';
+        }
+      };
+      if (mobileNavToggle && siteHeader && mainNavMenu) {
+        mobileNavToggle.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const open = siteHeader.classList.toggle('nav-open');
+          mobileNavToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+          const ico = mobileNavToggle.querySelector('.mnt-ico');
+          if (ico) ico.textContent = open ? '✕' : '☰';
+        });
+        mainNavMenu.addEventListener('click', (ev) => {
+          if (ev.target && ev.target.closest && ev.target.closest('button')) {
+            closeMobileNav();
+          }
+        });
+        document.addEventListener('click', (ev) => {
+          if (siteHeader.classList.contains('nav-open') && ev.target && ev.target.closest && !ev.target.closest('#main-header')) {
+            closeMobileNav();
+          }
+        });
+        document.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape') closeMobileNav();
+        });
+        window.addEventListener('resize', () => {
+          if (window.innerWidth > 960) closeMobileNav();
+        });
+      }
+
+      // Exam phase steps collapsible dropdown on phones (<= 720px)
+      const phaseSteps = document.querySelector('#exam-header .exam-phase-steps');
+      if (phaseSteps) {
+        phaseSteps.addEventListener('click', () => {
+          if (window.innerWidth <= 720) {
+            phaseSteps.classList.toggle('steps-open');
+          }
+        });
+      }
+
+      // Auto-convert long horizontal tab bars (.mcq-filter-tabs / .smart-hub-tabs) into sleek mobile dropdowns
+      const closeAllTabDropdowns = (exceptEl) => {
+        document.querySelectorAll('.mobile-tab-dropdown.open').forEach((dd) => {
+          if (dd !== exceptEl) {
+            dd.classList.remove('open');
+            const tr = dd.querySelector('.mtd-trigger');
+            if (tr) tr.setAttribute('aria-expanded', 'false');
+          }
+        });
+      };
+
+      const syncTabDropdown = (tabBar, dd) => {
+        const btns = Array.from(tabBar.querySelectorAll('.filter-tab')).filter((b) => !b.classList.contains('hidden'));
+        if (btns.length < 3) {
+          tabBar.classList.remove('has-mobile-dropdown');
+          dd.style.display = 'none';
+          return;
+        }
+        tabBar.classList.add('has-mobile-dropdown');
+        dd.style.display = '';
+        const currentEl = dd.querySelector('.mtd-current');
+        const menuEl = dd.querySelector('.mtd-menu');
+        if (!currentEl || !menuEl) return;
+        const activeBtn = btns.find((b) => b.classList.contains('active')) || btns[0];
+        const cleanLabel = (el) => String((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
+        currentEl.textContent = cleanLabel(activeBtn);
+        menuEl.innerHTML = '';
+        btns.forEach((origBtn) => {
+          const opt = document.createElement('button');
+          opt.type = 'button';
+          opt.className = 'mtd-option' + (origBtn === activeBtn ? ' active' : '');
+          opt.textContent = cleanLabel(origBtn);
+          opt.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            dd.classList.remove('open');
+            const tr = dd.querySelector('.mtd-trigger');
+            if (tr) tr.setAttribute('aria-expanded', 'false');
+            origBtn.click();
+            setTimeout(() => syncTabDropdown(tabBar, dd), 0);
+          });
+          menuEl.appendChild(opt);
+        });
+      };
+
+      const enhanceTabBar = (tabBar) => {
+        if (!tabBar || tabBar.dataset.mobileDropdownBound === '1') return;
+        if (tabBar.closest('#main-header')) return;
+        tabBar.dataset.mobileDropdownBound = '1';
+
+        const dd = document.createElement('div');
+        dd.className = 'mobile-tab-dropdown';
+        dd.innerHTML =
+          '<button type="button" class="mtd-trigger" aria-expanded="false">' +
+          '<span class="mtd-current"></span>' +
+          '<span class="mtd-caret" aria-hidden="true">▾</span>' +
+          '</button>' +
+          '<div class="mtd-menu" role="listbox"></div>';
+
+        const trigger = dd.querySelector('.mtd-trigger');
+        trigger.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const willOpen = !dd.classList.contains('open');
+          closeAllTabDropdowns(dd);
+          syncTabDropdown(tabBar, dd);
+          dd.classList.toggle('open', willOpen);
+          trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        });
+
+        tabBar.insertAdjacentElement('afterend', dd);
+        if (tabBar.style && tabBar.style.marginBottom) {
+          dd.style.marginBottom = tabBar.style.marginBottom;
+        }
+        syncTabDropdown(tabBar, dd);
+
+        if (typeof MutationObserver !== 'undefined') {
+          let syncing = false;
+          const mo = new MutationObserver(() => {
+            if (syncing) return;
+            syncing = true;
+            requestAnimationFrame(() => {
+              syncTabDropdown(tabBar, dd);
+              syncing = false;
+            });
+          });
+          mo.observe(tabBar, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+            attributes: true,
+            attributeFilter: ['class']
+          });
+        }
+      };
+
+      const scanAllTabBars = () => {
+        document.querySelectorAll('.mcq-filter-tabs, .smart-hub-tabs').forEach(enhanceTabBar);
+      };
+      scanAllTabBars();
+
+      // Catch dynamically rendered tab bars (e.g. inside Smart Hub / Admin / Essay Bank)
+      if (typeof MutationObserver !== 'undefined') {
+        const docMo = new MutationObserver(() => scanAllTabBars());
+        const mainRoot = document.getElementById('main-content');
+        if (mainRoot) docMo.observe(mainRoot, { childList: true, subtree: true });
+      }
+
+      document.addEventListener('click', () => closeAllTabDropdowns(null));
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') closeAllTabDropdowns(null);
+      });
+    })();
+
     // Smooth Back-to-Top floating button & Mobile jump-to-question-grid
     const mobileGridBtn = $('btn-mobile-jump-grid');
     if (mobileGridBtn) {
