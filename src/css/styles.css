@@ -5235,3 +5235,374 @@ html[data-theme="dark"] .form-field select:focus {
     margin-bottom: 0;
   }
 }
+
+/* ==================== UNIVERSAL ZERO-OVERFLOW & TOUCH POLISH (2026-12-29) ==================== */
+
+/* Balanced headings & zero forced horizontal overflow on any text block */
+h1, h2, .section-heading h2 {
+  text-wrap: balance;
+}
+
+.q-prompt,
+.group-passage-card p,
+.stimulus-box blockquote,
+.prompt-question-box p,
+.opt-text,
+.essay-body,
+.flashcard-prompt,
+.flashcard-answer-box,
+.review-item,
+.history-card,
+.exam-card h3,
+.feature-card p {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+/* Prevent flex/grid children from ever forcing parent wider than viewport */
+.hero-grid > *,
+.essay-layout > *,
+.mcq-layout > *,
+.analytics-grid > *,
+.structure-grid > *,
+.result-hero > *,
+.cards-grid > *,
+.feature-grid > *,
+.law-handbook-grid > *,
+.study-stats-strip > *,
+.daily-progress-group > * {
+  min-width: 0;
+}
+
+/* Remove 300ms tap delay & accidental double-tap zoom on touch controls */
+button,
+a,
+label.mode-toggle,
+.option-item,
+.q-nav-btn,
+.page-btn,
+.filter-tab,
+.mtd-trigger,
+.mtd-option,
+.mbn-item,
+.quick-option-card {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Contain scroll momentum inside floating drawers, modals, and dropdown menus */
+.modal-card,
+.mtd-menu,
+.mcq-sidebar .sidebar-card,
+.site-header .main-nav {
+  overscroll-behavior: contain;
+}
+
+/* Safe responsive grid tracks (never exceed 100% even on 320px Fold outer screens) */
+.cards-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+}
+
+.feature-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+}
+
+.structure-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+}
+
+.analytics-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+}
+
+.law-handbook-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+
+.quick-exam-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+
+/* Better touch visibility & hit area on coarse-pointer (phone/tablet) devices */
+@media (hover: none) and (pointer: coarse) {
+  .opt-elim-btn {
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 12px;
+    opacity: 0.92;
+  }
+
+  .option-item {
+    min-height: 48px;
+  }
+
+  .btn-sm {
+    min-height: 36px;
+    padding: 7px 12px;
+  }
+
+  .mtd-option {
+    min-height: 44px;
+  }
+}
+
+/* Standard & Compact Phones (<= 600px): balanced density, no cramped columns */
+@media (max-width: 600px) {
+  /* Keep 3-up metrics compact on normal phones instead of 3 giant stacked bars */
+  .hero-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px;
+    max-width: 100%;
+  }
+
+  .metric-item {
+    padding: 10px 8px;
+    border-radius: 12px;
+    text-align: center;
+  }
+
+  .metric-item strong {
+    font-size: 14.5px;
+  }
+
+  .metric-item span {
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+
+  /* 2×2 stat cards save vertical scroll space on phones */
+  .study-stats-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .study-stat-card {
+    padding: 12px 13px;
+    border-radius: 14px;
+  }
+
+  .study-stat-card strong {
+    font-size: 17px;
+  }
+
+  .study-stat-card small {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  /* Compact daily goal strip without horizontal squeeze */
+  .daily-progress-group {
+    min-width: 0;
+    width: 100%;
+    gap: 10px;
+  }
+
+  .daily-metric-item {
+    min-width: 0;
+    flex: 1 1 100%;
+  }
+
+  /* Comfortable reading padding on narrow screens */
+  .panel,
+  .essay-prompt-pane,
+  .essay-editor-pane,
+  .mcq-main-pane,
+  .checkin-card,
+  .exam-toolbar-500 {
+    padding: 14px;
+    border-radius: 16px;
+  }
+
+  .question-card {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .q-prompt {
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  /* Crisp full-width banners & toolbars */
+  .resume-draft-banner,
+  .receipt-banner {
+    padding: 14px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .resume-draft-banner .btn,
+  .receipt-banner .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Equal-width tactile flashcard controls */
+  .flashcard-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .flashcard-controls .btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .flashcard-card {
+    min-height: 360px;
+  }
+
+  .flashcard-face {
+    padding: 16px;
+  }
+
+  /* Cleaner result hero & score tiles */
+  .result-hero {
+    padding: 16px;
+    gap: 14px;
+  }
+
+  .score-boxes {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px;
+  }
+
+  .score-tile {
+    padding: 10px 6px;
+  }
+
+  .score-tile strong {
+    font-size: 18px;
+  }
+
+  /* Footer stacks cleanly */
+  .footer-inner {
+    flex-direction: column;
+    gap: 10px;
+    text-align: center;
+  }
+
+  .footer-note {
+    text-align: center;
+  }
+
+  /* Word stats pill row adapts cleanly */
+  .editor-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .word-stats-bar {
+    gap: 6px;
+  }
+
+  .stat-pill {
+    font-size: 12px;
+    padding: 5px 9px;
+  }
+
+  .word-status-badge {
+    text-align: center;
+    justify-content: center;
+  }
+
+  /* Check-in form readability */
+  .checkin-header {
+    padding: 18px 14px;
+  }
+
+  .checkin-header h1 {
+    font-size: 17px;
+  }
+
+  .checkin-body {
+    padding: 14px;
+  }
+
+  .checkin-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .checkin-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Quick exam cards single column for easy thumb tap */
+  .quick-exam-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* Mode toggle wraps cleanly on phones */
+  .mode-toggle {
+    max-width: 100%;
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+}
+
+/* Very Narrow Phones (<= 480px): stack hero checklist badge above text */
+@media (max-width: 480px) {
+  .flow-checklist li {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .flow-badge {
+    width: fit-content;
+  }
+
+  .calculator-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .heatmap-grid {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 4px;
+  }
+}
+
+/* Tiny Outer Screens (<= 360px): stack metrics and score boxes gracefully */
+@media (max-width: 360px) {
+  .hero-metrics,
+  .score-boxes,
+  .study-stats-strip {
+    grid-template-columns: 1fr !important;
+  }
+
+  .flashcard-controls {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Smooth Print Output (hides chrome, keeps crisp readability on A4) */
+@media print {
+  .site-header,
+  .exam-topbar,
+  .site-footer,
+  .toast-container,
+  .tts-floating-bar,
+  .sw-update-banner,
+  .btn-back-to-top,
+  .network-status-banner {
+    display: none !important;
+  }
+
+  body,
+  html {
+    background: #fff !important;
+    color: #0f172a !important;
+  }
+
+  .panel,
+  .essay-review-box,
+  .study-stat-card {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+    break-inside: avoid;
+  }
+}
