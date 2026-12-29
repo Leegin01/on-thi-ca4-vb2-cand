@@ -46,7 +46,7 @@
     // Mistake Bank state
     mistakeShowResolved: false,
     mistakeTopicFilter: 'all',
-    mistakeLimit: 60,
+    mistakeLimit: typeof window !== 'undefined' && window.innerWidth <= 720 ? 20 : 40,
     mistakeDrill: null, // { items, idx, wrongAttempts, shortAttempts, passedCurrent, revealedAnswer, userVal }
     // Flashcard state
     fcDeck: 'bca2026_1000',
@@ -3326,8 +3326,11 @@
       if (openHubBtn) {
         upState.hubTab = openHubBtn.dataset.openHub || 'mistakes';
         upState.mistakeDrill = null;
-        B().switchView('smart-hub');
-        renderSmartHub();
+        if (B().state.currentView === 'smart-hub') {
+          renderSmartHub();
+        } else {
+          B().switchView('smart-hub');
+        }
         return;
       }
 
@@ -3753,6 +3756,7 @@
       }
 
       if (e.target.closest('#fc-card-el') || e.target.closest('#btn-fc-flip')) {
+        if (e.target.closest('[data-star-q]') || e.target.closest('#btn-fc-toggle-opts')) return;
         upState.fcFlipped = !upState.fcFlipped;
         const cardEl = $('fc-card-el');
         if (cardEl) cardEl.classList.toggle('is-flipped', upState.fcFlipped);
@@ -4005,7 +4009,8 @@
       if (B().state.currentView === 'smart-hub') {
         const activeEl = document.activeElement;
         const isTypingInSearch = activeEl && activeEl.id === 'hub-search-input';
-        if (!isTypingInSearch && !upState.mistakeDrill) {
+        const hasOpenDropdown = Boolean(document.querySelector('#view-smart-hub .mobile-tab-dropdown.open'));
+        if (!isTypingInSearch && !hasOpenDropdown && !upState.mistakeDrill) {
           renderSmartHub();
         }
       }
@@ -4392,41 +4397,79 @@
         });
       };
 
-      const syncTabDropdown = (tabBar, dd) => {
-        const btns = Array.from(tabBar.querySelectorAll('.filter-tab')).filter((b) => !b.classList.contains('hidden'));
-        if (btns.length < 3) {
-          tabBar.classList.remove('has-mobile-dropdown');
-          dd.style.display = 'none';
-          return;
-        }
-        tabBar.classList.add('has-mobile-dropdown');
-        dd.style.display = '';
-        const currentEl = dd.querySelector('.mtd-current');
-        const menuEl = dd.querySelector('.mtd-menu');
-        if (!currentEl || !menuEl) return;
-        const activeBtn = btns.find((b) => b.classList.contains('active')) || btns[0];
-        const cleanLabel = (el) => String((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
-        currentEl.textContent = cleanLabel(activeBtn);
-        menuEl.innerHTML = '';
-        btns.forEach((origBtn) => {
-          const opt = document.createElement('button');
-          opt.type = 'button';
-          opt.className = 'mtd-option' + (origBtn === activeBtn ? ' active' : '');
-          opt.textContent = cleanLabel(origBtn);
-          opt.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            dd.classList.remove('open');
-            const tr = dd.querySelector('.mtd-trigger');
-            if (tr) tr.setAttribute('aria-expanded', 'false');
-            origBtn.click();
-            setTimeout(() => syncTabDropdown(tabBar, dd), 0);
-          });
-          menuEl.appendChild(opt);
+      const tabBarObservers = new Map();
+
+      const cleanupDetachedTabObservers = () => {
+        tabBarObservers.forEach((mo, el) => {
+          if (!el || !el.isConnected) {
+            try { mo.disconnect(); } catch {}
+            tabBarObservers.delete(el);
+          }
         });
       };
 
+      const syncTabDropdown = (tabBar, dd) => {
+        if (!tabBar || !dd || !tabBar.isConnected || !dd.isConnected) return;
+        const mo = tabBarObservers.get(tabBar);
+        if (mo) mo.disconnect();
+        try {
+          const btns = Array.from(tabBar.querySelectorAll('.filter-tab')).filter((b) => !b.classList.contains('hidden'));
+          const shouldHave = btns.length >= 3;
+          if (tabBar.classList.contains('has-mobile-dropdown') !== shouldHave) {
+            tabBar.classList.toggle('has-mobile-dropdown', shouldHave);
+          }
+          const targetDisplay = shouldHave ? '' : 'none';
+          if (dd.style.display !== targetDisplay) dd.style.display = targetDisplay;
+          if (!shouldHave) {
+            dd.dataset.sig = '';
+            return;
+          }
+          const currentEl = dd.querySelector('.mtd-current');
+          const menuEl = dd.querySelector('.mtd-menu');
+          if (!currentEl || !menuEl) return;
+          const activeBtn = btns.find((b) => b.classList.contains('active')) || btns[0];
+          const cleanLabel = (el) => String((el && el.textContent) || '').replace(/\s+/g, ' ').trim();
+          const labels = btns.map((b) => cleanLabel(b));
+          const activeIdx = btns.indexOf(activeBtn);
+          const nextSig = `${activeIdx}||${labels.join('||')}`;
+          if (dd.dataset.sig === nextSig) return;
+          dd.dataset.sig = nextSig;
+
+          const activeLabel = labels[activeIdx] || '';
+          if (currentEl.textContent !== activeLabel) currentEl.textContent = activeLabel;
+
+          const frag = document.createDocumentFragment();
+          btns.forEach((origBtn, i) => {
+            const opt = document.createElement('button');
+            opt.type = 'button';
+            opt.className = 'mtd-option' + (i === activeIdx ? ' active' : '');
+            opt.textContent = labels[i];
+            opt.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              dd.classList.remove('open');
+              const tr = dd.querySelector('.mtd-trigger');
+              if (tr) tr.setAttribute('aria-expanded', 'false');
+              if (origBtn !== activeBtn) origBtn.click();
+            });
+            frag.appendChild(opt);
+          });
+          menuEl.textContent = '';
+          menuEl.appendChild(frag);
+        } finally {
+          if (mo && tabBar.isConnected) {
+            mo.observe(tabBar, {
+              childList: true,
+              subtree: true,
+              characterData: true,
+              attributes: true,
+              attributeFilter: ['class']
+            });
+          }
+        }
+      };
+
       const enhanceTabBar = (tabBar) => {
-        if (!tabBar || tabBar.dataset.mobileDropdownBound === '1') return;
+        if (!tabBar || !tabBar.isConnected || tabBar.dataset.mobileDropdownBound === '1') return;
         if (tabBar.closest('#main-header')) return;
         tabBar.dataset.mobileDropdownBound = '1';
 
@@ -4444,7 +4487,7 @@
           ev.stopPropagation();
           const willOpen = !dd.classList.contains('open');
           closeAllTabDropdowns(dd);
-          syncTabDropdown(tabBar, dd);
+          if (willOpen) syncTabDropdown(tabBar, dd);
           dd.classList.toggle('open', willOpen);
           trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
         });
@@ -4453,36 +4496,50 @@
         if (tabBar.style && tabBar.style.marginBottom) {
           dd.style.marginBottom = tabBar.style.marginBottom;
         }
-        syncTabDropdown(tabBar, dd);
 
         if (typeof MutationObserver !== 'undefined') {
-          let syncing = false;
+          let pending = false;
           const mo = new MutationObserver(() => {
-            if (syncing) return;
-            syncing = true;
+            if (!tabBar.isConnected || !dd.isConnected) {
+              mo.disconnect();
+              tabBarObservers.delete(tabBar);
+              return;
+            }
+            if (pending) return;
+            pending = true;
             requestAnimationFrame(() => {
+              pending = false;
               syncTabDropdown(tabBar, dd);
-              syncing = false;
             });
           });
-          mo.observe(tabBar, {
-            childList: true,
-            subtree: true,
-            characterData: true,
-            attributes: true,
-            attributeFilter: ['class']
-          });
+          tabBarObservers.set(tabBar, mo);
         }
+        syncTabDropdown(tabBar, dd);
       };
 
+      let scanScheduled = false;
       const scanAllTabBars = () => {
+        cleanupDetachedTabObservers();
         document.querySelectorAll('.mcq-filter-tabs, .smart-hub-tabs').forEach(enhanceTabBar);
       };
       scanAllTabBars();
 
-      // Catch dynamically rendered tab bars (e.g. inside Smart Hub / Admin / Essay Bank)
+      // Catch dynamically rendered tab bars without feedback loops
       if (typeof MutationObserver !== 'undefined') {
-        const docMo = new MutationObserver(() => scanAllTabBars());
+        const docMo = new MutationObserver((mutations) => {
+          if (scanScheduled) return;
+          const relevant = mutations.some((m) => {
+            const t = m.target;
+            if (t && t.closest && t.closest('.mobile-tab-dropdown')) return false;
+            return true;
+          });
+          if (!relevant) return;
+          scanScheduled = true;
+          requestAnimationFrame(() => {
+            scanScheduled = false;
+            scanAllTabBars();
+          });
+        });
         const mainRoot = document.getElementById('main-content');
         if (mainRoot) docMo.observe(mainRoot, { childList: true, subtree: true });
       }

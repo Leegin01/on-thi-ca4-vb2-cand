@@ -6247,3 +6247,131 @@ html[data-theme="dark"] .gcal-modal-wrap textarea {
     animation: appleSheetOut 0.14s cubic-bezier(0.4, 0, 1, 1) forwards;
   }
 }
+
+/* ==================== iPHONE 11 & MOBILE SMART HUB / ANALYTICS FIXES ==================== */
+body.modal-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: auto;
+}
+
+#modal-backdrop .modal-body {
+  touch-action: pan-y;
+}
+
+/* Prevent iOS Safari 3D preserve-3d hit-testing dead zones on flashcards */
+.flashcard-card {
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-transform-style: preserve-3d;
+  transform-style: preserve-3d;
+}
+
+.flashcard-face {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.flashcard-card:not(.is-flipped) .flashcard-face.is-back {
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.flashcard-card:not(.is-flipped) .flashcard-face.is-front {
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.flashcard-card.is-flipped .flashcard-face.is-front {
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.flashcard-card.is-flipped .flashcard-face.is-back {
+  pointer-events: auto;
+  visibility: visible;
+}
+
+/* Disable WebKit content-visibility hit-test freezes inside dynamic Smart Hub & mobile */
+#smart-hub-stage .review-question-item,
+#smart-hub-stage .panel {
+  content-visibility: visible !important;
+  contain: none !important;
+}
+
+.svg-chart-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+@media (max-width: 768px) {
+  .exam-card,
+  .review-question-item,
+  .history-card,
+  .essay-bank-card {
+    content-visibility: visible !important;
+    contain-intrinsic-size: none !important;
+  }
+
+  #view-smart-hub .section-block,
+  #view-history .section-block {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-tab-dropdown .mtd-trigger {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  .mobile-tab-dropdown .mtd-menu {
+    z-index: 65;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+  }
+
+  .mobile-tab-dropdown .mtd-option {
+    min-height: 44px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .flashcard-scene {
+    margin: 12px 0;
+  }
+
+  .flashcard-card {
+    min-height: 300px;
+  }
+
+  .flashcard-face {
+    padding: 16px;
+  }
+
+  .flashcard-controls {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .flashcard-controls > div {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px !important;
+  }
+
+  .flashcard-controls > div:last-child {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .flashcard-controls .btn {
+    min-height: 44px;
+    width: 100%;
+    justify-content: center;
+    padding: 8px 6px;
+    font-size: 12.5px;
+    text-align: center;
+  }
+}
