@@ -69,13 +69,19 @@
   function showToast(msg) {
     const container = $('toast-container');
     if (!container) return;
+    while (container.children.length >= 3) {
+      container.removeChild(container.firstElementChild);
+    }
     const item = document.createElement('div');
     item.className = 'toast-item';
     item.textContent = msg;
     container.appendChild(item);
     setTimeout(() => {
-      if (item.parentNode) item.parentNode.removeChild(item);
-    }, 2800);
+      item.classList.add('is-leaving');
+      setTimeout(() => {
+        if (item.parentNode) item.parentNode.removeChild(item);
+      }, 200);
+    }, 2600);
   }
 
   function escapeHtml(str) {
@@ -665,10 +671,18 @@
   }
 
   // ==================== MODAL ====================
+  let modalCloseTimer = null;
+  let lastRenderedMcqKey = null;
+
   function showModal(title, bodyHtml, buttons, isWide) {
+    const backdrop = $('modal-backdrop');
+    if (modalCloseTimer) {
+      clearTimeout(modalCloseTimer);
+      modalCloseTimer = null;
+    }
     $('modal-title').textContent = title;
     $('modal-body').innerHTML = bodyHtml;
-    const card = $('modal-backdrop').querySelector('.modal-card');
+    const card = backdrop.querySelector('.modal-card');
     if (card) {
       card.classList.toggle('modal-wide', Boolean(isWide));
     }
@@ -684,15 +698,24 @@
       });
       footer.appendChild(btn);
     });
-    $('modal-backdrop').classList.remove('hidden');
+    backdrop.classList.remove('is-closing');
+    backdrop.classList.remove('hidden');
     document.body.classList.add('modal-open');
     const mb = $('modal-body');
     if (mb) mb.scrollTop = 0;
   }
 
   function hideModal() {
-    $('modal-backdrop').classList.add('hidden');
+    const backdrop = $('modal-backdrop');
+    if (!backdrop || backdrop.classList.contains('hidden')) return;
+    if (modalCloseTimer) clearTimeout(modalCloseTimer);
+    backdrop.classList.add('is-closing');
     document.body.classList.remove('modal-open');
+    modalCloseTimer = setTimeout(() => {
+      modalCloseTimer = null;
+      backdrop.classList.add('hidden');
+      backdrop.classList.remove('is-closing');
+    }, 150);
   }
 
   // ==================== VIEW ROUTER ====================
@@ -733,8 +756,13 @@
 
     const prevView = state.currentView;
     state.currentView = viewName;
-    if (prevView !== viewName && window.scrollY > 16) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (prevView !== viewName) {
+      lastRenderedMcqKey = null;
+      if (window.scrollY > 360) {
+        window.scrollTo(0, 0);
+      } else if (window.scrollY > 16) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     }
 
     if (viewName === 'home') renderExamDirectory();
@@ -1688,7 +1716,10 @@
       `;
     }
 
-    html += `<div class="question-card">`;
+    const curMcqKey = `${state.activeExam ? state.activeExam.id : ''}:${q.id}`;
+    const shouldAnimateQ = curMcqKey !== lastRenderedMcqKey;
+    lastRenderedMcqKey = curMcqKey;
+    html += `<div class="question-card${shouldAnimateQ ? ' is-q-enter' : ''}">`;
     html += `
       <div class="question-meta-row">
         <span class="q-number">Câu ${q.id} / ${state.activeExam.questions.length}</span>
