@@ -6,6 +6,9 @@
   const STORAGE_CANDIDATE_KEY = 'ca4_candidate_profile_v1';
   const STORAGE_SAVED_ESSAYS_KEY = 'ca4_saved_essays_v1';
   const STORAGE_TOPIC_PROGRESS_KEY = 'ca4_topic_progress_v1';
+  const STORAGE_DELETED_EXAMS_KEY = 'ca4_deleted_exams_v1';
+  const STORAGE_DELETED_ESSAYS_KEY = 'ca4_deleted_essays_v1';
+  const STORAGE_HISTORY_CLEARED_KEY = 'ca4_history_cleared_at_v1';
   const EXAMS_PER_PAGE = 12;
 
   function emitCA4Event(name, detail) {
@@ -165,6 +168,8 @@
 
   let historyCache = null;
   let savedEssaysCache = null;
+  let deletedExamsCache = null;
+  let deletedEssaysCache = null;
   let topicProgressCache = null;
   let activeDraftCache = undefined;
   let examSearchCache = null;
@@ -172,6 +177,127 @@
   let draftSaveTimer = null;
   let wordCounterRafId = null;
   let lastWordCounterText = null;
+
+  function toMsSafe(v) {
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    if (typeof v === 'string' && v.trim()) {
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+      const p = new Date(v).getTime();
+      if (Number.isFinite(p)) return p;
+    }
+    return 0;
+  }
+
+  function getExamRecordKey(h) {
+    if (!h || !h.completedAt || !h.examCode) return '';
+    return `${h.completedAt}|${h.examCode}`;
+  }
+
+  function getHistoryClearedAt() {
+    try {
+      return Number(localStorage.getItem(STORAGE_HISTORY_CLEARED_KEY)) || 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  function setHistoryClearedAt(ts) {
+    const val = Math.max(0, Number(ts) || 0);
+    try {
+      if (val > 0) localStorage.setItem(STORAGE_HISTORY_CLEARED_KEY, String(val));
+      else localStorage.removeItem(STORAGE_HISTORY_CLEARED_KEY);
+    } catch (e) {
+      // Ignore
+    }
+    return val;
+  }
+
+  function getDeletedExamsMap() {
+    if (deletedExamsCache) return deletedExamsCache;
+    try {
+      const raw = localStorage.getItem(STORAGE_DELETED_EXAMS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      deletedExamsCache = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (e) {
+      deletedExamsCache = {};
+    }
+    return deletedExamsCache;
+  }
+
+  function persistDeletedExamsMap(map) {
+    const now = Date.now();
+    const ttl = 60 * 24 * 60 * 60 * 1000;
+    const pruned = Object.entries(map || {})
+      .filter(([k, v]) => k && Number(v) > 0 && now - Number(v) <= ttl)
+      .sort((a, b) => Number(b[1]) - Number(a[1]))
+      .slice(0, 300);
+    deletedExamsCache = Object.fromEntries(pruned);
+    try {
+      if (pruned.length) localStorage.setItem(STORAGE_DELETED_EXAMS_KEY, JSON.stringify(deletedExamsCache));
+      else localStorage.removeItem(STORAGE_DELETED_EXAMS_KEY);
+    } catch (e) {
+      // Ignore
+    }
+  }
+
+  function getDeletedEssaysMap() {
+    if (deletedEssaysCache) return deletedEssaysCache;
+    try {
+      const raw = localStorage.getItem(STORAGE_DELETED_ESSAYS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      deletedEssaysCache = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (e) {
+      deletedEssaysCache = {};
+    }
+    return deletedEssaysCache;
+  }
+
+  function persistDeletedEssaysMap(map) {
+    const now = Date.now();
+    const ttl = 60 * 24 * 60 * 60 * 1000;
+    const pruned = Object.entries(map || {})
+      .filter(([k, v]) => k && Number(v) > 0 && now - Number(v) <= ttl)
+      .sort((a, b) => Number(b[1]) - Number(a[1]))
+      .slice(0, 300);
+    deletedEssaysCache = Object.fromEntries(pruned);
+    try {
+      if (pruned.length) localStorage.setItem(STORAGE_DELETED_ESSAYS_KEY, JSON.stringify(deletedEssaysCache));
+      else localStorage.removeItem(STORAGE_DELETED_ESSAYS_KEY);
+    } catch (e) {
+      // Ignore
+    }
+  }
+
+  function filterLiveExams(list) {
+    const clearedAt = getHistoryClearedAt();
+    const delMap = getDeletedExamsMap();
+    return (Array.isArray(list) ? list : []).filter((h) => {
+      if (!h || !h.examCode || !h.completedAt) return false;
+      const effectiveTs = Math.max(toMsSafe(h.completedAt), Number(h.restoredAt) || 0);
+      if (clearedAt > 0 && effectiveTs <= clearedAt) return false;
+      const key = getExamRecordKey(h);
+      const delTs = Number(delMap[key]) || 0;
+      if (delTs > 0 && delTs >= effectiveTs) return false;
+      return true;
+    });
+  }
+
+  function filterLiveEssaysMap(map) {
+    const clearedAt = getHistoryClearedAt();
+    const delMap = getDeletedEssaysMap();
+    const out = {};
+    Object.keys(map || {}).forEach((k) => {
+      const e = map[k];
+      if (!e || typeof e.essayIdx !== 'number') return;
+      const effectiveTs = Math.max(toMsSafe(e.updatedAt), Number(e.restoredAt) || 0);
+      if (clearedAt > 0 && effectiveTs <= clearedAt) return;
+      const delTs = Number(delMap[String(e.essayIdx)]) || 0;
+      if (delTs > 0 && delTs >= effectiveTs) return;
+      out[String(e.essayIdx)] = e;
+    });
+    return out;
+  }
 
   function debounce(fn, waitMs) {
     let t = null;
@@ -189,7 +315,7 @@
     try {
       const raw = localStorage.getItem(STORAGE_HISTORY_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
-      historyCache = Array.isArray(parsed) ? parsed : [];
+      historyCache = filterLiveExams(Array.isArray(parsed) ? parsed : []);
     } catch (e) {
       historyCache = [];
     }
@@ -197,17 +323,18 @@
   }
 
   function persistHistory(list) {
-    historyCache = list;
-    while (list.length > 0) {
+    const cleaned = filterLiveExams(Array.isArray(list) ? list.slice() : []);
+    historyCache = cleaned;
+    while (cleaned.length > 0) {
       try {
-        localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(list));
+        localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(cleaned));
         break;
       } catch (e) {
-        if (list.length === 1) break;
-        list.pop();
+        if (cleaned.length === 1) break;
+        cleaned.pop();
       }
     }
-    if (list.length === 0) {
+    if (cleaned.length === 0) {
       try {
         localStorage.removeItem(STORAGE_HISTORY_KEY);
       } catch (e) {
@@ -218,10 +345,81 @@
   }
 
   function saveHistoryItem(item) {
+    const clearedAt = getHistoryClearedAt();
+    const itemMs = toMsSafe(item.completedAt);
+    if (itemMs <= clearedAt) {
+      item.completedAt = new Date(Math.max(Date.now(), clearedAt + 1)).toISOString();
+    }
+    const key = getExamRecordKey(item);
+    if (key) {
+      const delMap = Object.assign({}, getDeletedExamsMap());
+      if (delMap[key]) {
+        delete delMap[key];
+        persistDeletedExamsMap(delMap);
+      }
+    }
     const list = getHistory().slice();
     list.unshift(item);
     if (list.length > 150) list.length = 150;
     persistHistory(list);
+  }
+
+  function deleteHistoryRecord(keyOrIdx) {
+    const cur = getHistory().slice();
+    let idx = -1;
+    if (typeof keyOrIdx === 'string' && keyOrIdx.includes('|')) {
+      idx = cur.findIndex((h) => getExamRecordKey(h) === keyOrIdx);
+    }
+    if (idx < 0 && typeof keyOrIdx === 'number' && keyOrIdx >= 0 && keyOrIdx < cur.length) {
+      idx = keyOrIdx;
+    }
+    if (idx < 0) return null;
+    const target = cur[idx];
+    const key = getExamRecordKey(target);
+    const effectiveTs = Math.max(toMsSafe(target.completedAt), Number(target.restoredAt) || 0);
+    if (key) {
+      const delMap = Object.assign({}, getDeletedExamsMap());
+      delMap[key] = Math.max(Date.now(), effectiveTs + 1);
+      persistDeletedExamsMap(delMap);
+    }
+    cur.splice(idx, 1);
+    persistHistory(cur);
+    return target;
+  }
+
+  function deleteSavedEssayRecord(essayIdx) {
+    const key = String(essayIdx);
+    const map = Object.assign({}, getSavedEssaysMap());
+    const target = map[key];
+    if (!target) return null;
+    const effectiveTs = Math.max(toMsSafe(target.updatedAt), Number(target.restoredAt) || 0);
+    const delMap = Object.assign({}, getDeletedEssaysMap());
+    delMap[key] = Math.max(Date.now(), effectiveTs + 1);
+    persistDeletedEssaysMap(delMap);
+    delete map[key];
+    savedEssaysCache = map;
+    try {
+      if (Object.keys(map).length) localStorage.setItem(STORAGE_SAVED_ESSAYS_KEY, JSON.stringify(map));
+      else localStorage.removeItem(STORAGE_SAVED_ESSAYS_KEY);
+    } catch (e) {
+      // Ignore
+    }
+    updateHistoryCountBadge();
+    return target;
+  }
+
+  function clearAllHistoryAndEssays() {
+    const nextClearedAt = Math.max(Date.now(), getHistoryClearedAt() + 1);
+    setHistoryClearedAt(nextClearedAt);
+    historyCache = [];
+    savedEssaysCache = {};
+    try {
+      localStorage.removeItem(STORAGE_HISTORY_KEY);
+      localStorage.removeItem(STORAGE_SAVED_ESSAYS_KEY);
+    } catch (e) {
+      // Ignore
+    }
+    updateHistoryCountBadge();
   }
 
   function updateHistoryCountBadge() {
@@ -234,7 +432,7 @@
     try {
       const raw = localStorage.getItem(STORAGE_SAVED_ESSAYS_KEY);
       const parsed = raw ? JSON.parse(raw) : {};
-      savedEssaysCache = parsed && typeof parsed === 'object' ? parsed : {};
+      savedEssaysCache = parsed && typeof parsed === 'object' ? filterLiveEssaysMap(parsed) : {};
     } catch (e) {
       savedEssaysCache = {};
     }
@@ -246,21 +444,30 @@
     return Object.keys(map)
       .map((k) => map[k])
       .filter((item) => item && typeof item.essayIdx === 'number')
-      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      .sort((a, b) => toMsSafe(b.updatedAt) - toMsSafe(a.updatedAt));
   }
 
   function saveStandaloneEssayRecord(essayIdx, text, words) {
     const essay = (window.CA4_ESSAY_BANK || [])[essayIdx];
     if (!essay) return null;
+    const clearedAt = getHistoryClearedAt();
+    const delMap = Object.assign({}, getDeletedEssaysMap());
+    const key = String(essayIdx);
+    const prevDel = Number(delMap[key]) || 0;
+    if (prevDel) {
+      delete delMap[key];
+      persistDeletedEssaysMap(delMap);
+    }
+    const updatedMs = Math.max(Date.now(), clearedAt + 1, prevDel + 1);
     const map = Object.assign({}, getSavedEssaysMap());
     const record = {
       essayIdx: essayIdx,
       title: essay.title,
       text: String(text || ''),
       wordCount: typeof words === 'number' ? words : countVietnameseWords(text || ''),
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date(updatedMs).toISOString()
     };
-    map[String(essayIdx)] = record;
+    map[key] = record;
     savedEssaysCache = map;
     try {
       localStorage.setItem(STORAGE_SAVED_ESSAYS_KEY, JSON.stringify(map));
@@ -2896,9 +3103,10 @@
                   <strong>Số từ đã viết:</strong> ${s.wordCount} / 500 từ tối thiểu
                   ${s.wordCount >= 500 ? '<span class="badge badge-emerald" style="margin-left:6px;">Đạt chuẩn độ dài</span>' : '<span class="badge badge-crimson" style="margin-left:6px;">Chưa đủ 500 từ</span>'}
                 </p>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <div class="history-card-actions">
                   <button class="btn btn-primary btn-sm" data-view-essay-solution="${s.essayIdx}">Xem bài đã lưu &amp; Đáp án chi tiết</button>
                   <button class="btn btn-outline btn-sm" data-practice-essay="${s.essayIdx}">Mở viết tiếp bài này</button>
+                  <button class="btn btn-outline-danger btn-sm" data-delete-saved-essay="${s.essayIdx}">Xóa</button>
                 </div>
               </div>
             `;
@@ -2928,11 +3136,11 @@
                   <strong>Trắc nghiệm:</strong> ${h.mcqCorrect}/${h.mcqTotal} câu đúng (<strong>${Number(h.mcqScore).toFixed(2)}/70đ</strong>) &nbsp;|&nbsp;
                   <strong>Tự luận:</strong> ${h.essayWordCount} từ${rubricBadge}
                 </p>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <div class="history-card-actions">
                   <button class="btn btn-primary btn-sm" data-view-history-full="${origIdx}">Xem lại Trắc nghiệm &amp; Tự luận (Đầy đủ đáp án)</button>
                   <button class="btn btn-outline btn-sm" data-view-history-essay="${origIdx}">Mở nhanh Đáp án Tự luận</button>
                   ${h.examId ? `<button class="btn btn-outline btn-sm" data-start-exam="${escapeHtml(h.examId)}">Thi lại mã đề này</button>` : ''}
-                  <button class="btn btn-outline-danger btn-sm" data-delete-history="${origIdx}">Xóa</button>
+                  <button class="btn btn-outline-danger btn-sm" data-delete-history="${origIdx}" data-delete-history-key="${escapeHtml(getExamRecordKey(h))}">Xóa</button>
                 </div>
               </div>
             `;
@@ -2997,29 +3205,70 @@
         return;
       }
 
+      const delEssayBtn = e.target.closest('[data-delete-saved-essay]');
+      if (delEssayBtn) {
+        const essayIdx = parseInt(delEssayBtn.dataset.deleteSavedEssay, 10);
+        const target = getSavedEssaysMap()[String(essayIdx)];
+        if (target) {
+          showModal(
+            'Xóa bài Tự luận đã lưu?',
+            `<p>Bạn có chắc muốn xóa bài viết <strong>Đề #${String(essayIdx + 1).padStart(3, '0')} — ${escapeHtml(target.title || '')}</strong>? Thay đổi sẽ được đồng bộ trên mọi thiết bị.</p>`,
+            [
+              { label: 'Hủy', className: 'btn btn-outline' },
+              {
+                label: 'Xóa bài viết',
+                className: 'btn btn-danger',
+                onClick: () => {
+                  const deleted = deleteSavedEssayRecord(essayIdx);
+                  if (deleted) {
+                    renderHistoryView();
+                    emitCA4Event('ca4:data-synced', { viewName: state.currentView });
+                    emitCA4Event('ca4:study-updated', { source: 'essay-delete', immediate: true });
+                    showToast(`Đã xóa bài Tự luận #${String(essayIdx + 1).padStart(3, '0')}.`);
+                  } else {
+                    showToast('Bài viết không còn tồn tại.');
+                  }
+                }
+              }
+            ]
+          );
+        }
+        return;
+      }
+
       const delHistBtn = e.target.closest('[data-delete-history]');
       if (delHistBtn) {
         const idx = parseInt(delHistBtn.dataset.deleteHistory, 10);
+        const recKey = delHistBtn.dataset.deleteHistoryKey || '';
         const list = getHistory().slice();
-        if (idx >= 0 && idx < list.length) {
-          const targetCode = (list[idx] && list[idx].examCode) || 'lượt thi này';
-          showModal('Xóa lượt thi?', `<p>Bạn có chắc muốn xóa lịch sử bài thi <strong>${escapeHtml(targetCode)}</strong>?</p>`, [
-            { label: 'Hủy', className: 'btn btn-outline' },
-            {
-              label: 'Xóa',
-              className: 'btn btn-danger',
-              onClick: () => {
-                const cur = getHistory().slice();
-                if (idx >= 0 && idx < cur.length) {
-                  cur.splice(idx, 1);
-                  persistHistory(cur);
-                  renderHistoryView();
-                  emitCA4Event('ca4:study-updated', { source: 'history' });
-                  showToast(`Đã xóa lịch sử ${targetCode}.`);
+        const found = (recKey && list.find((item) => getExamRecordKey(item) === recKey)) || list[idx];
+        if (found) {
+          const targetCode = found.examCode || 'lượt thi này';
+          const stableKey = getExamRecordKey(found) || recKey;
+          showModal(
+            'Xóa lượt thi?',
+            `<p>Bạn có chắc muốn xóa lịch sử bài thi <strong>${escapeHtml(targetCode)}</strong>? Thay đổi sẽ được đồng bộ trên mọi thiết bị.</p>`,
+            [
+              { label: 'Hủy', className: 'btn btn-outline' },
+              {
+                label: 'Xóa',
+                className: 'btn btn-danger',
+                onClick: () => {
+                  const deleted = deleteHistoryRecord(stableKey || idx);
+                  if (deleted) {
+                    renderHistoryView();
+                    renderExamDirectory();
+                    emitCA4Event('ca4:data-synced', { viewName: state.currentView });
+                    emitCA4Event('ca4:study-updated', { source: 'history-delete', immediate: true });
+                    showToast(`Đã xóa lịch sử ${targetCode}.`);
+                  } else {
+                    renderHistoryView();
+                    showToast('Lượt thi này đã được xóa trước đó.');
+                  }
                 }
               }
-            }
-          ]);
+            ]
+          );
         }
         return;
       }
@@ -3439,32 +3688,48 @@
             const parsed = JSON.parse(String(reader.result || '{}'));
             let addedExams = 0;
             let addedEssays = 0;
+            const restoreTs = Math.max(Date.now(), getHistoryClearedAt() + 1);
             if (Array.isArray(parsed.fullExams)) {
               const cur = getHistory().slice();
-              const seen = new Set(cur.map((h) => `${h.completedAt}|${h.examCode}`));
+              const seen = new Set(cur.map((h) => getExamRecordKey(h)));
+              const delMap = Object.assign({}, getDeletedExamsMap());
+              let delChanged = false;
               parsed.fullExams.forEach((h) => {
                 if (!h || !h.examCode || !h.completedAt) return;
-                const key = `${h.completedAt}|${h.examCode}`;
+                const key = getExamRecordKey(h);
+                if (delMap[key]) {
+                  delete delMap[key];
+                  delChanged = true;
+                }
                 if (!seen.has(key)) {
                   seen.add(key);
-                  cur.push(h);
+                  const copy = Object.assign({}, h, { restoredAt: restoreTs });
+                  cur.push(copy);
                   addedExams++;
                 }
               });
-              cur.sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+              if (delChanged) persistDeletedExamsMap(delMap);
+              cur.sort((a, b) => toMsSafe(b.completedAt) - toMsSafe(a.completedAt));
               persistHistory(cur);
             }
             if (Array.isArray(parsed.savedEssays)) {
               const map = Object.assign({}, getSavedEssaysMap());
+              const delEssayMap = Object.assign({}, getDeletedEssaysMap());
+              let delEssayChanged = false;
               parsed.savedEssays.forEach((s) => {
                 if (!s || typeof s.essayIdx !== 'number' || !s.text) return;
                 const k = String(s.essayIdx);
+                if (delEssayMap[k]) {
+                  delete delEssayMap[k];
+                  delEssayChanged = true;
+                }
                 const prev = map[k];
-                if (!prev || new Date(s.updatedAt || 0) > new Date(prev.updatedAt || 0)) {
-                  map[k] = s;
+                if (!prev || toMsSafe(s.updatedAt) > toMsSafe(prev.updatedAt)) {
+                  map[k] = Object.assign({}, s, { restoredAt: restoreTs });
                   addedEssays++;
                 }
               });
+              if (delEssayChanged) persistDeletedEssaysMap(delEssayMap);
               savedEssaysCache = map;
               localStorage.setItem(STORAGE_SAVED_ESSAYS_KEY, JSON.stringify(map));
               updateHistoryCountBadge();
@@ -3478,6 +3743,8 @@
             }
             renderHistoryView();
             renderExamDirectory();
+            emitCA4Event('ca4:data-synced', { viewName: state.currentView });
+            emitCA4Event('ca4:study-updated', { source: 'import', immediate: true });
             showToast(`Đã khôi phục +${addedExams} lượt thi, +${addedEssays} bài Tự luận & toàn bộ dữ liệu ôn tập.`);
           } catch (err) {
             showToast('File JSON sao lưu không hợp lệ.');
@@ -3507,23 +3774,31 @@
     }
 
     $('btn-clear-history').addEventListener('click', () => {
-      showModal('Xóa lịch sử thi?', '<p>Thao tác này sẽ xóa toàn bộ lịch sử bài đã nộp lưu trên trình duyệt.</p>', [
-        { label: 'Hủy', className: 'btn btn-outline' },
-        {
-          label: 'Xóa tất cả',
-          className: 'btn btn-danger',
-          onClick: () => {
-            historyCache = [];
-            savedEssaysCache = {};
-            localStorage.removeItem(STORAGE_HISTORY_KEY);
-            localStorage.removeItem(STORAGE_SAVED_ESSAYS_KEY);
-            updateHistoryCountBadge();
-            renderHistoryView();
-            emitCA4Event('ca4:study-updated', { source: 'history' });
-            showToast('Đã xóa toàn bộ lịch sử bài thi.');
+      const exCnt = getHistory().length;
+      const esCnt = getSavedEssaysList().length;
+      if (!exCnt && !esCnt) {
+        showToast('Chưa có lịch sử bài thi hoặc bài Tự luận nào để xóa.');
+        return;
+      }
+      showModal(
+        'Xóa toàn bộ lịch sử thi & bài viết?',
+        `<p>Thao tác này sẽ xóa <strong>${exCnt} lượt thi</strong> và <strong>${esCnt} bài Tự luận đã lưu</strong> trên thiết bị này <strong>và đồng bộ xóa trên đám mây</strong>.</p>`,
+        [
+          { label: 'Hủy', className: 'btn btn-outline' },
+          {
+            label: 'Xóa tất cả',
+            className: 'btn btn-danger',
+            onClick: () => {
+              clearAllHistoryAndEssays();
+              renderHistoryView();
+              renderExamDirectory();
+              emitCA4Event('ca4:data-synced', { viewName: state.currentView });
+              emitCA4Event('ca4:study-updated', { source: 'history-clear', immediate: true });
+              showToast('Đã xóa toàn bộ lịch sử bài thi & bài Tự luận.');
+            }
           }
-        }
-      ]);
+        ]
+      );
     });
 
     window.addEventListener('beforeunload', (e) => {
@@ -3611,6 +3886,8 @@
   function invalidateCaches() {
     historyCache = null;
     savedEssaysCache = null;
+    deletedExamsCache = null;
+    deletedEssaysCache = null;
     topicProgressCache = null;
     activeDraftCache = undefined;
     lastWordCounterText = null;
@@ -3623,6 +3900,16 @@
       getHistory: getHistory,
       persistHistory: persistHistory,
       saveHistoryItem: saveHistoryItem,
+      deleteHistoryRecord: deleteHistoryRecord,
+      deleteSavedEssayRecord: deleteSavedEssayRecord,
+      clearAllHistoryAndEssays: clearAllHistoryAndEssays,
+      getDeletedExamsMap: getDeletedExamsMap,
+      persistDeletedExamsMap: persistDeletedExamsMap,
+      getDeletedEssaysMap: getDeletedEssaysMap,
+      persistDeletedEssaysMap: persistDeletedEssaysMap,
+      getHistoryClearedAt: getHistoryClearedAt,
+      setHistoryClearedAt: setHistoryClearedAt,
+      getExamRecordKey: getExamRecordKey,
       getSavedEssaysMap: getSavedEssaysMap,
       getSavedEssaysList: getSavedEssaysList,
       getTopicProgressMap: getTopicProgressMap,

@@ -153,8 +153,49 @@ export async function appendAuditLog(redis, actor, action, target, detail) {
 export function mergeUserData(serverRaw, clientRaw) {
   const s = serverRaw && typeof serverRaw === 'object' ? serverRaw : {};
   const c = clientRaw && typeof clientRaw === 'object' ? clientRaw : {};
+  const now = Date.now();
+  const maxAllowedTs = now + 60 * 1000;
+  const TOMBSTONE_TTL_MS = 60 * 24 * 60 * 60 * 1000;
 
-  // Merge fullExams by completedAt|examCode, preserving newest essayRubric
+  const toMs = (v) => {
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    if (typeof v === 'string' && v.trim()) {
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+      const p = new Date(v).getTime();
+      if (Number.isFinite(p)) return p;
+    }
+    return 0;
+  };
+
+  const clampTs = (v) => {
+    const t = toMs(v);
+    if (t <= 0) return 0;
+    return Math.min(t, maxAllowedTs);
+  };
+
+  const mergeTombstoneMap = (a, b) => {
+    const out = {};
+    const add = (src) => {
+      if (!src || typeof src !== 'object' || Array.isArray(src)) return;
+      Object.entries(src).forEach(([k, v]) => {
+        if (!k) return;
+        const ts = clampTs(v);
+        if (!ts || now - ts > TOMBSTONE_TTL_MS) return;
+        if (!out[k] || ts > out[k]) out[k] = ts;
+      });
+    };
+    add(a);
+    add(b);
+    const entries = Object.entries(out).sort((x, y) => y[1] - x[1]).slice(0, 300);
+    return Object.fromEntries(entries);
+  };
+
+  const deletedExams = mergeTombstoneMap(s.deletedExams, c.deletedExams);
+  const deletedEssays = mergeTombstoneMap(s.deletedEssays, c.deletedEssays);
+  const historyClearedAt = Math.max(clampTs(s.historyClearedAt), clampTs(c.historyClearedAt));
+
+  // Merge fullExams by completedAt|examCode, preserving newest essayRubric & enforcing tombstones
   const examMap = new Map();
   const upsertExam = (h) => {
     if (!h || !h.examCode || !h.completedAt) return;
@@ -167,31 +208,49 @@ export function mergeUserData(serverRaw, clientRaw) {
     const prevRubTs = (prev.essayRubric && Number(prev.essayRubric.updatedAt)) || (prev.essayRubric ? 1 : 0);
     const nextRubTs = (h.essayRubric && Number(h.essayRubric.updatedAt)) || (h.essayRubric ? 1 : 0);
     const mergedRubric = nextRubTs >= prevRubTs ? (h.essayRubric || prev.essayRubric) : prev.essayRubric;
+    const mergedRestored = Math.max(clampTs(prev.restoredAt), clampTs(h.restoredAt));
     examMap.set(key, {
       ...prev,
       ...h,
+      restoredAt: mergedRestored || undefined,
       essayRubric: mergedRubric || undefined
     });
   };
   (Array.isArray(s.fullExams) ? s.fullExams : []).forEach(upsertExam);
   (Array.isArray(c.fullExams) ? c.fullExams : []).forEach(upsertExam);
   const fullExams = Array.from(examMap.values())
-    .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt))
+    .filter((h) => {
+      const key = `${h.completedAt}|${h.examCode}`;
+      const effectiveTs = Math.max(toMs(h.completedAt), clampTs(h.restoredAt));
+      if (historyClearedAt > 0 && effectiveTs <= historyClearedAt) return false;
+      const delTs = deletedExams[key] || 0;
+      if (delTs > 0 && delTs >= effectiveTs) return false;
+      return true;
+    })
+    .sort((a, b) => toMs(b.completedAt) - toMs(a.completedAt))
     .slice(0, 150);
 
-  // Merge savedEssays by essayIdx keeping newest updatedAt
+  // Merge savedEssays by essayIdx keeping newest updatedAt & enforcing tombstones
   const essayMap = new Map();
-  (Array.isArray(s.savedEssays) ? s.savedEssays : []).forEach((e) => {
-    if (e && typeof e.essayIdx === 'number') essayMap.set(e.essayIdx, e);
-  });
-  (Array.isArray(c.savedEssays) ? c.savedEssays : []).forEach((e) => {
+  const upsertEssay = (e) => {
     if (!e || typeof e.essayIdx !== 'number') return;
     const prev = essayMap.get(e.essayIdx);
-    if (!prev || new Date(e.updatedAt || 0) >= new Date(prev.updatedAt || 0)) {
+    const prevTs = prev ? Math.max(toMs(prev.updatedAt), clampTs(prev.restoredAt)) : 0;
+    const nextTs = Math.max(toMs(e.updatedAt), clampTs(e.restoredAt));
+    if (!prev || nextTs >= prevTs) {
       essayMap.set(e.essayIdx, e);
     }
+  };
+  (Array.isArray(s.savedEssays) ? s.savedEssays : []).forEach(upsertEssay);
+  (Array.isArray(c.savedEssays) ? c.savedEssays : []).forEach(upsertEssay);
+  const savedEssays = Array.from(essayMap.values()).filter((e) => {
+    const key = String(e.essayIdx);
+    const effectiveTs = Math.max(toMs(e.updatedAt), clampTs(e.restoredAt));
+    if (historyClearedAt > 0 && effectiveTs <= historyClearedAt) return false;
+    const delTs = deletedEssays[key] || 0;
+    if (delTs > 0 && delTs >= effectiveTs) return false;
+    return true;
   });
-  const savedEssays = Array.from(essayMap.values());
 
   // Merge topicProgress keeping newest updatedAt
   const topicProgress = { ...(s.topicProgress || {}) };
@@ -293,6 +352,9 @@ export function mergeUserData(serverRaw, clientRaw) {
     candidate: c.candidate || s.candidate || null,
     fullExams,
     savedEssays,
+    deletedExams,
+    deletedEssays,
+    historyClearedAt,
     topicProgress,
     activeDraft,
     draftClearedAt: Math.max(Number(s.draftClearedAt) || 0, Number(c.draftClearedAt) || 0),

@@ -22,6 +22,7 @@
     leaderboard: [],
     syncStatus: 'idle', // 'idle' | 'syncing' | 'synced' | 'offline' | 'error'
     lastSyncAt: 0,
+    lastSyncError: '',
     syncDirty: false,
     syncInFlight: false,
     syncQueued: false,
@@ -34,6 +35,7 @@
 
   let syncTimer = null;
   let periodicTimer = null;
+  let localChangeSeq = 0;
 
   function B() {
     return window.CA4_BRIDGE;
@@ -157,6 +159,7 @@
 
   function setDirtyFlag(val) {
     authState.syncDirty = Boolean(val);
+    if (val) localChangeSeq++;
     try {
       if (val) localStorage.setItem(STORAGE_SYNC_DIRTY_KEY, '1');
       else localStorage.removeItem(STORAGE_SYNC_DIRTY_KEY);
@@ -189,12 +192,10 @@
     const activeEl = document.activeElement;
     if (activeEl && (activeEl.id === 'essay-textarea' || activeEl.id === 'short-answer-input')) return;
     if (d.examPhase === 'mcq' && st.currentView === 'exam-mcq' && d.answers) {
-      const remoteAnsCount = Object.keys(d.answers).length;
-      const localAnsCount = Object.keys(st.answers || {}).length;
-      if (remoteAnsCount !== localAnsCount || JSON.stringify(d.answers) !== JSON.stringify(st.answers)) {
-        st.answers = Object.assign({}, st.answers, d.answers);
-        if (d.flagged) st.flagged = Object.assign({}, st.flagged, d.flagged);
-        if (d.eliminated) st.eliminated = Object.assign({}, st.eliminated, d.eliminated);
+      if (JSON.stringify(d.answers) !== JSON.stringify(st.answers) || JSON.stringify(d.flagged || {}) !== JSON.stringify(st.flagged || {})) {
+        st.answers = Object.assign({}, d.answers);
+        st.flagged = d.flagged ? Object.assign({}, d.flagged) : {};
+        st.eliminated = d.eliminated ? Object.assign({}, d.eliminated) : {};
         if (typeof B().renderMcqPhase === 'function') B().renderMcqPhase();
         B().showToast('🔄 Đã đồng bộ câu trả lời mới từ phiên khác.');
       }
@@ -284,6 +285,9 @@
     'ca4_exam_history_v1',
     'ca4_active_draft_v1',
     'ca4_saved_essays_v1',
+    'ca4_deleted_exams_v1',
+    'ca4_deleted_essays_v1',
+    'ca4_history_cleared_at_v1',
     'ca4_topic_progress_v1',
     'ca4_flashcard_progress_v1',
     'ca4_resolved_mistakes_v1',
@@ -374,6 +378,9 @@
       candidate: B().state.candidate,
       fullExams: B().getHistory(),
       savedEssays: B().getSavedEssaysList(),
+      deletedExams: typeof B().getDeletedExamsMap === 'function' ? B().getDeletedExamsMap() : {},
+      deletedEssays: typeof B().getDeletedEssaysMap === 'function' ? B().getDeletedEssaysMap() : {},
+      historyClearedAt: typeof B().getHistoryClearedAt === 'function' ? B().getHistoryClearedAt() : 0,
       topicProgress: B().getTopicProgressMap(),
       activeDraft: getActiveDraftSafe(),
       clearDraft: !getActiveDraftSafe(),
@@ -393,25 +400,62 @@
     };
   }
 
-  function applyCloudSnapshot(serverData) {
+  function mergeLocalAndServerTombstones(localMap, serverMap) {
+    const out = {};
+    const add = (src) => {
+      if (!src || typeof src !== 'object' || Array.isArray(src)) return;
+      Object.entries(src).forEach(([k, v]) => {
+        const ts = Number(v) || 0;
+        if (k && ts > 0 && (!out[k] || ts > out[k])) out[k] = ts;
+      });
+    };
+    add(localMap);
+    add(serverMap);
+    return out;
+  }
+
+  function applyCloudSnapshot(serverData, options) {
     if (!serverData || typeof serverData !== 'object') return;
+    const skipContent = Boolean(options && options.skipContentIfDirty);
     if (serverData.version) localStorage.setItem('ca4_sync_version_v1', String(serverData.version));
+
+    // Merge tombstones first so deletions from any device are enforced immediately
+    const localCleared = typeof B().getHistoryClearedAt === 'function' ? B().getHistoryClearedAt() : 0;
+    const serverCleared = Number(serverData.historyClearedAt) || 0;
+    if (typeof B().setHistoryClearedAt === 'function') {
+      B().setHistoryClearedAt(Math.max(localCleared, serverCleared));
+    }
+    if (typeof B().persistDeletedExamsMap === 'function') {
+      B().persistDeletedExamsMap(mergeLocalAndServerTombstones(B().getDeletedExamsMap(), serverData.deletedExams));
+    }
+    if (typeof B().persistDeletedEssaysMap === 'function') {
+      B().persistDeletedEssaysMap(mergeLocalAndServerTombstones(B().getDeletedEssaysMap(), serverData.deletedEssays));
+    }
 
     if (serverData.candidate && serverData.candidate.name) {
       B().state.candidate = Object.assign({}, B().state.candidate, serverData.candidate);
       saveCandidateSafe();
     }
 
-    if (Array.isArray(serverData.fullExams)) {
-      B().persistHistory(serverData.fullExams);
-    }
+    if (!skipContent) {
+      if (Array.isArray(serverData.fullExams)) {
+        B().persistHistory(serverData.fullExams);
+      }
 
-    if (Array.isArray(serverData.savedEssays)) {
-      const map = {};
-      serverData.savedEssays.forEach((e) => {
-        if (e && typeof e.essayIdx === 'number') map[String(e.essayIdx)] = e;
-      });
-      writeLS('ca4_saved_essays_v1', map);
+      if (Array.isArray(serverData.savedEssays)) {
+        const map = {};
+        serverData.savedEssays.forEach((e) => {
+          if (e && typeof e.essayIdx === 'number') map[String(e.essayIdx)] = e;
+        });
+        if (Object.keys(map).length) writeLS('ca4_saved_essays_v1', map);
+        else {
+          try {
+            localStorage.removeItem('ca4_saved_essays_v1');
+          } catch {
+            // Ignore
+          }
+        }
+      }
     }
 
     if (serverData.topicProgress && typeof serverData.topicProgress === 'object') {
@@ -419,13 +463,15 @@
     }
 
     // Active draft sync across devices/tabs
-    const localDraft = getActiveDraftSafe();
-    const serverDraft = serverData.activeDraft;
-    const clearedAt = Number(serverData.draftClearedAt) || 0;
-    if (serverDraft && (!localDraft || (serverDraft.savedAt || 0) > (localDraft.savedAt || 0))) {
-      writeLS('ca4_active_draft_v1', serverDraft);
-    } else if (!serverDraft && localDraft && clearedAt > (localDraft.savedAt || 0)) {
-      localStorage.removeItem('ca4_active_draft_v1');
+    if (!skipContent) {
+      const localDraft = getActiveDraftSafe();
+      const serverDraft = serverData.activeDraft;
+      const clearedAt = Number(serverData.draftClearedAt) || 0;
+      if (serverDraft && (!localDraft || (serverDraft.savedAt || 0) > (localDraft.savedAt || 0))) {
+        writeLS('ca4_active_draft_v1', serverDraft);
+      } else if (!serverDraft && localDraft && clearedAt > (localDraft.savedAt || 0)) {
+        localStorage.removeItem('ca4_active_draft_v1');
+      }
     }
 
     B().emitCA4Event('ca4:restore-import', {
@@ -465,10 +511,15 @@
 
   async function pushCloudSync(silent, useKeepalive) {
     if (!authState.token) return;
+    if (syncTimer) {
+      clearTimeout(syncTimer);
+      syncTimer = null;
+    }
     if (authState.syncInFlight && !useKeepalive) {
       authState.syncQueued = true;
       return;
     }
+    const sentSeq = localChangeSeq;
     const payload = {
       data: collectLocalSnapshot(),
       currentView: B().state.currentView,
@@ -499,25 +550,34 @@
         body: JSON.stringify(payload)
       });
       if (res && res.ok) {
-        applyCloudSnapshot(res.data);
-        setDirtyFlag(false);
+        const editedDuringFlight = localChangeSeq !== sentSeq;
+        applyCloudSnapshot(res.data, { skipContentIfDirty: editedDuringFlight });
+        if (editedDuringFlight) {
+          authState.syncQueued = true;
+        } else {
+          setDirtyFlag(false);
+        }
         if (Array.isArray(res.sessions)) authState.sessions = res.sessions;
         if (res.user) {
           authState.user = res.user;
           writeLS(STORAGE_USER_KEY, res.user);
         }
         authState.syncStatus = 'synced';
+        authState.lastSyncError = '';
         authState.lastSyncAt = Date.now();
         localStorage.setItem(STORAGE_LAST_SYNC_KEY, String(authState.lastSyncAt));
-        handleRemoteDraftUpdate();
+        if (!editedDuringFlight) {
+          handleRemoteDraftUpdate();
+        }
         refreshVisibleViews();
         broadcastMessage('cloud_synced');
         if (!silent) B().showToast('✓ Đã đồng bộ dữ liệu phiên làm việc lên đám mây.');
       }
     } catch (err) {
       authState.syncStatus = err.status ? 'error' : 'offline';
+      authState.lastSyncError = (err && err.message) || 'Mất kết nối máy chủ';
       renderSyncStatusBar();
-      if (!silent) B().showToast('Không thể đồng bộ: ' + err.message);
+      if (!silent) B().showToast('Không thể đồng bộ: ' + authState.lastSyncError);
     } finally {
       authState.syncInFlight = false;
       if (authState.syncQueued) {
@@ -535,6 +595,7 @@
       await pushCloudSync(true);
       return;
     }
+    let needPushAfter = false;
     authState.syncInFlight = true;
     if (!silent) {
       authState.syncStatus = 'syncing';
@@ -556,6 +617,7 @@
         if (Array.isArray(res.sessions)) authState.sessions = res.sessions;
         if (res.unchanged) {
           authState.syncStatus = 'synced';
+          authState.lastSyncError = '';
           authState.lastSyncAt = Date.now();
           localStorage.setItem(STORAGE_LAST_SYNC_KEY, String(authState.lastSyncAt));
           renderSyncStatusBar();
@@ -564,24 +626,40 @@
         if (res.data) {
           const hasLocal = B().getHistory().length > 0 || B().getSavedEssaysList().length > 0 || Boolean(getActiveDraftSafe());
           const serverCount = (Array.isArray(res.data.fullExams) ? res.data.fullExams.length : 0) + (Array.isArray(res.data.savedEssays) ? res.data.savedEssays.length : 0);
-          if (hasLocal && (!silent || serverCount === 0)) {
-            authState.syncInFlight = false;
-            await pushCloudSync(true);
-            return;
-          }
+          const serverClearedAt = Number(res.data.historyClearedAt) || 0;
+          const localClearedAt = typeof B().getHistoryClearedAt === 'function' ? B().getHistoryClearedAt() : 0;
+          const serverHasDeletions =
+            serverClearedAt > 0 ||
+            Object.keys(res.data.deletedExams || {}).length > 0 ||
+            Object.keys(res.data.deletedEssays || {}).length > 0;
           const serverVer = Number(res.data.version) || 0;
-          if (!silent || serverVer !== localVer) {
+
+          if (serverClearedAt > localClearedAt) {
+            // Another device cleared history — apply server state instead of re-uploading old local history
             applyCloudSnapshot(res.data);
             handleRemoteDraftUpdate();
             refreshVisibleViews();
             broadcastMessage('cloud_synced');
+          } else if (hasLocal && !serverHasDeletions && serverCount === 0) {
+            // Fresh empty server account — upload local data safely after releasing lock
+            needPushAfter = true;
+            return;
+          } else if (!silent || serverVer !== localVer || serverHasDeletions) {
+            applyCloudSnapshot(res.data);
+            handleRemoteDraftUpdate();
+            refreshVisibleViews();
+            broadcastMessage('cloud_synced');
+            if (hasLocal && !silent) {
+              needPushAfter = true;
+              return;
+            }
           }
         } else {
-          authState.syncInFlight = false;
-          await pushCloudSync(true);
+          needPushAfter = true;
           return;
         }
         authState.syncStatus = 'synced';
+        authState.lastSyncError = '';
         authState.lastSyncAt = Date.now();
         localStorage.setItem(STORAGE_LAST_SYNC_KEY, String(authState.lastSyncAt));
         renderAuthUI();
@@ -589,13 +667,17 @@
       }
     } catch (err) {
       authState.syncStatus = err.status ? 'error' : 'offline';
+      authState.lastSyncError = (err && err.message) || 'Mất kết nối máy chủ';
       renderSyncStatusBar();
     } finally {
       authState.syncInFlight = false;
       if (authState.syncQueued) {
         authState.syncQueued = false;
-        pushCloudSync(true);
+        needPushAfter = true;
       }
+    }
+    if (needPushAfter && authState.token) {
+      await pushCloudSync(true);
     }
   }
 
@@ -911,13 +993,16 @@
         : authState.syncStatus === 'offline' || authState.syncStatus === 'error'
         ? 'is-offline'
         : '';
+    bar.classList.toggle('is-error', authState.syncStatus === 'error');
+    bar.classList.toggle('is-offline', authState.syncStatus === 'offline');
+
     const statusLabel =
       authState.syncStatus === 'syncing'
         ? 'Đang tự động đồng bộ...'
         : authState.syncStatus === 'offline'
         ? 'Ngoại tuyến (lưu tạm cục bộ)'
         : authState.syncStatus === 'error'
-        ? 'Lỗi đồng bộ — sẽ tự thử lại'
+        ? `Lỗi đồng bộ${authState.lastSyncError ? ` (${authState.lastSyncError})` : ''} — bấm thử lại`
         : authState.syncDirty
         ? 'Đang chờ đồng bộ...'
         : `Tự động đồng bộ: ${lastStr}`;
@@ -930,8 +1015,8 @@
         <strong>${esc(statusLabel)}</strong> •
         Phiên thiết bị: <strong>${Math.max(1, activeSessCount)}</strong>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="btn btn-outline btn-sm" id="btn-sync-now">🔄 Đồng bộ ngay</button>
+      <div class="sync-bar-actions">
+        <button type="button" class="btn ${authState.syncStatus === 'error' || authState.syncStatus === 'offline' ? 'btn-danger' : 'btn-outline'} btn-sm" id="btn-sync-now">${authState.syncStatus === 'error' || authState.syncStatus === 'offline' ? '🔁 Thử đồng bộ lại' : '🔄 Đồng bộ ngay'}</button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-manage-sessions">📱 Phiên &amp; Tài khoản</button>
         ${isAdmin() ? '<button type="button" class="btn btn-secondary btn-sm" data-view="admin">🛡 Mở trang Quản trị</button>' : ''}
       </div>
@@ -1777,9 +1862,18 @@
     document.addEventListener('ca4:essay-saved', () => scheduleCloudSync('essay'));
     document.addEventListener('ca4:topic-answered', () => scheduleCloudSync('topic'));
     document.addEventListener('ca4:study-updated', (e) => {
-      const src = e && e.detail && e.detail.source;
+      const detail = (e && e.detail) || {};
+      const src = detail.source;
       if (src === 'prefs' || src === 'theme') {
         localStorage.setItem(STORAGE_PREFS_TS_KEY, String(Date.now()));
+      }
+      if (detail.immediate) {
+        setDirtyFlag(true);
+        broadcastMessage('local_updated', { source: src || 'study' });
+        if (authState.token) {
+          pushCloudSync(true);
+        }
+        return;
       }
       scheduleCloudSync(src || 'study');
     });
