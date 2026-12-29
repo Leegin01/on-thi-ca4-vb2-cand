@@ -227,13 +227,451 @@
   }
 
   // ==================== DAILY STREAK & STUDY GOALS ====================
+  const DAY_CODE_ORDER = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+  const DAY_LABELS_VI = { MO: 'T2', TU: 'T3', WE: 'T4', TH: 'T5', FR: 'T6', SA: 'T7', SU: 'CN' };
+  const JS_DAY_TO_CODE = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+
+  function getDefaultStudyReminder() {
+    return {
+      title: 'Ôn thi VB2 CAND (CA4) — Tự luận & Trắc nghiệm',
+      startDate: '',
+      startTime: '20:00',
+      durationMin: 60,
+      repeat: 'daily', // 'daily' | 'weekdays' | 'weekends' | 'custom' | 'once'
+      days: ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'],
+      alarmMin: 15,
+      note: ''
+    };
+  }
+
   function getGoals() {
     const g = readJsonStorage(STORAGE_GOALS_KEY, null);
+    const defRem = getDefaultStudyReminder();
+    const rawRem = g && g.studyReminder && typeof g.studyReminder === 'object' ? g.studyReminder : null;
+    const studyReminder = rawRem
+      ? {
+          title: typeof rawRem.title === 'string' && rawRem.title.trim() ? rawRem.title.trim() : defRem.title,
+          startDate: typeof rawRem.startDate === 'string' ? rawRem.startDate : '',
+          startTime: /^\d{2}:\d{2}$/.test(String(rawRem.startTime || '')) ? rawRem.startTime : defRem.startTime,
+          durationMin: Math.max(15, Math.min(240, parseInt(rawRem.durationMin, 10) || defRem.durationMin)),
+          repeat: ['daily', 'weekdays', 'weekends', 'custom', 'once'].includes(rawRem.repeat) ? rawRem.repeat : defRem.repeat,
+          days: Array.isArray(rawRem.days) && rawRem.days.length
+            ? rawRem.days.filter((d) => DAY_CODE_ORDER.includes(d))
+            : defRem.days.slice(),
+          alarmMin: Math.max(0, Math.min(180, parseInt(rawRem.alarmMin, 10) >= 0 ? parseInt(rawRem.alarmMin, 10) : defRem.alarmMin)),
+          note: typeof rawRem.note === 'string' ? rawRem.note : ''
+        }
+      : defRem;
     return {
       dailyMcq: (g && Number(g.dailyMcq)) || 30,
       dailyEssayOrFc: (g && Number(g.dailyEssayOrFc)) || 10,
-      examDate: (g && typeof g.examDate === 'string') ? g.examDate : ''
+      examDate: (g && typeof g.examDate === 'string') ? g.examDate : '',
+      studyReminder: studyReminder
     };
+  }
+
+  function saveGoalsRaw(nextObj) {
+    const payload = Object.assign({}, nextObj, { updatedAt: Date.now() });
+    writeJsonStorage(STORAGE_GOALS_KEY, payload);
+    B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'goals' });
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  function formatDateYMD(d) {
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  }
+
+  function resolveEffectiveDays(rem) {
+    if (rem.repeat === 'daily') return DAY_CODE_ORDER.slice();
+    if (rem.repeat === 'weekdays') return ['MO', 'TU', 'WE', 'TH', 'FR'];
+    if (rem.repeat === 'weekends') return ['SA', 'SU'];
+    if (rem.repeat === 'custom') return rem.days && rem.days.length ? rem.days.slice() : ['MO', 'WE', 'FR'];
+    return [];
+  }
+
+  function computeNextStudyDate(rem) {
+    const now = new Date();
+    const parts = String(rem.startTime || '20:00').split(':').map((x) => parseInt(x, 10));
+    const hh = Number.isFinite(parts[0]) ? parts[0] : 20;
+    const mm = Number.isFinite(parts[1]) ? parts[1] : 0;
+
+    if (rem.startDate && /^\d{4}-\d{2}-\d{2}$/.test(rem.startDate)) {
+      const [y, m, day] = rem.startDate.split('-').map((x) => parseInt(x, 10));
+      const candidate = new Date(y, m - 1, day, hh, mm, 0, 0);
+      if (!isNaN(candidate.getTime())) return candidate;
+    }
+
+    const base = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0, 0);
+    if (base.getTime() <= now.getTime() + 5 * 60 * 1000) {
+      base.setDate(base.getDate() + 1);
+    }
+    const effDays = resolveEffectiveDays(rem);
+    if (rem.repeat !== 'once' && effDays.length > 0 && effDays.length < 7) {
+      for (let i = 0; i < 8; i++) {
+        if (effDays.includes(JS_DAY_TO_CODE[base.getDay()])) break;
+        base.setDate(base.getDate() + 1);
+      }
+    }
+    return base;
+  }
+
+  function buildRecurrenceRule(rem) {
+    if (rem.repeat === 'once') return '';
+    if (rem.repeat === 'daily') return 'FREQ=DAILY';
+    const effDays = resolveEffectiveDays(rem);
+    if (!effDays.length) return '';
+    if (effDays.length === 7) return 'FREQ=DAILY';
+    const ordered = DAY_CODE_ORDER.filter((d) => effDays.includes(d));
+    return `FREQ=WEEKLY;BYDAY=${ordered.join(',')}`;
+  }
+
+  function formatGCalLocal(d) {
+    return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}T${pad2(d.getHours())}${pad2(d.getMinutes())}00`;
+  }
+
+  function formatIcsUtc(d) {
+    return `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}T${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}${pad2(d.getUTCSeconds())}Z`;
+  }
+
+  function escapeIcsText(s) {
+    return String(s || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/\r?\n/g, '\\n')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,');
+  }
+
+  function getReminderAppUrl() {
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      return location.origin + location.pathname;
+    }
+    return PROD_TTS_ORIGIN + '/';
+  }
+
+  function buildStudyReminderDescription(rem) {
+    const goals = getGoals();
+    const unresolved = getMistakeStats().unresolvedCount;
+    const lines = [
+      rem.note && rem.note.trim() ? rem.note.trim() : `Mục tiêu ngày: ${goals.dailyMcq} câu Trắc nghiệm + ${goals.dailyEssayOrFc} điểm Flashcard/Tự luận.`,
+      unresolved > 0 ? `• Hiện còn ${unresolved} câu hay sai cần xử lý lại.` : '• Duy trì chuỗi ngày ôn tập liên tục!',
+      goals.examDate ? `• Ngày thi mục tiêu: ${goals.examDate.split('-').reverse().join('/')}` : '',
+      `• Vào ôn thi ngay: ${getReminderAppUrl()}`
+    ].filter(Boolean);
+    return lines.join('\n');
+  }
+
+  function describeRecurrenceVi(rem) {
+    if (rem.repeat === 'once') return 'Chỉ 1 lần';
+    if (rem.repeat === 'daily') return 'Lặp lại hằng ngày';
+    if (rem.repeat === 'weekdays') return 'Lặp lại Thứ 2 – Thứ 6';
+    if (rem.repeat === 'weekends') return 'Lặp lại cuối tuần (T7, CN)';
+    const ordered = DAY_CODE_ORDER.filter((d) => (rem.days || []).includes(d));
+    if (!ordered.length) return 'Chỉ 1 lần';
+    if (ordered.length === 7) return 'Lặp lại hằng ngày';
+    return 'Lặp lại ' + ordered.map((d) => DAY_LABELS_VI[d]).join(', ');
+  }
+
+  function buildGoogleCalendarUrl(rem) {
+    const start = computeNextStudyDate(rem);
+    const end = new Date(start.getTime() + rem.durationMin * 60 * 1000);
+    const params = new URLSearchParams({
+      action: 'TEMPLATE',
+      text: rem.title || getDefaultStudyReminder().title,
+      dates: `${formatGCalLocal(start)}/${formatGCalLocal(end)}`,
+      ctz: 'Asia/Ho_Chi_Minh',
+      details: buildStudyReminderDescription(rem),
+      location: getReminderAppUrl()
+    });
+    const rrule = buildRecurrenceRule(rem);
+    if (rrule) params.set('recur', `RRULE:${rrule}`);
+    return `https://calendar.google.com/calendar/render?${params.toString()}`;
+  }
+
+  function buildExamDateGoogleCalendarUrl(examDateStr) {
+    if (!examDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(examDateStr)) return '';
+    const [y, m, day] = examDateStr.split('-').map((x) => parseInt(x, 10));
+    const d1 = new Date(y, m - 1, day);
+    const d2 = new Date(y, m - 1, day + 1);
+    const fmtDay = (d) => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+    const goals = getGoals();
+    const params = new URLSearchParams({
+      action: 'TEMPLATE',
+      text: '🎯 Ngày thi VB2 CAND — Tổ hợp CA4',
+      dates: `${fmtDay(d1)}/${fmtDay(d2)}`,
+      ctz: 'Asia/Ho_Chi_Minh',
+      details: `Kỳ thi tuyển sinh Đại học chính quy tuyển mới (Văn bằng 2 CAND) — Tổ hợp CA4.\n• Mục tiêu: ${goals.dailyMcq} câu TN/ngày\n• Mở hệ thống ôn thi: ${getReminderAppUrl()}`,
+      location: 'Điểm thi theo Giấy báo dự thi'
+    });
+    return `https://calendar.google.com/calendar/render?${params.toString()}`;
+  }
+
+  function downloadStudyReminderIcs(rem) {
+    const start = computeNextStudyDate(rem);
+    const end = new Date(start.getTime() + rem.durationMin * 60 * 1000);
+    const rrule = buildRecurrenceRule(rem);
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//On Thi VB2 CA4//Study Reminder//VI',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'BEGIN:VEVENT',
+      `UID:ca4-study-${Date.now()}@on-thi-ca4`,
+      `DTSTAMP:${formatIcsUtc(new Date())}`,
+      `DTSTART:${formatIcsUtc(start)}`,
+      `DTEND:${formatIcsUtc(end)}`,
+      `SUMMARY:${escapeIcsText(rem.title || getDefaultStudyReminder().title)}`,
+      `DESCRIPTION:${escapeIcsText(buildStudyReminderDescription(rem))}`,
+      `LOCATION:${escapeIcsText(getReminderAppUrl())}`,
+      `URL:${getReminderAppUrl()}`
+    ];
+    if (rrule) lines.push(`RRULE:${rrule}`);
+    if (rem.alarmMin > 0) {
+      lines.push(
+        'BEGIN:VALARM',
+        `TRIGGER:-PT${rem.alarmMin}M`,
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${escapeIcsText('Sắp đến giờ ôn thi VB2 CAND (CA4)!')}`,
+        'END:VALARM'
+      );
+    }
+    lines.push('END:VEVENT', 'END:VCALENDAR');
+    const blob = new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nhac-hoc-vb2-ca4-${rem.startTime.replace(':', 'h')}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    B().showToast('Đã tải file lịch .ics (hỗ trợ Google Calendar, Apple Calendar & Outlook).');
+  }
+
+  function openCalendarReminderModal() {
+    const goals = getGoals();
+    const rem = Object.assign({}, goals.studyReminder);
+    const nextSuggested = computeNextStudyDate(Object.assign({}, rem, { startDate: '' }));
+    if (!rem.startDate) rem.startDate = formatDateYMD(nextSuggested);
+    const esc = B().escapeHtml;
+    const examDateUrl = buildExamDateGoogleCalendarUrl(goals.examDate);
+    const examDateLabel = goals.examDate ? goals.examDate.split('-').reverse().join('/') : '';
+
+    const html = `
+      <div class="gcal-modal-wrap">
+        <div class="gcal-preset-row">
+          <button type="button" class="gcal-preset-chip" data-gcal-preset="evening">🌙 Tối 20:00 (60p)</button>
+          <button type="button" class="gcal-preset-chip" data-gcal-preset="morning">🌅 Sáng 05:30 (60p)</button>
+          <button type="button" class="gcal-preset-chip" data-gcal-preset="weekend">📝 Cuối tuần 08:00 (150p)</button>
+        </div>
+
+        <div class="form-field">
+          <label for="gcal-title">Tiêu đề sự kiện nhắc học</label>
+          <input type="text" id="gcal-title" value="${esc(rem.title)}" maxlength="120" placeholder="Ví dụ: Ôn thi VB2 CAND (CA4)" />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="gcal-date">Ngày bắt đầu</label>
+            <input type="date" id="gcal-date" value="${esc(rem.startDate)}" />
+          </div>
+          <div class="form-field">
+            <label for="gcal-time">Giờ học (GMT+7)</label>
+            <input type="time" id="gcal-time" value="${esc(rem.startTime)}" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="gcal-duration">Thời lượng mỗi buổi</label>
+            <select id="gcal-duration">
+              ${[30, 45, 60, 90, 120, 150]
+                .map((m) => `<option value="${m}" ${rem.durationMin === m ? 'selected' : ''}>${m} phút${m === 150 ? ' (thi thử đủ đề)' : m === 90 ? ' (trắc nghiệm)' : m === 60 ? ' (khuyên dùng)' : ''}</option>`)
+                .join('')}
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="gcal-alarm">Báo trước (trong file .ics)</label>
+            <select id="gcal-alarm">
+              ${[0, 5, 10, 15, 30, 60]
+                .map((m) => `<option value="${m}" ${rem.alarmMin === m ? 'selected' : ''}>${m === 0 ? 'Không báo trước' : `Trước ${m} phút`}</option>`)
+                .join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="gcal-repeat">Tần suất lặp lại</label>
+          <select id="gcal-repeat">
+            <option value="daily" ${rem.repeat === 'daily' ? 'selected' : ''}>Hằng ngày</option>
+            <option value="weekdays" ${rem.repeat === 'weekdays' ? 'selected' : ''}>Thứ 2 – Thứ 6</option>
+            <option value="weekends" ${rem.repeat === 'weekends' ? 'selected' : ''}>Cuối tuần (Thứ 7 &amp; CN)</option>
+            <option value="custom" ${rem.repeat === 'custom' ? 'selected' : ''}>Tùy chọn các ngày trong tuần</option>
+            <option value="once" ${rem.repeat === 'once' ? 'selected' : ''}>Chỉ nhắc 1 lần</option>
+          </select>
+        </div>
+
+        <div id="gcal-days-wrap" class="form-field ${rem.repeat === 'custom' ? '' : 'hidden'}">
+          <label>Chọn các ngày học trong tuần</label>
+          <div class="gcal-day-pills">
+            ${DAY_CODE_ORDER.map(
+              (code) => `<button type="button" class="gcal-day-pill ${(rem.days || []).includes(code) ? 'is-active' : ''}" data-gcal-day="${code}">${DAY_LABELS_VI[code]}</button>`
+            ).join('')}
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="gcal-note">Nội dung ưu tiên ôn tập (tùy chọn)</label>
+          <textarea id="gcal-note" rows="2" placeholder="VD: 30 câu Trắc nghiệm + 10 thẻ Flashcard + luyện 1 đoạn mở bài Tự luận...">${esc(rem.note || '')}</textarea>
+        </div>
+
+        <div id="gcal-preview-box" class="gcal-preview-box"></div>
+
+        ${
+          examDateUrl
+            ? `<div class="gcal-examdate-row">
+                <span>🎯 Ngày thi mục tiêu đã lưu: <strong>${esc(examDateLabel)}</strong></span>
+                <a href="${esc(examDateUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">+ Thêm ngày thi vào Lịch Google</a>
+              </div>`
+            : `<div class="gcal-examdate-row is-muted">
+                <span>Chưa đặt ngày thi mục tiêu. Bạn có thể đặt tại nút <strong>⚙ Mục tiêu</strong> để thêm đếm ngược &amp; nhắc ngày thi.</span>
+              </div>`
+        }
+      </div>
+    `;
+
+    B().showModal(
+      '📅 Nhắc nhở lịch học vào Google Calendar',
+      html,
+      [
+        {
+          label: 'Lưu lịch',
+          className: 'btn btn-outline',
+          keepOpen: true,
+          onClick: () => {
+            const cur = readFormReminder();
+            const g = getGoals();
+            saveGoalsRaw({ dailyMcq: g.dailyMcq, dailyEssayOrFc: g.dailyEssayOrFc, examDate: g.examDate, studyReminder: cur });
+            renderDailyGoalStrip();
+            B().showToast('Đã lưu cài đặt nhắc lịch học & đồng bộ đám mây.');
+          }
+        },
+        {
+          label: '⬇ Tải file .ics',
+          className: 'btn btn-secondary',
+          keepOpen: true,
+          onClick: () => {
+            const cur = readFormReminder();
+            const g = getGoals();
+            saveGoalsRaw({ dailyMcq: g.dailyMcq, dailyEssayOrFc: g.dailyEssayOrFc, examDate: g.examDate, studyReminder: cur });
+            renderDailyGoalStrip();
+            downloadStudyReminderIcs(cur);
+          }
+        },
+        {
+          label: '📅 Mở Google Calendar',
+          className: 'btn btn-primary btn-gcal',
+          keepOpen: true,
+          onClick: () => {
+            const cur = readFormReminder();
+            const g = getGoals();
+            saveGoalsRaw({ dailyMcq: g.dailyMcq, dailyEssayOrFc: g.dailyEssayOrFc, examDate: g.examDate, studyReminder: cur });
+            renderDailyGoalStrip();
+            const url = buildGoogleCalendarUrl(cur);
+            window.open(url, '_blank', 'noopener,noreferrer');
+            B().showToast('Đã mở Google Calendar — bấm "Lưu" trong Lịch Google để bật thông báo!');
+          }
+        }
+      ],
+      true
+    );
+
+    const readFormReminder = () => {
+      const repeatVal = ($('gcal-repeat') && $('gcal-repeat').value) || 'daily';
+      const activeDays = Array.from(document.querySelectorAll('#modal-body .gcal-day-pill.is-active')).map(
+        (b) => b.dataset.gcalDay
+      );
+      return {
+        title: (($('gcal-title') && $('gcal-title').value) || '').trim() || getDefaultStudyReminder().title,
+        startDate: ($('gcal-date') && $('gcal-date').value) || '',
+        startTime: ($('gcal-time') && $('gcal-time').value) || '20:00',
+        durationMin: Math.max(15, Math.min(240, parseInt(($('gcal-duration') && $('gcal-duration').value) || '60', 10) || 60)),
+        alarmMin: Math.max(0, Math.min(180, parseInt(($('gcal-alarm') && $('gcal-alarm').value) || '15', 10))),
+        repeat: repeatVal,
+        days: repeatVal === 'custom'
+          ? (activeDays.length ? activeDays : ['MO', 'WE', 'FR'])
+          : resolveEffectiveDays({ repeat: repeatVal, days: activeDays }),
+        note: (($('gcal-note') && $('gcal-note').value) || '').trim()
+      };
+    };
+
+    const updatePreview = () => {
+      const cur = readFormReminder();
+      const wrap = $('gcal-days-wrap');
+      if (wrap) wrap.classList.toggle('hidden', cur.repeat !== 'custom');
+      const box = $('gcal-preview-box');
+      if (!box) return;
+      const start = computeNextStudyDate(cur);
+      const end = new Date(start.getTime() + cur.durationMin * 60 * 1000);
+      const weekdayNames = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+      const dateStr = `${weekdayNames[start.getDay()]}, ${pad2(start.getDate())}/${pad2(start.getMonth() + 1)}/${start.getFullYear()}`;
+      const timeRange = `${pad2(start.getHours())}:${pad2(start.getMinutes())} – ${pad2(end.getHours())}:${pad2(end.getMinutes())}`;
+      const alarmText = cur.alarmMin > 0 ? `Báo trước ${cur.alarmMin} phút` : 'Không báo trước';
+      box.innerHTML = `
+        <div class="gcal-preview-title">⏰ Xem trước lịch nhắc</div>
+        <div class="gcal-preview-main">${esc(dateStr)} • <strong>${esc(timeRange)}</strong></div>
+        <div class="gcal-preview-meta">${esc(describeRecurrenceVi(cur))} • ${esc(alarmText)} (múi giờ Việt Nam GMT+7)</div>
+      `;
+    };
+
+    const mb = $('modal-body');
+    if (mb) {
+      mb.querySelectorAll('input, select, textarea').forEach((el) => {
+        el.addEventListener('input', updatePreview);
+        el.addEventListener('change', updatePreview);
+      });
+      mb.querySelectorAll('.gcal-day-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          btn.classList.toggle('is-active');
+          updatePreview();
+        });
+      });
+      mb.querySelectorAll('[data-gcal-preset]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const p = chip.dataset.gcalPreset;
+          if (p === 'evening') {
+            $('gcal-time').value = '20:00';
+            $('gcal-duration').value = '60';
+            $('gcal-repeat').value = 'daily';
+            $('gcal-title').value = 'Ôn thi VB2 CAND (CA4) — Buổi tối';
+            $('gcal-note').value = 'Làm 30 câu Trắc nghiệm + ôn câu sai + 10 thẻ Flashcard.';
+          } else if (p === 'morning') {
+            $('gcal-time').value = '05:30';
+            $('gcal-duration').value = '60';
+            $('gcal-repeat').value = 'daily';
+            $('gcal-title').value = 'Ôn thi VB2 CAND (CA4) — Buổi sáng';
+            $('gcal-note').value = 'Luyện viết Tự luận 30–40 phút + đọc nhẩm Flashcard pháp luật.';
+          } else if (p === 'weekend') {
+            $('gcal-time').value = '08:00';
+            $('gcal-duration').value = '150';
+            $('gcal-repeat').value = 'weekends';
+            $('gcal-title').value = 'Thi thử 1 đề đầy đủ VB2 CAND (CA4)';
+            $('gcal-note').value = 'Thi chuẩn 150 phút (60p Tự luận + 90p Trắc nghiệm), chấm điểm và ghi chú lỗi sai.';
+          }
+          const refreshed = computeNextStudyDate(Object.assign({}, readFormReminder(), { startDate: '' }));
+          $('gcal-date').value = formatDateYMD(refreshed);
+          const eff = resolveEffectiveDays({ repeat: $('gcal-repeat').value, days: [] });
+          mb.querySelectorAll('.gcal-day-pill').forEach((dBtn) => {
+            dBtn.classList.toggle('is-active', eff.includes(dBtn.dataset.gcalDay));
+          });
+          updatePreview();
+        });
+      });
+    }
+    updatePreview();
   }
 
   function getExamCountdownDays(examDateStr) {
@@ -344,6 +782,7 @@
         <button type="button" class="btn btn-outline btn-sm" data-open-hub="flashcards">🃏 Flashcard</button>
         <button type="button" class="btn btn-outline btn-sm" data-open-hub="search">🔍 Tra cứu</button>
         <button type="button" class="btn btn-outline btn-sm" data-open-hub="analytics">📈 Phân tích</button>
+        <button type="button" class="btn btn-outline btn-sm btn-gcal-strip" id="btn-open-calendar-reminder" title="Thêm nhắc nhở giờ học vào Lịch Google">📅 Nhắc học</button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-edit-daily-goals" title="Chỉnh mục tiêu ngày">⚙</button>
       </div>
     `;
@@ -365,6 +804,10 @@
           <label for="goal-exam-date-input">Ngày thi VB2 CAND mục tiêu (để hiện đếm ngược — để trống nếu chưa có lịch)</label>
           <input type="date" id="goal-exam-date-input" value="${B().escapeHtml(g.examDate || '')}" />
         </div>
+        <div class="gcal-examdate-row">
+          <span>Muốn điện thoại tự nhắc giờ học mỗi ngày?</span>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-goal-open-calendar">📅 Đặt lịch Google</button>
+        </div>
       </div>
     `;
     B().showModal('Cài đặt mục tiêu ôn tập & Ngày thi', html, [
@@ -376,13 +819,18 @@
           const mcq = Math.max(5, Math.min(300, parseInt($('goal-mcq-input').value, 10) || 30));
           const fc = Math.max(3, Math.min(100, parseInt($('goal-fc-input').value, 10) || 10));
           const examDate = ($('goal-exam-date-input') && $('goal-exam-date-input').value) || '';
-          writeJsonStorage(STORAGE_GOALS_KEY, { dailyMcq: mcq, dailyEssayOrFc: fc, examDate, updatedAt: Date.now() });
+          saveGoalsRaw({ dailyMcq: mcq, dailyEssayOrFc: fc, examDate, studyReminder: g.studyReminder });
           renderDailyGoalStrip();
-          B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'goals' });
           B().showToast('Đã cập nhật mục tiêu ôn tập hàng ngày.');
         }
       }
     ]);
+    const gcalBtn = $('btn-goal-open-calendar');
+    if (gcalBtn) {
+      gcalBtn.addEventListener('click', () => {
+        openCalendarReminderModal();
+      });
+    }
   }
 
   // ==================== QUESTION BANK INDEXING ====================
@@ -2893,6 +3341,11 @@
 
       if (e.target.closest('#btn-hero-quick-exam') || e.target.closest('#btn-quick-exam-toolbar') || e.target.closest('#btn-ana-quick-exam')) {
         openQuickExamModal();
+        return;
+      }
+
+      if (e.target.closest('#btn-open-calendar-reminder')) {
+        openCalendarReminderModal();
         return;
       }
 

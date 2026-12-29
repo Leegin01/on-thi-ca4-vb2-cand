@@ -5890,3 +5890,197 @@ html[data-theme="dark"] .sync-status-bar.is-offline {
     text-align: center;
   }
 }
+
+/* ==================== GOOGLE CALENDAR STUDY REMINDER UI ==================== */
+.btn-gcal-strip {
+  border-color: #93c5fd;
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.btn-gcal-strip:hover {
+  background: #dbeafe;
+  border-color: #60a5fa;
+}
+
+html[data-theme="dark"] .btn-gcal-strip {
+  background: #172554;
+  border-color: #1d4ed8;
+  color: #93c5fd;
+}
+
+.gcal-modal-wrap {
+  display: grid;
+  gap: 12px;
+}
+
+.gcal-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gcal-preset-chip {
+  appearance: none;
+  border: 1.5px solid var(--slate-200);
+  background: var(--slate-50);
+  color: var(--navy-900);
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 12.8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.gcal-preset-chip:hover {
+  background: #eff6ff;
+  border-color: #60a5fa;
+  color: #1d4ed8;
+}
+
+.gcal-preset-chip:active {
+  transform: scale(0.97);
+}
+
+.gcal-day-pills {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.gcal-day-pill {
+  appearance: none;
+  border: 1.5px solid var(--slate-200);
+  background: #fff;
+  color: var(--slate-700);
+  border-radius: 10px;
+  min-height: 38px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.gcal-day-pill.is-active {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(29, 78, 216, 0.25);
+}
+
+.gcal-preview-box {
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
+  border: 1px solid #bfdbfe;
+  display: grid;
+  gap: 3px;
+}
+
+.gcal-preview-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1d4ed8;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.gcal-preview-main {
+  font-size: 14.5px;
+  color: var(--navy-900);
+}
+
+.gcal-preview-meta {
+  font-size: 12.5px;
+  color: #475569;
+}
+
+.gcal-examdate-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--slate-50);
+  border: 1px dashed var(--slate-300);
+  font-size: 13px;
+  color: var(--slate-700);
+}
+
+.gcal-examdate-row.is-muted {
+  color: #64748b;
+  font-size: 12.5px;
+}
+
+.gcal-modal-wrap textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1.5px solid var(--slate-300);
+  border-radius: 10px;
+  font: inherit;
+  resize: vertical;
+}
+
+html[data-theme="dark"] .gcal-preset-chip,
+html[data-theme="dark"] .gcal-day-pill {
+  background: #172338;
+  border-color: #2f4261;
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .gcal-day-pill.is-active {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #fff;
+}
+
+html[data-theme="dark"] .gcal-preview-box {
+  background: #111e33;
+  border-color: #1e3a8a;
+}
+
+html[data-theme="dark"] .gcal-preview-main {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .gcal-preview-meta {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .gcal-examdate-row {
+  background: #0f172a;
+  border-color: #334155;
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .gcal-modal-wrap textarea {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+@media (max-width: 600px) {
+  .gcal-preset-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .gcal-preset-chip {
+    text-align: center;
+    min-height: 40px;
+  }
+
+  .gcal-day-pill {
+    min-height: 42px;
+    font-size: 12.5px;
+  }
+
+  .gcal-examdate-row .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
