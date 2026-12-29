@@ -478,10 +478,14 @@
       footer.appendChild(btn);
     });
     $('modal-backdrop').classList.remove('hidden');
+    document.body.classList.add('modal-open');
+    const mb = $('modal-body');
+    if (mb) mb.scrollTop = 0;
   }
 
   function hideModal() {
     $('modal-backdrop').classList.add('hidden');
+    document.body.classList.remove('modal-open');
   }
 
   // ==================== VIEW ROUTER ====================

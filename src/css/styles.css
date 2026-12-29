@@ -5606,3 +5606,214 @@ label.mode-toggle,
     break-inside: avoid;
   }
 }
+
+/* ==================== IPHONE 11 / iOS SAFARI TOOLBAR & QUICK-EXAM MODAL FIXES ==================== */
+body.modal-open {
+  overflow: hidden;
+  touch-action: none;
+}
+
+body.modal-open .mobile-bottom-nav,
+body.modal-open .btn-back-to-top {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 140%, 0);
+}
+
+#modal-backdrop {
+  z-index: 150;
+  overflow: hidden;
+  align-items: center;
+  justify-content: center;
+}
+
+#modal-backdrop .modal-card {
+  max-height: 88vh;
+  max-height: calc(100dvh - max(24px, env(safe-area-inset-top, 0px)) - max(24px, env(safe-area-inset-bottom, 0px)));
+  width: 100%;
+  touch-action: auto;
+}
+
+#modal-backdrop .modal-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+#modal-backdrop .modal-footer {
+  padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+}
+
+/* Consistent crisp select dropdowns on iOS Safari (prevents modal blow-out) */
+.form-field select,
+#essay-status-filter,
+#qe-target-select,
+#qe-scope-select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 13px 13px;
+}
+
+html[data-theme="dark"] .form-field select,
+html[data-theme="dark"] #essay-status-filter,
+html[data-theme="dark"] #qe-target-select,
+html[data-theme="dark"] #qe-scope-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+}
+
+#qe-custom-code-wrap .custom-code-inline,
+.custom-code-inline {
+  width: 100%;
+}
+
+.custom-code-inline input {
+  width: 100%;
+  max-width: 160px;
+  min-height: 44px;
+}
+
+/* Clean iPhone 11 / Mobile Exam & Essay Toolbar Layout (<= 720px) */
+@media (max-width: 720px) {
+  .exam-toolbar-500 {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .search-code-group {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .search-code-group .exam-search-input,
+  #essay-status-filter {
+    flex: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-height: 44px;
+  }
+
+  #btn-random-exam,
+  #btn-quick-exam-toolbar,
+  #btn-random-essay {
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 14px;
+    font-size: 14px;
+    line-height: 1.3;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .exam-filter-meta {
+    text-align: center;
+    font-size: 12.5px;
+    line-height: 1.35;
+  }
+
+  /* Bottom-sheet styled modal fits iPhone 11 screen cleanly without clipping footer */
+  #modal-backdrop {
+    align-items: flex-end;
+    padding: max(12px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
+  }
+
+  #modal-backdrop .modal-card {
+    max-width: 100%;
+    max-height: calc(100dvh - max(24px, env(safe-area-inset-top, 0px)) - max(20px, env(safe-area-inset-bottom, 0px)));
+    border-radius: 20px;
+  }
+
+  #modal-backdrop .modal-header {
+    padding: 13px 16px;
+    gap: 10px;
+  }
+
+  #modal-backdrop .modal-header h3 {
+    font-size: 15px;
+    line-height: 1.3;
+    min-width: 0;
+  }
+
+  #modal-backdrop .modal-close {
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    flex-shrink: 0;
+  }
+
+  #modal-backdrop .modal-body {
+    padding: 12px 14px;
+  }
+
+  #modal-backdrop .modal-footer {
+    padding: 10px 14px max(12px, env(safe-area-inset-bottom, 0px));
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  #modal-backdrop .modal-footer .btn {
+    min-height: 46px;
+    flex: 1 1 auto;
+    padding: 10px 12px;
+    font-size: 13.8px;
+    line-height: 1.25;
+    text-align: center;
+    white-space: normal;
+  }
+
+  #modal-backdrop .modal-footer .btn-outline {
+    flex: 0 1 auto;
+    min-width: 84px;
+  }
+
+  .quick-exam-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin: 0;
+  }
+
+  .quick-option-card {
+    padding: 11px 13px;
+    border-radius: 13px;
+  }
+
+  .quick-option-card strong {
+    display: block;
+    font-size: 13.8px;
+    line-height: 1.32;
+  }
+
+  .quick-option-card p {
+    font-size: 12px !important;
+    line-height: 1.38 !important;
+    margin: 3px 0 0 !important;
+  }
+
+  #quick-exam-extra-options .form-field {
+    margin-bottom: 0;
+  }
+
+  #quick-exam-extra-options label {
+    font-size: 13px;
+    margin-bottom: 6px;
+  }
+}
