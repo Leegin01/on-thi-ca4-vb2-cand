@@ -1482,7 +1482,8 @@
       <div class="question-meta-row">
         <span class="q-number">Câu ${q.id} / ${state.activeExam.questions.length}</span>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-          <button type="button" class="btn btn-outline btn-sm" id="btn-exam-speak-q" title="Đọc câu hỏi và các phương án">🔊 Đọc câu hỏi</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-exam-speak-q" title="Đọc câu hỏi và các phương án (phím R)">🔊 Đọc câu hỏi</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-exam-star" title="Lưu câu hỏi vào Flashcard cá nhân (phím S)">☆ Lưu thẻ</button>
           <span class="q-level">${escapeHtml(q.topic)}</span>
           <span class="q-level">${escapeHtml(q.level)}</span>
         </div>
@@ -1602,6 +1603,7 @@
         });
       });
     }
+    emitCA4Event('ca4:mcq-rendered', { question: q, index: state.currentQuestionIndex });
   }
 
   function renderMcqNavigator() {
@@ -1655,18 +1657,37 @@
     const qs = state.activeExam.questions;
     const answered = qs.filter(isQuestionAnswered).length;
     const unanswered = qs.length - answered;
+    const flaggedCount = qs.filter((q) => Boolean(state.flagged && state.flagged[q.id])).length;
     const warn =
       unanswered > 0
         ? `<p style="color:#b91c1c;font-weight:600;">Bạn còn <strong>${unanswered}</strong> câu trắc nghiệm chưa trả lời (${answered}/${qs.length} câu đã làm).</p>`
         : `<p style="color:#047857;font-weight:600;">Bạn đã trả lời đầy đủ tất cả ${qs.length}/${qs.length} câu trắc nghiệm.</p>`;
+    const flagWarn =
+      flaggedCount > 0
+        ? `<p style="color:#b45309;font-weight:600;">⚑ Có <strong>${flaggedCount}</strong> câu đang được đánh dấu xem lại.</p>`
+        : '';
+
+    const actions = [{ label: 'Kiểm tra lại bài', className: 'btn btn-outline' }];
+    if (flaggedCount > 0) {
+      actions.push({
+        label: `Xem ${flaggedCount} câu đánh dấu`,
+        className: 'btn btn-secondary',
+        onClick: () => {
+          state.mcqFilter = 'flagged';
+          const tabs = document.querySelectorAll('#view-exam-mcq .mcq-filter-tabs .filter-tab');
+          tabs.forEach((t) => t.classList.toggle('active', t.dataset.part === 'flagged'));
+          const flaggedIdx = getFilteredQuestionIndices();
+          if (flaggedIdx.length) state.currentQuestionIndex = flaggedIdx[0];
+          renderMcqPhase();
+        }
+      });
+    }
+    actions.push({ label: 'Xác nhận nộp bài', className: 'btn btn-danger', onClick: finalizeFullExam });
 
     showModal(
       'Xác nhận nộp bài thi trên máy tính — Mã đề ' + state.activeExam.code,
-      warn + '<p>Sau khi xác nhận nộp bài, hệ thống sẽ chốt dữ liệu bài làm của thí sinh <strong>' + escapeHtml(state.candidate.name) + ' (SBD: ' + escapeHtml(state.candidate.sbd) + ')</strong>, chấm điểm tự động Phần Trắc nghiệm (70đ) và lập biên bản xác nhận kết quả.</p>',
-      [
-        { label: 'Kiểm tra lại bài', className: 'btn btn-outline' },
-        { label: 'Xác nhận nộp bài', className: 'btn btn-danger', onClick: finalizeFullExam }
-      ]
+      warn + flagWarn + '<p>Sau khi xác nhận nộp bài, hệ thống sẽ chốt dữ liệu bài làm của thí sinh <strong>' + escapeHtml(state.candidate.name) + ' (SBD: ' + escapeHtml(state.candidate.sbd) + ')</strong>, chấm điểm tự động Phần Trắc nghiệm (70đ) và lập biên bản xác nhận kết quả.</p>',
+      actions
     );
   }
 
@@ -3533,6 +3554,9 @@
           $('btn-next-q').click();
         } else if (String(e.key).toLowerCase() === 'f') {
           $('btn-flag-q').click();
+        } else if (e.key === 'Backspace' || e.key === 'Delete') {
+          const clearBtn = $('btn-clear-q');
+          if (clearBtn) clearBtn.click();
         } else {
           const curQ = state.activeExam.questions[state.currentQuestionIndex];
           if (curQ && curQ.type !== 'short') {

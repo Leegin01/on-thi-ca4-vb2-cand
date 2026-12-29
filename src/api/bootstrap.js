@@ -21,13 +21,17 @@ export async function GET() {
     ]);
 
     const leaderboard = [];
+    let totalUsers = 0;
+    let totalSubmissions = 0;
     if (Array.isArray(usernames) && usernames.length) {
+      totalUsers = usernames.length;
       await Promise.all(
         usernames.slice(0, 200).map(async (uname) => {
           const [u, uData] = await Promise.all([redis.get(KEYS.user(uname)), redis.get(KEYS.userData(uname))]);
           if (!u || u.status === 'locked') return;
           const exams = (uData && Array.isArray(uData.fullExams)) ? uData.fullExams : [];
           if (!exams.length) return;
+          totalSubmissions += exams.length;
           const bestMcq = exams.reduce((mx, e) => Math.max(mx, Number(e.mcqScore) || 0), 0);
           const avgMcq = exams.reduce((s, e) => s + (Number(e.mcqScore) || 0), 0) / exams.length;
           leaderboard.push({
@@ -49,6 +53,7 @@ export async function GET() {
         ok: true,
         config,
         customExams,
+        stats: { totalUsers, totalSubmissions },
         leaderboard: leaderboard.slice(0, 10),
         serverTime: Date.now()
       },

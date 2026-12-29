@@ -205,7 +205,11 @@
             <li><code>A</code> / <code>B</code> / <code>C</code> / <code>D</code> hoặc <code>1</code> / <code>2</code> / <code>3</code> / <code>4</code>: Chọn nhanh đáp án</li>
             <li><code>←</code> / <code>→</code>: Chuyển câu trước / câu tiếp theo</li>
             <li><code>F</code>: Đánh dấu / bỏ đánh dấu xem lại câu hiện tại</li>
-            <li><code>Esc</code>: Đóng hộp thoại hiện tại</li>
+            <li><code>S</code>: Lưu / bỏ lưu câu hỏi vào bộ Flashcard cá nhân</li>
+            <li><code>R</code>: Đọc câu hỏi bằng giọng AI Tự nhiên</li>
+            <li><code>Backspace</code> / <code>Delete</code>: Xóa lựa chọn câu hiện tại</li>
+            <li><code>/</code>: Nhảy nhanh vào ô tìm kiếm mã đề / bài viết</li>
+            <li><code>Esc</code>: Đóng hộp thoại / bảng câu hỏi hiện tại</li>
             <li><code>?</code>: Mở bảng hướng dẫn phím tắt này</li>
           </ul>
         </div>
@@ -1590,6 +1594,12 @@
     const totalFcMastered = Object.keys(fcProgMap).filter((k) => getFlashcardEntry(fcProgMap, k).status === 'mastered').length;
     const savedEssays = B().getSavedEssaysList();
     const qualifiedEssays = savedEssays.filter((e) => e.wordCount >= 500).length;
+    const bestMcqScore = history.length ? history.reduce((mx, h) => Math.max(mx, Number(h.mcqScore) || 0), 0) : 0;
+    const avgAllMcq = history.length ? history.reduce((s, h) => s + (Number(h.mcqScore) || 0), 0) / history.length : 0;
+    const totalStudyMin = history.reduce((s, h) => s + (Number(h.elapsedMinutes) || 0), 0);
+    const scoreDelta = history.length >= 2 ? (Number(history[0].mcqScore) || 0) - (Number(history[1].mcqScore) || 0) : null;
+    const deltaText = scoreDelta === null ? '' : ` • So với lần trước: ${scoreDelta >= 0 ? '+' : ''}${scoreDelta.toFixed(2)}đ`;
+    const starredCount = Object.keys(getStarredMap()).length;
 
     // Projected ĐXT (thang 30) & Readiness Calculation — prefer actual self-graded essay scores if present
     const recentAvgMcq = history.length
@@ -1675,7 +1685,16 @@
       </div>
 
       <div class="panel">
-        <h3 style="margin-top:0;">🧭 Đề xuất lộ trình ôn tập ưu tiên</h3>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <h3 style="margin:0;">🧭 Đề xuất lộ trình ôn tập ưu tiên</h3>
+          <button type="button" class="btn btn-outline btn-sm no-print" id="btn-ana-print">🖨 In báo cáo phân tích</button>
+        </div>
+        <p style="margin:0 0 10px;font-size:13px;color:var(--slate-600);">
+          <strong>Điểm TN cao nhất:</strong> ${history.length ? bestMcqScore.toFixed(2) + '/70' : '—'} •
+          <strong>TB toàn bộ:</strong> ${history.length ? avgAllMcq.toFixed(2) + '/70' : '—'} •
+          <strong>Tổng thời gian thi:</strong> ${totalStudyMin} phút •
+          <strong>Thẻ đã lưu:</strong> ${starredCount} câu${deltaText}
+        </p>
         ${recHtml}
       </div>
     `;
@@ -2509,6 +2528,33 @@
       });
     }
 
+    if (cfg.mode === 'starred') {
+      ensureBankIndexes();
+      const starredKeys = Object.keys(getStarredMap());
+      const items = [];
+      starredKeys.forEach((k) => {
+        const q = questionByKeyCache && questionByKeyCache.get(k);
+        if (q && items.length < 30) {
+          const cloned = Object.assign({}, q);
+          cloned.id = items.length + 1;
+          if (!cloned.type) cloned.type = 'single';
+          items.push(cloned);
+        }
+      });
+      if (!items.length) return null;
+      return {
+        id: 'quick-starred-' + Date.now(),
+        code: 'CÂU ĐÃ LƯU (' + items.length + ' câu)',
+        title: 'Đề tổng ôn từ Thẻ / Câu hỏi đã lưu',
+        mcqOnly: true,
+        isQuickExam: true,
+        mcqMinutes: Math.max(10, Math.round(items.length * 1.5)),
+        mcqMaxScore: 70,
+        essay: { title: 'Chế độ Chỉ thi Trắc nghiệm — Ôn câu đã lưu', minWords: 500 },
+        questions: items
+      };
+    }
+
     if (cfg.mode === 'mistakes') {
       const items = getMistakeStats().all.filter((m) => !m.isResolved).slice(0, 30).map((m, idx) => {
         const cloned = Object.assign({}, m.question);
@@ -2604,6 +2650,7 @@
 
   function openQuickExamModal() {
     const mistakeCnt = getMistakeStats().unresolvedCount;
+    const starredCnt = Object.keys(getStarredMap()).length;
     const html = `
       <div style="display:grid;gap:14px;">
         <div class="quick-exam-grid">
@@ -2622,6 +2669,10 @@
           <div class="quick-option-card ${upState.quickMode === 'mistakes' ? 'active' : ''}" data-qmode="mistakes">
             <strong>🔥 Đề tổng ôn câu sai (${Math.min(30, mistakeCnt)} câu)</strong>
             <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Tạo bài kiểm tra từ những câu bạn từng làm sai.</p>
+          </div>
+          <div class="quick-option-card ${upState.quickMode === 'starred' ? 'active' : ''}" data-qmode="starred">
+            <strong>⭐ Đề ôn câu đã lưu (${Math.min(30, starredCnt)} câu)</strong>
+            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Thi thử lại các câu bạn đã gắn sao trong phòng thi / luyện tập.</p>
           </div>
         </div>
         <div id="quick-exam-extra-options"></div>
@@ -2696,6 +2747,8 @@
             </select>
           </div>
         `;
+      } else if (upState.quickMode === 'starred') {
+        box.innerHTML = `<p style="margin:0;font-size:13.5px;color:#334155;">Hệ thống sẽ tạo đề tối đa 30 câu từ danh sách câu hỏi bạn đã bấm <strong>☆ Lưu thẻ</strong> (trong phòng thi, chuyên đề hoặc Flashcard).</p>`;
       } else {
         box.innerHTML = `<p style="margin:0;font-size:13.5px;color:#334155;">Hệ thống sẽ gom tối đa 30 câu sai chưa khắc phục gần nhất để bạn thi thử lại.</p>`;
       }
@@ -2939,6 +2992,28 @@
 
       if (e.target.closest('#btn-tts-stop')) {
         stopVietnameseSpeech();
+        return;
+      }
+
+      if (e.target.closest('#btn-exam-star')) {
+        const active = B().state.activeExam;
+        const q = active && active.questions && active.questions[B().state.currentQuestionIndex];
+        if (q) {
+          const key = makeQuestionKey(q);
+          toggleStarredQuestion(key);
+          const btn = $('btn-exam-star');
+          if (btn) {
+            const on = isStarredQuestion(key);
+            btn.textContent = on ? '★ Đã lưu thẻ' : '☆ Lưu thẻ';
+            btn.classList.toggle('btn-secondary', on);
+            btn.classList.toggle('btn-outline', !on);
+          }
+        }
+        return;
+      }
+
+      if (e.target.closest('#btn-ana-print')) {
+        window.print();
         return;
       }
 
@@ -3361,6 +3436,27 @@
         openShortcutHelpModal();
         return;
       }
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const activeView = document.querySelector('.view.active');
+        const searchEl = activeView && activeView.querySelector('input[type="text"].exam-search-input, input[type="search"]');
+        if (searchEl) {
+          e.preventDefault();
+          searchEl.focus();
+          return;
+        }
+      }
+      const lowerKey = String(e.key).toLowerCase();
+      if (lowerKey === 'r' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const v = B().state.currentView;
+        if (v === 'exam-mcq' && $('btn-exam-speak-q')) { $('btn-exam-speak-q').click(); return; }
+        if (v === 'topic-practice' && $('btn-topic-speak')) { $('btn-topic-speak').click(); return; }
+        if (v === 'smart-hub' && upState.hubTab === 'flashcards' && $('btn-fc-speak')) { $('btn-fc-speak').click(); return; }
+      }
+      if (lowerKey === 's' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const v = B().state.currentView;
+        if (v === 'exam-mcq' && $('btn-exam-star')) { $('btn-exam-star').click(); return; }
+        if (v === 'topic-practice' && $('btn-topic-star')) { $('btn-topic-star').click(); return; }
+      }
 
       if (B().state.currentView === 'smart-hub' && upState.hubTab === 'mistakes' && upState.mistakeDrill && !upState.mistakeDrill.finished) {
         const md = upState.mistakeDrill;
@@ -3568,6 +3664,26 @@
       writeJsonStorage(STORAGE_STARRED_KEY, map);
       B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'starred' });
       B().showToast(added ? `Đã lưu thêm ${added} câu sai vào bộ Flashcard cá nhân!` : 'Tất cả câu sai này đã có sẵn trong Flashcard đã lưu.');
+    });
+
+    document.addEventListener('ca4:mcq-rendered', (e) => {
+      const q = e && e.detail && e.detail.question;
+      const btn = $('btn-exam-star');
+      if (!q || !btn) return;
+      const on = isStarredQuestion(makeQuestionKey(q));
+      btn.textContent = on ? '★ Đã lưu thẻ' : '☆ Lưu thẻ';
+      btn.classList.toggle('btn-secondary', on);
+      btn.classList.toggle('btn-outline', !on);
+    });
+
+    document.addEventListener('ca4:topic-stage-rendered', (e) => {
+      const q = e && e.detail && e.detail.question;
+      const btn = $('btn-topic-star');
+      if (!q || !btn) return;
+      const on = isStarredQuestion(makeQuestionKey(q));
+      btn.textContent = on ? '★ Đã lưu thẻ' : '☆ Lưu thẻ';
+      btn.classList.toggle('btn-secondary', on);
+      btn.classList.toggle('btn-outline', !on);
     });
 
     document.addEventListener('ca4:study-updated', (e) => {
