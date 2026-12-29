@@ -278,6 +278,18 @@
       .trim();
   }
 
+  function normQuestionFullKey(q) {
+    if (!q) return '';
+    const p = normPromptKey(q.prompt);
+    const tail =
+      q.type === 'short'
+        ? normPromptKey(q.displayAnswer || '')
+        : Array.isArray(q.options)
+        ? q.options.map((o) => normPromptKey(o)).sort().join('|')
+        : '';
+    return p + '||' + tail;
+  }
+
   // ==================== 5 STRICTLY DISJOINT CORE MODULES (ZERO OVERLAP) ====================
   const DISJOINT_MODULE_DEFS = [
     {
@@ -388,6 +400,182 @@
     items: disjointModulesMap[def.id],
     count: disjointModulesMap[def.id].length
   }));
+
+  // ==================== 8 STRICTLY DISJOINT MERGED TOPICS FOR "LUYỆN TRẮC NGHIỆM" ====================
+  // Every single question across ALL 8 topic cards (CA4_OFFICIAL_REF_2026 + entire CA4_MASTER_BANK)
+  // appears in EXACTLY ONE topic card — 0% duplicate / overlap guaranteed!
+  const topicBuckets = {
+    ref2026: [],
+    count_short: [],
+    docs_2025_2026: [],
+    mod1: [],
+    mod2: [],
+    mod3: [],
+    mod4: [],
+    mod5: []
+  };
+  const seenTopicKey = new Set();
+  const seenTopicPrompt = new Set();
+
+  // 1) Official Ref 2026 — keep all 60 official items intact (keyed by full question key)
+  const ref2026All = (window.CA4_OFFICIAL_REF_2026 && window.CA4_OFFICIAL_REF_2026.questions) || [];
+  ref2026All.forEach((q) => {
+    const fk = normQuestionFullKey(q);
+    if (!fk || seenTopicKey.has(fk)) return;
+    seenTopicKey.add(fk);
+    // Avoid blocking generic prompts like "Nhận định nào sau đây là đúng?" for full-key checks,
+    // while tracking specific prompts (>= 45 chars) to prevent cross-topic repeats.
+    const pk = normPromptKey(q.prompt);
+    if (pk.length >= 45) seenTopicPrompt.add(pk);
+    topicBuckets.ref2026.push(q);
+  });
+
+  // 2) Count-short (Dạng đếm số nhận định đúng) — exact 550 items
+  shortPool.forEach((q) => {
+    if (!/bao nhiêu nhận định|nhận định đúng/i.test(q.prompt || '')) return;
+    const item = Object.assign({}, q, { type: 'short' });
+    const fk = normQuestionFullKey(item);
+    const pk = normPromptKey(item.prompt);
+    if (!fk || seenTopicKey.has(fk) || (pk.length >= 45 && seenTopicPrompt.has(pk))) return;
+    seenTopicKey.add(fk);
+    if (pk.length >= 45) seenTopicPrompt.add(pk);
+    topicBuckets.count_short.push(item);
+  });
+
+  // 3) Remaining bank items (single -> group -> short), zero overlap with ref2026 & count_short
+  const docsRe = /nghi quyet 27|\bnq 27\b|27 nq tw|nghi quyet 66|\bnq 66\b|66 nq tw|dai hoi xiv|\bdh xiv\b|ky nguyen vuon minh|203 2025|202 2025|176 2025|72 2025|64 2025|87 2025|81 2025|82 2025|84 2025|91 2025|116 2025/;
+  const ch4ConsciousRe = /y thuc phap luat|van hoa phap ly|tam ly phap luat|he tu tuong phap luat|giao duc phap luat|tuyen truyen/;
+  const remTopicItems = [];
+  const pushRem = (q) => {
+    const fk = normQuestionFullKey(q);
+    if (!fk || seenTopicKey.has(fk)) return;
+    seenTopicKey.add(fk);
+    remTopicItems.push(q);
+  };
+  singlePool.forEach((q) => pushRem(Object.assign({}, q, { type: 'single' })));
+  groupPool.forEach((g) => {
+    (g.questions || []).forEach((gq) => {
+      pushRem(Object.assign({}, gq, { type: 'group', groupTitle: g.groupTitle, passage: g.passage }));
+    });
+  });
+  shortPool.forEach((s) => pushRem(Object.assign({}, s, { type: 'short' })));
+
+  const topicLeftover = [];
+  remTopicItems.forEach((q) => {
+    const hay = normPromptKey(`${q.prompt || ''} ${q.explanation || ''} ${q.passage || ''}`);
+    // Keep hlu_ch4 items cleanly in mod4 (thực hiện/áp dụng PL) or mod5 (ý thức/văn hóa PL)
+    if (q.hluChapter === 'hlu_ch4') {
+      if (ch4ConsciousRe.test(hay)) topicBuckets.mod5.push(q);
+      else topicBuckets.mod4.push(q);
+      return;
+    }
+    if (q.docTag || q.is2025Update || docsRe.test(hay)) {
+      topicBuckets.docs_2025_2026.push(q);
+      return;
+    }
+    const pNorm = normPromptKey(q.prompt);
+    const fNorm = normPromptKey(`${q.prompt || ''} ${q.explanation || ''}`);
+    let bestId = null;
+    let bestScore = 0;
+    DISJOINT_MODULE_DEFS.forEach((def) => {
+      const pm = pNorm.match(def.re);
+      const fm = fNorm.match(def.re);
+      let score = (pm ? pm.length * 4 : 0) + (fm ? fm.length : 0);
+      if (q.hluChapter === 'hlu_ch1' && def.id === 'mod1') score += 60;
+      if (q.hluChapter === 'hlu_ch2' && def.id === 'mod2') score += 60;
+      if (q.hluChapter === 'hlu_ch3' && def.id === 'mod3') score += 60;
+      if (q.hluChapter === 'hlu_ch5' && def.id === 'mod5') score += 60;
+      if (
+        score > bestScore ||
+        (score === bestScore && score > 0 && topicBuckets[def.id].length < (bestId ? topicBuckets[bestId].length : Infinity))
+      ) {
+        bestScore = score;
+        bestId = def.id;
+      }
+    });
+    if (bestId && bestScore > 0) topicBuckets[bestId].push(q);
+    else topicLeftover.push(q);
+  });
+
+  topicLeftover.forEach((q) => {
+    const target =
+      q.topic === 'Nhà nước học'
+        ? topicBuckets.mod1.length <= topicBuckets.mod2.length
+          ? 'mod1'
+          : 'mod2'
+        : ['mod3', 'mod4', 'mod5'].sort((a, b) => topicBuckets[a].length - topicBuckets[b].length)[0];
+    topicBuckets[target].push(q);
+  });
+
+  const disjointTopicsList = [
+    {
+      id: 'ref2026',
+      title: 'Chuyên đề 0: Đề Tham Khảo Chính Thức BCA 6/2026',
+      desc: 'Trọn bộ 60 câu nguyên văn Đề tham khảo Văn bằng 2 CAND tháng 6/2026 (Hiến pháp sửa đổi 2025, NQ 66-NQ/TW, 2 chùm tình huống & câu trả lời ngắn). Không trùng với các chuyên đề khác.',
+      items: topicBuckets.ref2026,
+      count: topicBuckets.ref2026.length,
+      highlight: true,
+      badgeText: 'CHUẨN ĐỀ 6/2026 • 0% TRÙNG'
+    },
+    {
+      id: 'count_short',
+      title: 'Chuyên đề 1: Dạng Đếm Số Nhận Định Đúng (Trả lời ngắn mới 6/2026)',
+      desc: 'Gộp toàn bộ câu hỏi dạng đọc 5 mệnh đề pháp lý để đếm chính xác số nhận định đúng (tách riêng khỏi các chuyên đề khác — 0% trùng lặp).',
+      items: topicBuckets.count_short,
+      count: topicBuckets.count_short.length,
+      highlight: true,
+      badgeText: `${topicBuckets.count_short.length} CÂU ĐẾM ĐÚNG • 0% TRÙNG`
+    },
+    {
+      id: 'docs_2025_2026',
+      title: 'Chuyên đề 2: Trọng tâm Văn kiện & Cập nhật Pháp luật 2025–2026',
+      desc: 'Gộp duy nhất toàn bộ câu cập nhật 2025–2026, Hiến pháp 2013 (NQ 203/2025), Luật VBQPPL 64 & 87/2025, NQ 27-NQ/TW, NQ 66-NQ/TW, Đại hội XIV, 34 tỉnh/TP (NQ 202), Chính phủ 14 Bộ (NQ 176), CQĐP 2 cấp, CAND 3 cấp, BLHS 2025, Luật DLCN 91/2025 & ANM 116/2025.',
+      items: topicBuckets.docs_2025_2026,
+      count: topicBuckets.docs_2025_2026.length,
+      highlight: true,
+      badgeText: 'ĐÃ GỘP VĂN KIỆN • 0% TRÙNG'
+    },
+    {
+      id: 'mod1',
+      title: 'Chuyên đề 3: Nguồn gốc, bản chất, đặc trưng, chức năng & kiểu – hình thức Nhà nước',
+      desc: 'Gộp ĐH Luật HN Ch.1 + Lý luận Nhà nước tương ứng: học thuyết Mác–Lênin & phi Mác-xít, thuộc tính, chức năng, kiểu nhà nước, chính thể, cấu trúc lãnh thổ & chế độ chính trị.',
+      items: topicBuckets.mod1,
+      count: topicBuckets.mod1.length,
+      badgeText: 'CHỦ ĐỀ 1 • 0% TRÙNG'
+    },
+    {
+      id: 'mod2',
+      title: 'Chuyên đề 4: Bộ máy Nhà nước CHXHCN Việt Nam & Nguyên tắc pháp quyền XHCN',
+      desc: 'Gộp ĐH Luật HN Ch.2 + phần Bộ máy NN nền tảng: Quốc hội, Chủ tịch nước, Chính phủ, TAND/VKSND, HĐND/UBND, MTTQ Việt Nam và nguyên tắc quyền lực thống nhất.',
+      items: topicBuckets.mod2,
+      count: topicBuckets.mod2.length,
+      badgeText: 'CHỦ ĐỀ 2 • 0% TRÙNG'
+    },
+    {
+      id: 'mod3',
+      title: 'Chuyên đề 5: Bản chất, thuộc tính, nguồn PL & Hệ thống văn bản QPPL',
+      desc: 'Gộp ĐH Luật HN Ch.3 + phần Pháp luật cơ bản: thuộc tính, vai trò, kiểu pháp luật, tập quán pháp, tiền lệ pháp (án lệ), hiệu lực văn bản & cấu trúc hệ thống pháp luật.',
+      items: topicBuckets.mod3,
+      count: topicBuckets.mod3.length,
+      badgeText: 'CHỦ ĐỀ 3 • 0% TRÙNG'
+    },
+    {
+      id: 'mod4',
+      title: 'Chuyên đề 6: Quy phạm PL, Quan hệ PL & Thực hiện – Áp dụng PL',
+      desc: 'Gộp ĐH Luật HN Ch.4 (thực hiện/áp dụng PL) + QPPL & QHPL: Giả định–Quy định–Chế tài, Chủ thể–Nội dung–Khách thể, sự kiện pháp lý, Tuân thủ–Thi hành–Sử dụng–Áp dụng, giải thích & tương tự PL.',
+      items: topicBuckets.mod4,
+      count: topicBuckets.mod4.length,
+      badgeText: 'CHỦ ĐỀ 4 • 0% TRÙNG'
+    },
+    {
+      id: 'mod5',
+      title: 'Chuyên đề 7: Vi phạm PL, Trách nhiệm pháp lý & Ý thức – Văn hóa PL',
+      desc: 'Gộp ĐH Luật HN Ch.5 + phần Ý thức & Văn hóa pháp lý (Ch.4): 4 dấu hiệu & cấu thành VPPL, các dạng lỗi, 4 loại trách nhiệm pháp lý, tâm lý & hệ tư tưởng pháp luật.',
+      items: topicBuckets.mod5,
+      count: topicBuckets.mod5.length,
+      badgeText: 'CHỦ ĐỀ 5 • 0% TRÙNG'
+    }
+  ];
 
   // ==================== 40 STRICTLY DISJOINT 60-Q EXAMS (CA4-NT-01 .. CA4-NT-40) ====================
   // Every single question in all 40 exams (40 x 60 = 2,400 questions) appears AT MOST ONCE!
@@ -646,6 +834,7 @@
   window.CA4_EXAM_INDEX = examIndexList;
   window.CA4_DISJOINT_EXAMS = disjointExamsIndex;
   window.CA4_DISJOINT_MODULES = disjointModulesList;
+  window.CA4_DISJOINT_TOPICS = disjointTopicsList;
   window.getCA4ExamById = buildExamById;
   window.CA4_ESSAY_BANK = essayPool;
   window.CA4_MASTER_BANK = {

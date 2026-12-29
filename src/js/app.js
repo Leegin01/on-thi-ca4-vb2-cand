@@ -2582,93 +2582,42 @@
 
   // ==================== TOPIC PRACTICE VIEW ====================
   function renderTopicCards() {
-    const bank = window.CA4_MASTER_BANK;
-    if (!bank) return;
-    const stateQs = bank.singlePool.filter((q) => q.topic === 'Nhà nước học');
-    const lawQs = bank.singlePool.filter((q) => q.topic === 'Pháp luật học');
-    const groupQs = [];
-    bank.groupPool.forEach((g, gi) => {
-      g.questions.forEach((gq) => {
-        groupQs.push(Object.assign({}, gq, { groupTitle: g.groupTitle, passage: g.passage, id: 'G' + (gi + 1) }));
-      });
-    });
-    const updates2025Qs = [].concat(
-      bank.singlePool.filter((q) => q.is2025Update),
-      groupQs.filter((q) => q.is2025Update),
-      bank.shortPool.filter((q) => q.is2025Update)
-    );
+    const topics = (window.CA4_DISJOINT_TOPICS || []).slice();
+    if (!topics.length) return;
 
-    const ref2026Qs = (window.CA4_OFFICIAL_REF_2026 && window.CA4_OFFICIAL_REF_2026.questions) || [];
-    const countStatementQs = bank.shortPool.filter((q) => /bao nhiêu nhận định|nhận định đúng/i.test(q.prompt || ''));
+    const totalUniqueTopicQs = topics.reduce((s, t) => s + t.count, 0);
+    const grid = $('topic-cards-grid');
+    if (!grid) return;
 
-    // 5 chương chuẩn Giáo trình Lý luận chung về NN & PL (ĐH Luật Hà Nội)
-    const allPoolQs = [].concat(bank.singlePool, groupQs, bank.shortPool);
-    const matchHlu = (re, chId) =>
-      allPoolQs.filter((q) => {
-        if (q.hluChapter) return q.hluChapter === chId;
-        if (/bao nhiêu nhận định|nhận định đúng/i.test(q.prompt || '')) return false;
-        const hay = stripVietnameseAccents(
-          `${q.prompt || ''} ${q.explanation || ''} ${q.passage || ''}`.toLowerCase()
-        );
-        return re.test(hay);
-      });
-
-    const hluCh1Qs = matchHlu(/nguon goc|ban chat.*nha nuoc|dac trung.*nha nuoc|bo may nha nuoc|chuc nang.*nha nuoc|hinh thuc nha nuoc|chinh the|cau truc nha nuoc|quoc hoi|chinh phu|chu tich nuoc|ubnd|hdnd|tand|vksnd|chinh quyen dia phuong|cong an nhan dan|tinh gon|34 tinh|khe uoc xa hoi|than quyen|gia truong/, 'hlu_ch1');
-    const hluCh2Qs = matchHlu(/phap quyen|xhcn|cua nhan dan|cua dan.*do dan.*vi dan|quyen luc nha nuoc.*thong nhat|phan cong.*phoi hop.*kiem soat|hien phap|nq 66|nghi quyet 66|203\/2025/, 'hlu_ch2');
-    const hluCh3Qs = matchHlu(/hinh thuc phap luat|nguon phap luat|tap quan phap|tien le phap|vbqppl|van ban quy pham|quy pham phap luat|gia dinh|quy dinh|che tai|quan he phap luat|chu the|khach the|noi dung.*quan he|su kien phap ly|hieu luc.*van ban/, 'hlu_ch3');
-    const hluCh4Qs = matchHlu(/y thuc phap luat|van hoa phap ly|thuc hien phap luat|tuan thu phap luat|thi hanh phap luat|su dung phap luat|ap dung phap luat|tuyen truyen|pho bien.*phap luat|giao duc phap luat|he thong phap luat|dieu chinh phap luat|tam ly phap luat|he tu tuong phap luat|tuong tu phap luat/, 'hlu_ch4');
-    const hluCh5Qs = matchHlu(/vi pham phap luat|trach nhiem phap ly|cau thanh vi pham|mat khach quan|mat chu quan|loi co y|loi vo y|trach nhiem hanh chinh|trach nhiem hinh su|trach nhiem dan su|trach nhiem ky luat|tu hinh|blhs|thoi hieu|nang luc trach nhiem phap ly/, 'hlu_ch5');
-    const docs20252026Qs = allPoolQs.filter((q) => {
-      if (q.docTag) return true;
-      if (/bao nhiêu nhận định|nhận định đúng/i.test(q.prompt || '')) return false;
-      const hay = stripVietnameseAccents(
-        `${q.prompt || ''} ${q.explanation || ''} ${q.passage || ''}`.toLowerCase()
-      );
-      return /nghi quyet 27|\bnq 27\b|27-nq\/tw|nghi quyet 66|\bnq 66\b|66-nq\/tw|dai hoi xiv|\bdh xiv\b|ky nguyen vuon minh|203\/2025|64\/2025|87\/2025/.test(hay);
-    });
-
-    // 5 Bộ chuyên đề lõi ĐỘC LẬP — 0% trùng câu giữa 5 chuyên đề (3.116 câu duy nhất)
-    const disjointMods = (window.CA4_DISJOINT_MODULES || []).map((m, idx) => ({
-      id: m.id,
-      title: `${idx + 1}. ${m.title}`,
-      desc: m.desc,
-      count: m.count,
-      items: m.items,
-      highlight: true,
-      badgeText: `CHỦ ĐỀ ${idx + 1} • 0% TRÙNG`
-    }));
-
-    const topics = [
-      { id: 'ref2026', title: 'Chuyên đề 0: Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)', desc: 'Học sâu từng câu trong trọn bộ 60 câu Đề tham khảo Văn bằng 2 CAND tháng 6/2026 (gồm Hiến pháp sửa đổi 2025, NQ 66-NQ/TW, 2 chùm tình huống & câu trả lời ngắn).', count: ref2026Qs.length, items: ref2026Qs, highlight: true, badgeText: 'CHUẨN ĐỀ 6/2026' }
-    ].concat(disjointMods, [
-      { id: 'docs_2025_2026', title: 'Trọng tâm Văn kiện: HP 2013 (sửa đổi), VBQPPL, NQ 27, NQ 66 & ĐH XIV', desc: 'Tổng hợp chuyên sâu Hiến pháp 2013 (NQ 203/2025), Luật VBQPPL 64 & 87/2025 (15 khoản Điều 4), NQ 27-NQ/TW (8 đặc trưng), NQ 66-NQ/TW (4 mốc năm) và Văn kiện Đại hội XIV (01/2026).', count: docs20252026Qs.length, items: docs20252026Qs, highlight: true, badgeText: `${docs20252026Qs.length} CÂU VĂN KIỆN` },
-      { id: 'hlu_ch1', title: 'ĐH Luật HN — Ch.1: Nguồn gốc, bản chất, bộ máy nhà nước', desc: 'Học thuyết Mác–Lênin & phi Mác-xít, thuộc tính, chức năng, hình thức chính thể, cấu trúc lãnh thổ và bộ máy NN CHXHCN Việt Nam (cập nhật 2025–2026).', count: hluCh1Qs.length, items: hluCh1Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
-      { id: 'hlu_ch2', title: 'ĐH Luật HN — Ch.2: Nhà nước pháp quyền XHCN Việt Nam', desc: 'Nguyên tắc quyền lực thống nhất có phân công – phối hợp – kiểm soát, tính tối cao của Hiến pháp, quyền con người & tinh gọn bộ máy theo NQ 66-NQ/TW.', count: hluCh2Qs.length, items: hluCh2Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
-      { id: 'hlu_ch3', title: 'ĐH Luật HN — Ch.3: Hình thức, nguồn, quy phạm & quan hệ PL', desc: 'Tập quán pháp, tiền lệ pháp, VBQPPL, cấu trúc 3 phần (Giả định – Quy định – Chế tài), chủ thể – nội dung – khách thể và sự kiện pháp lý.', count: hluCh3Qs.length, items: hluCh3Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
-      { id: 'hlu_ch4', title: 'ĐH Luật HN — Ch.4: Ý thức PL, văn hóa pháp lý, thực hiện PL', desc: 'Tâm lý & hệ tư tưởng pháp luật, văn hóa pháp lý, 4 hình thức thực hiện PL (Tuân thủ – Thi hành – Sử dụng – Áp dụng) & tương tự pháp luật.', count: hluCh4Qs.length, items: hluCh4Qs, highlight: true, badgeText: `${hluCh4Qs.length} CÂU CHUYÊN SÂU` },
-      { id: 'hlu_ch5', title: 'ĐH Luật HN — Ch.5: Vi phạm pháp luật & trách nhiệm pháp lý', desc: '4 dấu hiệu & 4 yếu tố cấu thành VPPL, phân biệt lỗi cố ý/vô ý, 4 loại trách nhiệm pháp lý (Hình sự, Hành chính, Dân sự, Kỷ luật) và nguyên tắc truy cứu.', count: hluCh5Qs.length, items: hluCh5Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
-      { id: 'state', title: 'Chuyên đề 1: Lý luận về Nhà nước', desc: 'Nguồn gốc, bản chất, đặc trưng, chức năng, hình thức và bộ máy Nhà nước CHXHCN Việt Nam (đã cập nhật 2025–2026).', count: stateQs.length, items: stateQs },
-      { id: 'law', title: 'Chuyên đề 2: Lý luận về Pháp luật', desc: 'Thuộc tính, nguồn pháp luật, quy phạm pháp luật, quan hệ pháp luật, vi phạm pháp luật & trách nhiệm pháp lý.', count: lawQs.length, items: lawQs },
-      { id: 'group', title: 'Chuyên đề 3: Câu hỏi Nhóm ngữ liệu (Dạng 2: 49–54)', desc: 'Phân tích tình huống thực tiễn pháp lý gắn với đoạn văn bản ngữ liệu chuẩn BCA.', count: groupQs.length, items: groupQs },
-      { id: 'short', title: 'Chuyên đề 4: Câu hỏi Trả lời ngắn (Dạng 3: 55–60)', desc: 'Luyện điền chính xác thuật ngữ, khái niệm, con số pháp lý và dạng đếm số nhận định đúng chuẩn đề 6/2026.', count: bank.shortPool.length, items: bank.shortPool },
-      { id: 'updates2025', title: 'Chuyên đề 5: Cập nhật Pháp luật & Bộ máy 2025–2026', desc: `${updates2025Qs.length} câu hỏi cập nhật mới nhất đến 12/2026: NQ 66-NQ/TW (30/4/2025), NQ 203/2025 sửa Hiến pháp, 34 tỉnh/TP (NQ 202), Chính phủ 14 Bộ (NQ 176), chính quyền 2 cấp (Luật 72), Công an 3 cấp, Luật VBQPPL 64 & 87/2025 (bổ sung VBQPPL cấp xã, bỏ cấp huyện), Luật Thanh tra 84/2025, TAND/VKSND 3 cấp khu vực, bỏ tử hình 8 tội danh BLHS 2025, Luật Bảo vệ DLCN 91/2025, Luật An ninh mạng 116/2025 (hiệu lực 01/7/2026) & Luật Viên chức 2025.`, count: updates2025Qs.length, items: updates2025Qs, highlight: true },
-      { id: 'count_short', title: 'Chuyên đề 6: Luyện chuyên sâu Dạng Đếm Số Nhận Định Đúng', desc: 'Rèn kỹ năng đọc 5 mệnh đề pháp lý để đếm chính xác số nhận định đúng — dạng câu phân loại cao mới xuất hiện trong Đề 6/2026 BCA.', count: countStatementQs.length, items: countStatementQs, badgeText: `${countStatementQs.length} CÂU ĐẾM ĐÚNG` }
-    ]);
+    let infoBanner = $('topic-disjoint-banner');
+    if (!infoBanner && grid.parentElement) {
+      infoBanner = document.createElement('div');
+      infoBanner.id = 'topic-disjoint-banner';
+      infoBanner.className = 'info-notice-box';
+      infoBanner.style.marginBottom = '16px';
+      grid.parentElement.insertBefore(infoBanner, grid);
+    }
+    if (infoBanner) {
+      infoBanner.innerHTML =
+        `<strong>✅ Đã gộp toàn bộ chuyên đề trùng lặp → ${topics.length} chuyên đề độc lập</strong> • ` +
+        `Tổng cộng <strong>${totalUniqueTopicQs.toLocaleString('vi-VN')} câu hỏi duy nhất</strong> (bao gồm Đề 6/2026 BCA, 550 câu đếm đúng, trọn bộ Văn kiện 2025–2026 &amp; 5 chương Lý luận NN–PL) • ` +
+        `<strong>0 câu trùng nhau</strong> giữa bất kỳ 2 chuyên đề nào.`;
+    }
 
     const progressMap = getTopicProgressMap();
-    $('topic-cards-grid').innerHTML = topics
+    grid.innerHTML = topics
       .map((t) => {
         const p = progressMap[t.id];
         const passedTotal = p ? (Number(p.firstTryCorrect) || 0) + (Number(p.correctedCount) || 0) : 0;
         const mistakeTotal = p && p.mistakePrompts ? p.mistakePrompts.length : 0;
         const masteryLine = p
-          ? `<div class="topic-mastery-bar">Tiến độ đã lưu: <strong>Câu ${(p.idx || 0) + 1}</strong> • Đã chốt <strong>${passedTotal}</strong> câu${mistakeTotal ? ` • <span style="color:#b91c1c;font-weight:700;">Cần ôn lại ${mistakeTotal} câu sai</span>` : ''}</div>`
+          ? `<div class="topic-mastery-bar">Tiến độ đã lưu: <strong>Câu ${Math.min(t.count, (p.idx || 0) + 1)}</strong> • Đã chốt <strong>${passedTotal}</strong> câu${mistakeTotal ? ` • <span style="color:#b91c1c;font-weight:700;">Cần ôn lại ${mistakeTotal} câu sai</span>` : ''}</div>`
           : '<div class="topic-mastery-bar">Chế độ học sửa sai thông minh • Tự động lưu tiến độ</div>';
         return `
       <article class="exam-card">
         <div>
           <div class="exam-card-top">
-            <span class="badge ${t.highlight ? 'badge-gold' : 'badge-navy'}">${escapeHtml(t.badgeText || (t.highlight ? 'MỚI 2025–2026' : 'CHUYÊN ĐỀ CA4'))}</span>
+            <span class="badge ${t.highlight ? 'badge-gold' : 'badge-navy'}">${escapeHtml(t.badgeText || (t.highlight ? 'ĐỘC LẬP • 0% TRÙNG' : 'CHUYÊN ĐỀ CA4'))}</span>
             <span class="time-hint">${t.count} câu hỏi</span>
           </div>
           <h3>${escapeHtml(t.title)}</h3>
@@ -2676,7 +2625,7 @@
           ${masteryLine}
         </div>
         <button class="btn btn-primary full-width" data-topic-id="${t.id}">
-          ${p ? `Tiếp tục luyện (Câu ${(p.idx || 0) + 1}/${t.count})` : `Luyện ngay (${t.count} câu)`}
+          ${p ? `Tiếp tục luyện (Câu ${Math.min(t.count, (p.idx || 0) + 1)}/${t.count})` : `Luyện ngay (${t.count} câu)`}
         </button>
       </article>
     `;
