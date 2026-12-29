@@ -2599,9 +2599,17 @@
     const hluCh3Qs = matchHlu(/hinh thuc phap luat|nguon phap luat|tap quan phap|tien le phap|vbqppl|van ban quy pham|quy pham phap luat|gia dinh|quy dinh|che tai|quan he phap luat|chu the|khach the|noi dung.*quan he|su kien phap ly|hieu luc.*van ban/, 'hlu_ch3');
     const hluCh4Qs = matchHlu(/y thuc phap luat|van hoa phap ly|thuc hien phap luat|tuan thu phap luat|thi hanh phap luat|su dung phap luat|ap dung phap luat|tuyen truyen|pho bien.*phap luat|giao duc phap luat|he thong phap luat|dieu chinh phap luat|tam ly phap luat|he tu tuong phap luat|tuong tu phap luat/, 'hlu_ch4');
     const hluCh5Qs = matchHlu(/vi pham phap luat|trach nhiem phap ly|cau thanh vi pham|mat khach quan|mat chu quan|loi co y|loi vo y|trach nhiem hanh chinh|trach nhiem hinh su|trach nhiem dan su|trach nhiem ky luat|tu hinh|blhs|thoi hieu|nang luc trach nhiem phap ly/, 'hlu_ch5');
+    const docs20252026Qs = allPoolQs.filter((q) => {
+      if (q.docTag) return true;
+      const hay = stripVietnameseAccents(
+        `${q.prompt || ''} ${q.explanation || ''} ${q.passage || ''}`.toLowerCase()
+      );
+      return /nghi quyet 27|\bnq 27\b|27-nq\/tw|nghi quyet 66|\bnq 66\b|66-nq\/tw|dai hoi xiv|\bdh xiv\b|ky nguyen vuon minh|203\/2025|64\/2025|87\/2025/.test(hay);
+    });
 
     const topics = [
       { id: 'ref2026', title: 'Chuyên đề 0: Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)', desc: 'Học sâu từng câu trong trọn bộ 60 câu Đề tham khảo Văn bằng 2 CAND tháng 6/2026 (gồm Hiến pháp sửa đổi 2025, NQ 66-NQ/TW, 2 chùm tình huống & câu trả lời ngắn).', count: ref2026Qs.length, items: ref2026Qs, highlight: true, badgeText: 'CHUẨN ĐỀ 6/2026' },
+      { id: 'docs_2025_2026', title: 'Trọng tâm Văn kiện: HP 2013 (sửa đổi), VBQPPL, NQ 27, NQ 66 & ĐH XIV', desc: 'Tổng hợp chuyên sâu Hiến pháp 2013 (NQ 203/2025), Luật VBQPPL 64 & 87/2025 (15 khoản Điều 4), NQ 27-NQ/TW (8 đặc trưng), NQ 66-NQ/TW (4 mốc năm) và Văn kiện Đại hội XIV (01/2026).', count: docs20252026Qs.length, items: docs20252026Qs, highlight: true, badgeText: 'MỚI +36 CÂU VĂN KIỆN' },
       { id: 'hlu_ch1', title: 'ĐH Luật HN — Ch.1: Nguồn gốc, bản chất, bộ máy nhà nước', desc: 'Học thuyết Mác–Lênin & phi Mác-xít, thuộc tính, chức năng, hình thức chính thể, cấu trúc lãnh thổ và bộ máy NN CHXHCN Việt Nam (cập nhật 2025–2026).', count: hluCh1Qs.length, items: hluCh1Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
       { id: 'hlu_ch2', title: 'ĐH Luật HN — Ch.2: Nhà nước pháp quyền XHCN Việt Nam', desc: 'Nguyên tắc quyền lực thống nhất có phân công – phối hợp – kiểm soát, tính tối cao của Hiến pháp, quyền con người & tinh gọn bộ máy theo NQ 66-NQ/TW.', count: hluCh2Qs.length, items: hluCh2Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
       { id: 'hlu_ch3', title: 'ĐH Luật HN — Ch.3: Hình thức, nguồn, quy phạm & quan hệ PL', desc: 'Tập quán pháp, tiền lệ pháp, VBQPPL, cấu trúc 3 phần (Giả định – Quy định – Chế tài), chủ thể – nội dung – khách thể và sự kiện pháp lý.', count: hluCh3Qs.length, items: hluCh3Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },

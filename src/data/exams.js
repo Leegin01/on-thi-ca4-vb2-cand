@@ -39,7 +39,8 @@
     window.CA4_UPDATES_2025_MCQ || [],
     window.CA4_UPDATES_2025_BATCH_1 || [],
     window.CA4_NQ66_EXTRA_QUESTIONS || [],
-    window.CA4_HLU_5CH_EXTRA || []
+    window.CA4_HLU_5CH_EXTRA || [],
+    window.CA4_DOCS_2025_2026_EXTRA || []
   );
   const extraGroups = [].concat(
     window.CA4_EXTRA_GROUPS || [],

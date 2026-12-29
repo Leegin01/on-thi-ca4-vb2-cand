@@ -1453,6 +1453,7 @@
     ensureBankIndexes();
     const list = allQuestionsCache || [];
     if (deckId === 'bca2026_1000') return buildBca2026Deck1000();
+    if (deckId === 'docs_key') return list.filter((q) => Boolean(q.docTag));
     if (deckId === 'hlu5ch') return list.filter((q) => Boolean(q.hluChapter));
     if (deckId === 'hlu_ch4') {
       return list.filter((q) => {
@@ -1665,6 +1666,7 @@
         <div style="display:flex;flex-direction:column;gap:10px;">
           <div class="mcq-filter-tabs" style="margin:0;">
             <button class="filter-tab ${upState.fcDeck === 'bca2026_1000' ? 'active' : ''}" data-fc-deck="bca2026_1000">🎯 1.000 câu Chuẩn 6/2026 BCA</button>
+            <button class="filter-tab ${upState.fcDeck === 'docs_key' ? 'active' : ''}" data-fc-deck="docs_key">📜 NQ 27, NQ 66, VBQPPL &amp; ĐH XIV (36)</button>
             <button class="filter-tab ${upState.fcDeck === 'hlu5ch' ? 'active' : ''}" data-fc-deck="hlu5ch">📚 ĐH Luật HN (50 câu mới)</button>
             <button class="filter-tab ${upState.fcDeck === 'hlu_ch4' ? 'active' : ''}" data-fc-deck="hlu_ch4">🧠 Ý thức &amp; Văn hóa PL</button>
             <button class="filter-tab ${upState.fcDeck === 'updates2025' ? 'active' : ''}" data-fc-deck="updates2025">Pháp luật 2025–2026</button>
