@@ -15,6 +15,7 @@
     window.CA4_ESSAYS_BATCH_10 || [],
     window.CA4_UPDATES_2025_ESSAYS || [],
     window.CA4_ESSAYS_VB2_NEW || [],
+    window.CA4_ESSAYS_EXPAND_800 || [],
     window.CA4_OFFICIAL_REF_2026 && window.CA4_OFFICIAL_REF_2026.essay ? [window.CA4_OFFICIAL_REF_2026.essay] : []
   );
   const extraQuestions = [].concat(
@@ -40,7 +41,9 @@
     window.CA4_UPDATES_2025_BATCH_1 || [],
     window.CA4_NQ66_EXTRA_QUESTIONS || [],
     window.CA4_HLU_5CH_EXTRA || [],
-    window.CA4_DOCS_2025_2026_EXTRA || []
+    window.CA4_DOCS_2025_2026_EXTRA || [],
+    window.CA4_HLU_CH4_EXPAND || [],
+    window.CA4_DOCS_2025_EXPAND || []
   );
   const extraGroups = [].concat(
     window.CA4_EXTRA_GROUPS || [],
@@ -64,7 +67,8 @@
     window.CA4_SHORT_BATCH_5 || [],
     window.CA4_UPDATES_2025_SHORT || [],
     window.CA4_UPDATES_2025_SHORT_2 || [],
-    window.CA4_COUNT_SHORT_EXTRA || []
+    window.CA4_COUNT_SHORT_EXTRA || [],
+    window.CA4_COUNT_SHORT_EXPAND || []
   );
 
   // Deterministic PRNG (Mulberry32)
@@ -434,7 +438,7 @@
   });
 
   const MAX_DISJOINT_EXAMS = Math.min(
-    40,
+    100,
     Math.floor(orderedSingleStream.length / 48),
     Math.floor(uniqueThreeGroups.length / 2),
     Math.floor(uniqueShortStream.length / 6)

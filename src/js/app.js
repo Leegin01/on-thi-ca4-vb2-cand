@@ -2606,6 +2606,7 @@
     const matchHlu = (re, chId) =>
       allPoolQs.filter((q) => {
         if (q.hluChapter) return q.hluChapter === chId;
+        if (/bao nhiêu nhận định|nhận định đúng/i.test(q.prompt || '')) return false;
         const hay = stripVietnameseAccents(
           `${q.prompt || ''} ${q.explanation || ''} ${q.passage || ''}`.toLowerCase()
         );
@@ -2619,6 +2620,7 @@
     const hluCh5Qs = matchHlu(/vi pham phap luat|trach nhiem phap ly|cau thanh vi pham|mat khach quan|mat chu quan|loi co y|loi vo y|trach nhiem hanh chinh|trach nhiem hinh su|trach nhiem dan su|trach nhiem ky luat|tu hinh|blhs|thoi hieu|nang luc trach nhiem phap ly/, 'hlu_ch5');
     const docs20252026Qs = allPoolQs.filter((q) => {
       if (q.docTag) return true;
+      if (/bao nhiêu nhận định|nhận định đúng/i.test(q.prompt || '')) return false;
       const hay = stripVietnameseAccents(
         `${q.prompt || ''} ${q.explanation || ''} ${q.passage || ''}`.toLowerCase()
       );
@@ -2639,18 +2641,18 @@
     const topics = [
       { id: 'ref2026', title: 'Chuyên đề 0: Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)', desc: 'Học sâu từng câu trong trọn bộ 60 câu Đề tham khảo Văn bằng 2 CAND tháng 6/2026 (gồm Hiến pháp sửa đổi 2025, NQ 66-NQ/TW, 2 chùm tình huống & câu trả lời ngắn).', count: ref2026Qs.length, items: ref2026Qs, highlight: true, badgeText: 'CHUẨN ĐỀ 6/2026' }
     ].concat(disjointMods, [
-      { id: 'docs_2025_2026', title: 'Trọng tâm Văn kiện: HP 2013 (sửa đổi), VBQPPL, NQ 27, NQ 66 & ĐH XIV', desc: 'Tổng hợp chuyên sâu Hiến pháp 2013 (NQ 203/2025), Luật VBQPPL 64 & 87/2025 (15 khoản Điều 4), NQ 27-NQ/TW (8 đặc trưng), NQ 66-NQ/TW (4 mốc năm) và Văn kiện Đại hội XIV (01/2026).', count: docs20252026Qs.length, items: docs20252026Qs, highlight: true, badgeText: 'MỚI +36 CÂU VĂN KIỆN' },
+      { id: 'docs_2025_2026', title: 'Trọng tâm Văn kiện: HP 2013 (sửa đổi), VBQPPL, NQ 27, NQ 66 & ĐH XIV', desc: 'Tổng hợp chuyên sâu Hiến pháp 2013 (NQ 203/2025), Luật VBQPPL 64 & 87/2025 (15 khoản Điều 4), NQ 27-NQ/TW (8 đặc trưng), NQ 66-NQ/TW (4 mốc năm) và Văn kiện Đại hội XIV (01/2026).', count: docs20252026Qs.length, items: docs20252026Qs, highlight: true, badgeText: `${docs20252026Qs.length} CÂU VĂN KIỆN` },
       { id: 'hlu_ch1', title: 'ĐH Luật HN — Ch.1: Nguồn gốc, bản chất, bộ máy nhà nước', desc: 'Học thuyết Mác–Lênin & phi Mác-xít, thuộc tính, chức năng, hình thức chính thể, cấu trúc lãnh thổ và bộ máy NN CHXHCN Việt Nam (cập nhật 2025–2026).', count: hluCh1Qs.length, items: hluCh1Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
       { id: 'hlu_ch2', title: 'ĐH Luật HN — Ch.2: Nhà nước pháp quyền XHCN Việt Nam', desc: 'Nguyên tắc quyền lực thống nhất có phân công – phối hợp – kiểm soát, tính tối cao của Hiến pháp, quyền con người & tinh gọn bộ máy theo NQ 66-NQ/TW.', count: hluCh2Qs.length, items: hluCh2Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
       { id: 'hlu_ch3', title: 'ĐH Luật HN — Ch.3: Hình thức, nguồn, quy phạm & quan hệ PL', desc: 'Tập quán pháp, tiền lệ pháp, VBQPPL, cấu trúc 3 phần (Giả định – Quy định – Chế tài), chủ thể – nội dung – khách thể và sự kiện pháp lý.', count: hluCh3Qs.length, items: hluCh3Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
-      { id: 'hlu_ch4', title: 'ĐH Luật HN — Ch.4: Ý thức PL, văn hóa pháp lý, thực hiện PL', desc: 'Tâm lý & hệ tư tưởng pháp luật, văn hóa pháp lý, 4 hình thức thực hiện PL (Tuân thủ – Thi hành – Sử dụng – Áp dụng) & tương tự pháp luật.', count: hluCh4Qs.length, items: hluCh4Qs, highlight: true, badgeText: 'ĐÃ TĂNG CƯỜNG +26 CÂU' },
+      { id: 'hlu_ch4', title: 'ĐH Luật HN — Ch.4: Ý thức PL, văn hóa pháp lý, thực hiện PL', desc: 'Tâm lý & hệ tư tưởng pháp luật, văn hóa pháp lý, 4 hình thức thực hiện PL (Tuân thủ – Thi hành – Sử dụng – Áp dụng) & tương tự pháp luật.', count: hluCh4Qs.length, items: hluCh4Qs, highlight: true, badgeText: `${hluCh4Qs.length} CÂU CHUYÊN SÂU` },
       { id: 'hlu_ch5', title: 'ĐH Luật HN — Ch.5: Vi phạm pháp luật & trách nhiệm pháp lý', desc: '4 dấu hiệu & 4 yếu tố cấu thành VPPL, phân biệt lỗi cố ý/vô ý, 4 loại trách nhiệm pháp lý (Hình sự, Hành chính, Dân sự, Kỷ luật) và nguyên tắc truy cứu.', count: hluCh5Qs.length, items: hluCh5Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
       { id: 'state', title: 'Chuyên đề 1: Lý luận về Nhà nước', desc: 'Nguồn gốc, bản chất, đặc trưng, chức năng, hình thức và bộ máy Nhà nước CHXHCN Việt Nam (đã cập nhật 2025–2026).', count: stateQs.length, items: stateQs },
       { id: 'law', title: 'Chuyên đề 2: Lý luận về Pháp luật', desc: 'Thuộc tính, nguồn pháp luật, quy phạm pháp luật, quan hệ pháp luật, vi phạm pháp luật & trách nhiệm pháp lý.', count: lawQs.length, items: lawQs },
       { id: 'group', title: 'Chuyên đề 3: Câu hỏi Nhóm ngữ liệu (Dạng 2: 49–54)', desc: 'Phân tích tình huống thực tiễn pháp lý gắn với đoạn văn bản ngữ liệu chuẩn BCA.', count: groupQs.length, items: groupQs },
       { id: 'short', title: 'Chuyên đề 4: Câu hỏi Trả lời ngắn (Dạng 3: 55–60)', desc: 'Luyện điền chính xác thuật ngữ, khái niệm, con số pháp lý và dạng đếm số nhận định đúng chuẩn đề 6/2026.', count: bank.shortPool.length, items: bank.shortPool },
       { id: 'updates2025', title: 'Chuyên đề 5: Cập nhật Pháp luật & Bộ máy 2025–2026', desc: `${updates2025Qs.length} câu hỏi cập nhật mới nhất đến 12/2026: NQ 66-NQ/TW (30/4/2025), NQ 203/2025 sửa Hiến pháp, 34 tỉnh/TP (NQ 202), Chính phủ 14 Bộ (NQ 176), chính quyền 2 cấp (Luật 72), Công an 3 cấp, Luật VBQPPL 64 & 87/2025 (bổ sung VBQPPL cấp xã, bỏ cấp huyện), Luật Thanh tra 84/2025, TAND/VKSND 3 cấp khu vực, bỏ tử hình 8 tội danh BLHS 2025, Luật Bảo vệ DLCN 91/2025, Luật An ninh mạng 116/2025 (hiệu lực 01/7/2026) & Luật Viên chức 2025.`, count: updates2025Qs.length, items: updates2025Qs, highlight: true },
-      { id: 'count_short', title: 'Chuyên đề 6: Luyện chuyên sâu Dạng Đếm Số Nhận Định Đúng', desc: 'Rèn kỹ năng đọc 5 mệnh đề pháp lý để đếm chính xác số nhận định đúng — dạng câu phân loại cao mới xuất hiện trong Đề 6/2026 BCA.', count: countStatementQs.length, items: countStatementQs, badgeText: 'DẠNG MỚI 6/2026' }
+      { id: 'count_short', title: 'Chuyên đề 6: Luyện chuyên sâu Dạng Đếm Số Nhận Định Đúng', desc: 'Rèn kỹ năng đọc 5 mệnh đề pháp lý để đếm chính xác số nhận định đúng — dạng câu phân loại cao mới xuất hiện trong Đề 6/2026 BCA.', count: countStatementQs.length, items: countStatementQs, badgeText: `${countStatementQs.length} CÂU ĐẾM ĐÚNG` }
     ]);
 
     const progressMap = getTopicProgressMap();

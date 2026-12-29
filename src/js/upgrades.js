@@ -3190,7 +3190,7 @@
         <div class="quick-exam-grid">
           <div class="quick-option-card ${upState.quickMode === 'mcq60' ? 'active' : ''}" data-qmode="mcq60">
             <strong>📝 Chỉ thi Phần II (60 câu • 90p)</strong>
-            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Bỏ qua Tự luận, vào thẳng phòng thi 60 câu (hỗ trợ 40 đề CA4-NT 0% trùng).</p>
+            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Bỏ qua Tự luận, vào thẳng phòng thi 60 câu (hỗ trợ ${(window.CA4_DISJOINT_EXAMS || []).length} đề CA4-NT 0% trùng).</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'unseen' ? 'active' : ''}" data-qmode="unseen">
             <strong>🆕 Đề mới chưa gặp (${Math.min(30, unseenCnt)}/${unseenCnt} câu)</strong>
@@ -3252,7 +3252,7 @@
             <label for="qe-target-select">Chọn mã đề thi 60 câu:</label>
             <select id="qe-target-select">
               <option value="exam-ref-2026">Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)</option>
-              <option value="random-disjoint">💎 Bốc ngẫu nhiên trong 40 Đề CA4-NT (0% trùng câu)</option>
+              <option value="random-disjoint">💎 Bốc ngẫu nhiên trong ${(window.CA4_DISJOINT_EXAMS || []).length} Đề CA4-NT (0% trùng câu)</option>
               <option value="random">Bốc ngẫu nhiên 1 trong ${totalCodes} mã đề (CA4-001..${totalCodes})</option>
               <option value="custom">Nhập số mã đề cụ thể (1 – ${totalCodes})</option>
               <option value="exam-1">Mã đề CA4-001</option>
