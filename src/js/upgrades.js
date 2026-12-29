@@ -1453,6 +1453,14 @@
     ensureBankIndexes();
     const list = allQuestionsCache || [];
     if (deckId === 'bca2026_1000') return buildBca2026Deck1000();
+    if (deckId === 'hlu5ch') return list.filter((q) => Boolean(q.hluChapter));
+    if (deckId === 'hlu_ch4') {
+      return list.filter((q) => {
+        if (q.hluChapter === 'hlu_ch4') return true;
+        const hay = B().stripVietnameseAccents(`${q.prompt || ''} ${q.explanation || ''}`.toLowerCase());
+        return /y thuc phap luat|van hoa phap ly|thuc hien phap luat|tuan thu phap luat|thi hanh phap luat|su dung phap luat|ap dung phap luat|tam ly phap luat|he tu tuong phap luat/.test(hay);
+      });
+    }
     if (deckId === 'updates2025') return list.filter((q) => q.is2025Update);
     if (deckId === 'short') return list.filter((q) => q.type === 'short');
     if (deckId === 'mistakes') return getMistakeStats().all.filter((m) => !m.isResolved).map((m) => m.question);
@@ -1657,6 +1665,8 @@
         <div style="display:flex;flex-direction:column;gap:10px;">
           <div class="mcq-filter-tabs" style="margin:0;">
             <button class="filter-tab ${upState.fcDeck === 'bca2026_1000' ? 'active' : ''}" data-fc-deck="bca2026_1000">🎯 1.000 câu Chuẩn 6/2026 BCA</button>
+            <button class="filter-tab ${upState.fcDeck === 'hlu5ch' ? 'active' : ''}" data-fc-deck="hlu5ch">📚 ĐH Luật HN (50 câu mới)</button>
+            <button class="filter-tab ${upState.fcDeck === 'hlu_ch4' ? 'active' : ''}" data-fc-deck="hlu_ch4">🧠 Ý thức &amp; Văn hóa PL</button>
             <button class="filter-tab ${upState.fcDeck === 'updates2025' ? 'active' : ''}" data-fc-deck="updates2025">Pháp luật 2025–2026</button>
             <button class="filter-tab ${upState.fcDeck === 'short' ? 'active' : ''}" data-fc-deck="short">Trả lời ngắn (55–60)</button>
             <button class="filter-tab ${upState.fcDeck === 'mistakes' ? 'active' : ''}" data-fc-deck="mistakes">Từ Kho câu sai</button>

@@ -6375,3 +6375,97 @@ body.modal-open {
     text-align: center;
   }
 }
+
+/* ==================== HLU 5-CHAPTER HANDBOOK ACCORDION ==================== */
+.hlu-accordion-list {
+  display: grid;
+  gap: 10px;
+}
+
+.hlu-chapter-card {
+  border: 1px solid var(--slate-200);
+  border-radius: 14px;
+  background: var(--white);
+  overflow: hidden;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.hlu-chapter-card[open] {
+  border-color: rgba(29, 78, 137, 0.35);
+  box-shadow: 0 8px 22px rgba(12, 35, 64, 0.08);
+}
+
+.hlu-chapter-card summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14.5px;
+  color: var(--navy-900);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hlu-chapter-card summary::-webkit-details-marker {
+  display: none;
+}
+
+.hlu-chapter-card summary::after {
+  content: '▾';
+  font-size: 13px;
+  color: var(--slate-500);
+  transition: transform 0.18s ease;
+  flex-shrink: 0;
+}
+
+.hlu-chapter-card[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.hlu-chapter-body {
+  padding: 0 16px 16px;
+  border-top: 1px dashed var(--slate-200);
+  font-size: 13.8px;
+  line-height: 1.62;
+  color: var(--slate-700);
+}
+
+.hlu-chapter-body ul {
+  margin: 12px 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+}
+
+.hlu-trap-box {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-left: 4px solid #d97706;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: #78350f;
+  margin-bottom: 12px;
+}
+
+html[data-theme="dark"] .hlu-chapter-card {
+  background: #111b2e;
+  border-color: #24324a;
+}
+
+html[data-theme="dark"] .hlu-chapter-card summary {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .hlu-chapter-body {
+  border-top-color: #24324a;
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .hlu-trap-box {
+  background: #2b2110;
+  border-color: #92400e;
+  color: #fde68a;
+}

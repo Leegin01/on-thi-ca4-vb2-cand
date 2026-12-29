@@ -2583,8 +2583,30 @@
     const ref2026Qs = (window.CA4_OFFICIAL_REF_2026 && window.CA4_OFFICIAL_REF_2026.questions) || [];
     const countStatementQs = bank.shortPool.filter((q) => /bao nhiêu nhận định|nhận định đúng/i.test(q.prompt || ''));
 
+    // 5 chương chuẩn Giáo trình Lý luận chung về NN & PL (ĐH Luật Hà Nội)
+    const allPoolQs = [].concat(bank.singlePool, groupQs, bank.shortPool);
+    const matchHlu = (re, chId) =>
+      allPoolQs.filter((q) => {
+        if (q.hluChapter) return q.hluChapter === chId;
+        const hay = stripVietnameseAccents(
+          `${q.prompt || ''} ${q.explanation || ''} ${q.passage || ''}`.toLowerCase()
+        );
+        return re.test(hay);
+      });
+
+    const hluCh1Qs = matchHlu(/nguon goc|ban chat.*nha nuoc|dac trung.*nha nuoc|bo may nha nuoc|chuc nang.*nha nuoc|hinh thuc nha nuoc|chinh the|cau truc nha nuoc|quoc hoi|chinh phu|chu tich nuoc|ubnd|hdnd|tand|vksnd|chinh quyen dia phuong|cong an nhan dan|tinh gon|34 tinh|khe uoc xa hoi|than quyen|gia truong/, 'hlu_ch1');
+    const hluCh2Qs = matchHlu(/phap quyen|xhcn|cua nhan dan|cua dan.*do dan.*vi dan|quyen luc nha nuoc.*thong nhat|phan cong.*phoi hop.*kiem soat|hien phap|nq 66|nghi quyet 66|203\/2025/, 'hlu_ch2');
+    const hluCh3Qs = matchHlu(/hinh thuc phap luat|nguon phap luat|tap quan phap|tien le phap|vbqppl|van ban quy pham|quy pham phap luat|gia dinh|quy dinh|che tai|quan he phap luat|chu the|khach the|noi dung.*quan he|su kien phap ly|hieu luc.*van ban/, 'hlu_ch3');
+    const hluCh4Qs = matchHlu(/y thuc phap luat|van hoa phap ly|thuc hien phap luat|tuan thu phap luat|thi hanh phap luat|su dung phap luat|ap dung phap luat|tuyen truyen|pho bien.*phap luat|giao duc phap luat|he thong phap luat|dieu chinh phap luat|tam ly phap luat|he tu tuong phap luat|tuong tu phap luat/, 'hlu_ch4');
+    const hluCh5Qs = matchHlu(/vi pham phap luat|trach nhiem phap ly|cau thanh vi pham|mat khach quan|mat chu quan|loi co y|loi vo y|trach nhiem hanh chinh|trach nhiem hinh su|trach nhiem dan su|trach nhiem ky luat|tu hinh|blhs|thoi hieu|nang luc trach nhiem phap ly/, 'hlu_ch5');
+
     const topics = [
       { id: 'ref2026', title: 'Chuyên đề 0: Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)', desc: 'Học sâu từng câu trong trọn bộ 60 câu Đề tham khảo Văn bằng 2 CAND tháng 6/2026 (gồm Hiến pháp sửa đổi 2025, NQ 66-NQ/TW, 2 chùm tình huống & câu trả lời ngắn).', count: ref2026Qs.length, items: ref2026Qs, highlight: true, badgeText: 'CHUẨN ĐỀ 6/2026' },
+      { id: 'hlu_ch1', title: 'ĐH Luật HN — Ch.1: Nguồn gốc, bản chất, bộ máy nhà nước', desc: 'Học thuyết Mác–Lênin & phi Mác-xít, thuộc tính, chức năng, hình thức chính thể, cấu trúc lãnh thổ và bộ máy NN CHXHCN Việt Nam (cập nhật 2025–2026).', count: hluCh1Qs.length, items: hluCh1Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
+      { id: 'hlu_ch2', title: 'ĐH Luật HN — Ch.2: Nhà nước pháp quyền XHCN Việt Nam', desc: 'Nguyên tắc quyền lực thống nhất có phân công – phối hợp – kiểm soát, tính tối cao của Hiến pháp, quyền con người & tinh gọn bộ máy theo NQ 66-NQ/TW.', count: hluCh2Qs.length, items: hluCh2Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
+      { id: 'hlu_ch3', title: 'ĐH Luật HN — Ch.3: Hình thức, nguồn, quy phạm & quan hệ PL', desc: 'Tập quán pháp, tiền lệ pháp, VBQPPL, cấu trúc 3 phần (Giả định – Quy định – Chế tài), chủ thể – nội dung – khách thể và sự kiện pháp lý.', count: hluCh3Qs.length, items: hluCh3Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
+      { id: 'hlu_ch4', title: 'ĐH Luật HN — Ch.4: Ý thức PL, văn hóa pháp lý, thực hiện PL', desc: 'Tâm lý & hệ tư tưởng pháp luật, văn hóa pháp lý, 4 hình thức thực hiện PL (Tuân thủ – Thi hành – Sử dụng – Áp dụng) & tương tự pháp luật.', count: hluCh4Qs.length, items: hluCh4Qs, highlight: true, badgeText: 'ĐÃ TĂNG CƯỜNG +26 CÂU' },
+      { id: 'hlu_ch5', title: 'ĐH Luật HN — Ch.5: Vi phạm pháp luật & trách nhiệm pháp lý', desc: '4 dấu hiệu & 4 yếu tố cấu thành VPPL, phân biệt lỗi cố ý/vô ý, 4 loại trách nhiệm pháp lý (Hình sự, Hành chính, Dân sự, Kỷ luật) và nguyên tắc truy cứu.', count: hluCh5Qs.length, items: hluCh5Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
       { id: 'state', title: 'Chuyên đề 1: Lý luận về Nhà nước', desc: 'Nguồn gốc, bản chất, đặc trưng, chức năng, hình thức và bộ máy Nhà nước CHXHCN Việt Nam (đã cập nhật 2025–2026).', count: stateQs.length, items: stateQs },
       { id: 'law', title: 'Chuyên đề 2: Lý luận về Pháp luật', desc: 'Thuộc tính, nguồn pháp luật, quy phạm pháp luật, quan hệ pháp luật, vi phạm pháp luật & trách nhiệm pháp lý.', count: lawQs.length, items: lawQs },
       { id: 'group', title: 'Chuyên đề 3: Câu hỏi Nhóm ngữ liệu (Dạng 2: 49–54)', desc: 'Phân tích tình huống thực tiễn pháp lý gắn với đoạn văn bản ngữ liệu chuẩn BCA.', count: groupQs.length, items: groupQs },
@@ -3205,10 +3227,15 @@
     document.addEventListener('click', (e) => {
       const viewTrigger = e.target.closest('[data-view]');
       if (viewTrigger) {
-        if (viewTrigger.dataset.view === 'topic-practice' && viewTrigger.classList.contains('nav-btn')) {
+        const targetView = viewTrigger.dataset.view;
+        const jumpHlu = viewTrigger.dataset.jumpHlu;
+        if (jumpHlu || (targetView === 'topic-practice' && viewTrigger.classList.contains('nav-btn'))) {
           state.topicQuiz = null;
         }
-        switchView(viewTrigger.dataset.view);
+        switchView(targetView);
+        if (jumpHlu && targetView === 'topic-practice') {
+          startTopicQuiz(jumpHlu);
+        }
         return;
       }
 
