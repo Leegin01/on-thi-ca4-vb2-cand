@@ -43,7 +43,8 @@
     window.CA4_HLU_5CH_EXTRA || [],
     window.CA4_DOCS_2025_2026_EXTRA || [],
     window.CA4_HLU_CH4_EXPAND || [],
-    window.CA4_DOCS_2025_EXPAND || []
+    window.CA4_DOCS_2025_EXPAND || [],
+    window.CA4_MOD1_EXPAND || []
   );
   const extraGroups = [].concat(
     window.CA4_EXTRA_GROUPS || [],
