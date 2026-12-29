@@ -1,15 +1,15 @@
-const CACHE_NAME = 'ca4-vb2-cache-v20261229-9';
+const CACHE_NAME = 'ca4-vb2-cache-v20261229-10';
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './css/styles.css?v=20261229-9',
+  './css/styles.css?v=20261229-10',
   './data/ca4_bank.bundle.js',
-  './data/hlu_5chapters_extra.js?v=20261229-9',
-  './data/docs_2025_2026_extra.js?v=20261229-9',
-  './data/exams.js?v=20261229-9',
-  './js/app.js?v=20261229-9',
-  './js/upgrades.js?v=20261229-9',
-  './js/auth-sync.js?v=20261229-9',
+  './data/hlu_5chapters_extra.js?v=20261229-10',
+  './data/docs_2025_2026_extra.js?v=20261229-10',
+  './data/exams.js?v=20261229-10',
+  './js/app.js?v=20261229-10',
+  './js/upgrades.js?v=20261229-10',
+  './js/auth-sync.js?v=20261229-10',
   './manifest.webmanifest'
 ];
 

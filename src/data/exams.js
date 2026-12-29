@@ -263,15 +263,288 @@
 
   const builtExamCache = new Map();
 
+  function normPromptKey(s) {
+    return String(s || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  // ==================== 5 STRICTLY DISJOINT CORE MODULES (ZERO OVERLAP) ====================
+  const DISJOINT_MODULE_DEFS = [
+    {
+      id: 'mod1',
+      shortTitle: 'Chủ đề 1: Nhà nước — Nguồn gốc, kiểu & hình thức',
+      title: 'Nguồn gốc, bản chất, đặc trưng, chức năng và kiểu – hình thức Nhà nước',
+      desc: 'Học thuyết Mác–Lênin & phi Mác-xít, thuộc tính, đặc trưng, chức năng, kiểu nhà nước lịch sử, hình thức chính thể, cấu trúc lãnh thổ và chế độ chính trị.',
+      re: /nguon goc|ban chat.*nha nuoc|dac trung.*nha nuoc|chuc nang.*nha nuoc|kieu nha nuoc|hinh thuc nha nuoc|chinh the|cau truc.*lanh tho|lien bang|don nhat|quan chu|cong hoa|chu no|phong kien|tu san|khe uoc xa hoi|than quyen|gia truong|bao luc|mac lenin|angghen|cong xa nguyen thuy|thi toc|nha nuoc aten|roma|giec manh/g
+    },
+    {
+      id: 'mod2',
+      shortTitle: 'Chủ đề 2: Bộ máy NN VN & Pháp quyền XHCN',
+      title: 'Bộ máy Nhà nước CHXHCN Việt Nam và nguyên tắc pháp quyền XHCN',
+      desc: 'Quốc hội, Chủ tịch nước, Chính phủ (14 Bộ), TAND/VKSND 3 cấp, CQĐP 2 cấp, CAND 3 cấp, NQ 27-NQ/TW, NQ 66-NQ/TW, Hiến pháp sửa đổi 2025 & Đại hội XIV.',
+      re: /bo may nha nuoc|quoc hoi|chinh phu|chu tich nuoc|ubnd|hdnd|tand|vksnd|chinh quyen dia phuong|cong an nhan dan|tinh gon|34 tinh|phap quyen|cua nhan dan|cua dan.*do dan|phan cong.*phoi hop.*kiem soat|nq 27|27-nq|nq 66|66-nq|203\/2025|202\/2025|176\/2025|72\/2025|dai hoi xiv|dh xiv|ky nguyen vuon minh|mat tran to quoc|kiem toan|hien phap/g
+    },
+    {
+      id: 'mod3',
+      shortTitle: 'Chủ đề 3: Nguồn PL & Hệ thống VBQPPL',
+      title: 'Bản chất, thuộc tính, nguồn của pháp luật và hệ thống văn bản quy phạm pháp luật',
+      desc: 'Thuộc tính, vai trò, kiểu pháp luật, tập quán pháp, tiền lệ pháp (án lệ), hiệu lực văn bản và Luật Ban hành VBQPPL 64 & 87/2025/QH15 (15 khoản Điều 4).',
+      re: /ban chat.*phap luat|thuoc tinh.*phap luat|quy pham pho bien|xac dinh chat che|nguon.*phap luat|hinh thuc.*phap luat|tap quan phap|tien le phap|an le|vbqppl|van ban quy pham|64\/2025|87\/2025|phap lenh|nghi dinh|thong tu|hieu luc.*van ban|he thong phap luat|nganh luat|che dinh luat|chuc nang.*phap luat|kieu phap luat/g
+    },
+    {
+      id: 'mod4',
+      shortTitle: 'Chủ đề 4: QPPL, QHPL & Thực hiện – Áp dụng PL',
+      title: 'Quy phạm pháp luật, quan hệ pháp luật và thực hiện – áp dụng pháp luật',
+      desc: 'Giả định – Quy định – Chế tài; chủ thể – nội dung – khách thể; sự kiện pháp lý; Tuân thủ – Thi hành – Sử dụng – Áp dụng PL; giải thích & tương tự PL.',
+      re: /quy pham phap luat|gia dinh|quy dinh|che tai|quan he phap luat|chu the.*quan he|khach the.*quan he|noi dung.*quan he|su kien phap ly|su bien phap ly|hanh vi phap ly|nang luc phap luat|nang luc hanh vi|thuc hien phap luat|tuan thu phap luat|thi hanh phap luat|su dung phap luat|ap dung phap luat|giai thich phap luat|tuong tu phap luat/g
+    },
+    {
+      id: 'mod5',
+      shortTitle: 'Chủ đề 5: VPPL, TNPL & Ý thức – Văn hóa PL',
+      title: 'Vi phạm pháp luật, trách nhiệm pháp lý và ý thức – văn hóa pháp luật',
+      desc: '4 dấu hiệu & 4 yếu tố cấu thành VPPL, các dạng lỗi, 4 loại trách nhiệm pháp lý, tâm lý & hệ tư tưởng pháp luật, văn hóa pháp lý & giáo dục pháp luật.',
+      re: /vi pham phap luat|trach nhiem phap ly|cau thanh vi pham|mat khach quan|mat chu quan|loi co y|loi vo y|co y truc tiep|co y gian tiep|vo y do qua tu tin|vo y do cau tha|trach nhiem hanh chinh|trach nhiem hinh su|trach nhiem dan su|trach nhiem ky luat|y thuc phap luat|van hoa phap ly|tam ly phap luat|he tu tuong phap luat|tuyen truyen.*phap luat|giao duc phap luat|tu hinh|blhs|thoi hieu|nang luc trach nhiem/g
+    }
+  ];
+
+  // Global cross-pool deduplication (singlePool -> groupPool -> shortPool)
+  const uniqueFlatAll = [];
+  const seenGlobalPrompt = new Set();
+  const pushUnique = (q) => {
+    const k = normPromptKey(q && q.prompt);
+    if (!k || seenGlobalPrompt.has(k)) return false;
+    seenGlobalPrompt.add(k);
+    uniqueFlatAll.push(q);
+    return true;
+  };
+  singlePool.forEach((q) => pushUnique(Object.assign({}, q, { type: 'single' })));
+  groupPool.forEach((g) => {
+    (g.questions || []).forEach((gq) => {
+      pushUnique(Object.assign({}, gq, { type: 'group', groupTitle: g.groupTitle, passage: g.passage }));
+    });
+  });
+  shortPool.forEach((s) => pushUnique(Object.assign({}, s, { type: 'short' })));
+
+  // Exclusive 1-to-1 assignment into the 5 modules (0% overlap guaranteed)
+  const disjointModulesMap = { mod1: [], mod2: [], mod3: [], mod4: [], mod5: [] };
+  const unassigned = [];
+  uniqueFlatAll.forEach((q) => {
+    const pNorm = normPromptKey(q.prompt);
+    const fullNorm = normPromptKey(`${q.prompt || ''} ${q.explanation || ''}`);
+    let bestId = null;
+    let bestScore = 0;
+    DISJOINT_MODULE_DEFS.forEach((def) => {
+      const pMatches = pNorm.match(def.re);
+      const fMatches = fullNorm.match(def.re);
+      let score = (pMatches ? pMatches.length * 4 : 0) + (fMatches ? fMatches.length : 0);
+      if (q.hluChapter === 'hlu_ch1' && def.id === 'mod1') score += 60;
+      if (q.hluChapter === 'hlu_ch2' && def.id === 'mod2') score += 60;
+      if (q.hluChapter === 'hlu_ch3' && def.id === 'mod3') score += 60;
+      if (q.hluChapter === 'hlu_ch4' && def.id === 'mod4') score += 60;
+      if (q.hluChapter === 'hlu_ch5' && def.id === 'mod5') score += 60;
+      if ((q.docTag === 'nq27' || q.docTag === 'dh14' || q.docTag === 'hp_nq66') && def.id === 'mod2') score += 50;
+      if (q.docTag === 'vbqppl' && def.id === 'mod3') score += 50;
+      if (
+        score > bestScore ||
+        (score === bestScore && score > 0 && disjointModulesMap[def.id].length < (bestId ? disjointModulesMap[bestId].length : Infinity))
+      ) {
+        bestScore = score;
+        bestId = def.id;
+      }
+    });
+    if (bestId && bestScore > 0) {
+      q._moduleId = bestId;
+      disjointModulesMap[bestId].push(q);
+    } else {
+      unassigned.push(q);
+    }
+  });
+  unassigned.forEach((q) => {
+    const target =
+      q.topic === 'Nhà nước học'
+        ? disjointModulesMap.mod1.length <= disjointModulesMap.mod2.length
+          ? 'mod1'
+          : 'mod2'
+        : ['mod3', 'mod4', 'mod5'].sort((a, b) => disjointModulesMap[a].length - disjointModulesMap[b].length)[0];
+    q._moduleId = target;
+    disjointModulesMap[target].push(q);
+  });
+
+  const disjointModulesList = DISJOINT_MODULE_DEFS.map((def) => ({
+    id: def.id,
+    shortTitle: def.shortTitle,
+    title: def.title,
+    desc: def.desc,
+    items: disjointModulesMap[def.id],
+    count: disjointModulesMap[def.id].length
+  }));
+
+  // ==================== 40 STRICTLY DISJOINT 60-Q EXAMS (CA4-NT-01 .. CA4-NT-40) ====================
+  // Every single question in all 40 exams (40 x 60 = 2,400 questions) appears AT MOST ONCE!
+  const djRng = mulberry32(20261229);
+  const usedInDisjointExams = new Set();
+  const takeUniqueSingles = (arr) =>
+    shuffleWithRng(arr, djRng).filter((q) => {
+      const k = normPromptKey(q.prompt);
+      if (!k || usedInDisjointExams.has(k)) return false;
+      usedInDisjointExams.add(k);
+      return true;
+    });
+
+  // Interleave by difficulty so all 40 exams get a balanced NB/TH/VD mix with 0 repeats
+  const allSingleBuckets = shuffleWithRng(singlePool, djRng).filter((q) => Boolean(normPromptKey(q.prompt)));
+  const uniqueNb = [];
+  const uniqueTh = [];
+  const uniqueVd = [];
+  const seenDjSingle = new Set();
+  allSingleBuckets.forEach((q) => {
+    const k = normPromptKey(q.prompt);
+    if (!k || seenDjSingle.has(k)) return;
+    seenDjSingle.add(k);
+    if (q.level === 'Nhận biết') uniqueNb.push(q);
+    else if (q.level === 'Thông hiểu') uniqueTh.push(q);
+    else uniqueVd.push(q);
+  });
+  const orderedSingleStream = [].concat(uniqueNb, uniqueTh, uniqueVd);
+
+  const uniqueThreeGroups = [];
+  const seenDjGroupPrompt = new Set(seenDjSingle);
+  shuffleWithRng(threeQuestionGroups, djRng).forEach((g) => {
+    const qs = g.questions || [];
+    if (qs.length !== 3) return;
+    const keys = qs.map((q) => normPromptKey(q.prompt));
+    if (keys.some((k) => !k || seenDjGroupPrompt.has(k))) return;
+    keys.forEach((k) => seenDjGroupPrompt.add(k));
+    uniqueThreeGroups.push(g);
+  });
+
+  const uniqueShortStream = [];
+  const seenDjShort = new Set(seenDjGroupPrompt);
+  shuffleWithRng(shortPool, djRng).forEach((s) => {
+    const k = normPromptKey(s.prompt);
+    if (!k || seenDjShort.has(k)) return;
+    seenDjShort.add(k);
+    uniqueShortStream.push(s);
+  });
+
+  const MAX_DISJOINT_EXAMS = Math.min(
+    40,
+    Math.floor(orderedSingleStream.length / 48),
+    Math.floor(uniqueThreeGroups.length / 2),
+    Math.floor(uniqueShortStream.length / 6)
+  );
+
+  // Distribute NB/TH/VD round-robin across MAX_DISJOINT_EXAMS buckets
+  const singleBuckets = Array.from({ length: MAX_DISJOINT_EXAMS }, () => []);
+  let bIdx = 0;
+  for (let i = 0; i < MAX_DISJOINT_EXAMS * 48; i++) {
+    singleBuckets[bIdx % MAX_DISJOINT_EXAMS].push(orderedSingleStream[i]);
+    bIdx++;
+  }
+
+  const disjointExamsIndex = [];
+  const disjointBuiltCache = new Map();
+  for (let i = 0; i < MAX_DISJOINT_EXAMS; i++) {
+    const num = i + 1;
+    const code = 'CA4-NT-' + String(num).padStart(2, '0');
+    const id = 'disjoint-' + num;
+    const essayIdx = deterministicEssayOrder[(i + 2) % deterministicEssayOrder.length];
+    const essay = essayPool[essayIdx] || essayPool[0];
+    disjointExamsIndex.push({
+      id,
+      index: num,
+      code,
+      isDisjoint: true,
+      title: `Bộ đề không trùng ${code} — 60 câu độc lập`,
+      subtitle: `0% trùng câu với 39 đề còn lại • Phần I: "${essay.title}"`,
+      essayTitle: essay.title,
+      essayIdx,
+      singleItems: singleBuckets[i],
+      groupPair: [uniqueThreeGroups[i * 2], uniqueThreeGroups[i * 2 + 1]],
+      shortItems: uniqueShortStream.slice(i * 6, i * 6 + 6),
+      totalMinutes: 150,
+      essayMinutes: 60,
+      mcqMinutes: 90,
+      essayMaxScore: 30,
+      mcqMaxScore: 70
+    });
+  }
+
+  function buildDisjointExam(num) {
+    if (num < 1 || num > MAX_DISJOINT_EXAMS || isNaN(num)) return null;
+    if (disjointBuiltCache.has(num)) return disjointBuiltCache.get(num);
+    const meta = disjointExamsIndex[num - 1];
+    const rng = mulberry32(20261229 + num * 4999);
+    const essay = essayPool[meta.essayIdx] || essayPool[0];
+    const questions = [];
+    shuffleWithRng(meta.singleItems, rng).forEach((sq, idx) => {
+      const cloned = shuffleOptions(sq, rng);
+      cloned.id = idx + 1;
+      cloned.type = 'single';
+      questions.push(cloned);
+    });
+    let qCounter = 49;
+    meta.groupPair.forEach((grp, gIdx) => {
+      if (!grp) return;
+      const gTag = 'G' + (gIdx + 1);
+      grp.questions.forEach((gq) => {
+        const cloned = shuffleOptions(gq, rng);
+        cloned.id = qCounter++;
+        cloned.type = 'group';
+        cloned.groupId = gTag;
+        cloned.groupTitle = `Nhóm ngữ liệu ${gIdx + 1} (Câu ${gIdx === 0 ? '49 – 51' : '52 – 54'})`;
+        cloned.passage = grp.passage;
+        questions.push(cloned);
+      });
+    });
+    meta.shortItems.forEach((sh, sIdx) => {
+      const cloned = Object.assign({}, sh);
+      cloned.id = 55 + sIdx;
+      cloned.type = 'short';
+      questions.push(cloned);
+    });
+    const built = {
+      id: meta.id,
+      index: meta.index,
+      code: meta.code,
+      isDisjoint: true,
+      title: meta.title,
+      subtitle: meta.subtitle,
+      totalMinutes: 150,
+      essayMinutes: 60,
+      mcqMinutes: 90,
+      essayMaxScore: 30,
+      mcqMaxScore: 70,
+      difficulty: 'Bộ 40 đề 0% trùng lặp toàn hệ thống',
+      essay,
+      questions
+    };
+    disjointBuiltCache.set(num, built);
+    return built;
+  }
+
   function buildExamById(examIdOrIndex) {
     if (examIdOrIndex === 'exam-ref-2026' && window.CA4_OFFICIAL_REF_2026) {
       return window.CA4_OFFICIAL_REF_2026;
+    }
+    if (typeof examIdOrIndex === 'string') {
+      const djMatch = examIdOrIndex.match(/^disjoint-(\d+)$/i) || examIdOrIndex.match(/^CA4-NT-(\d+)$/i);
+      if (djMatch) {
+        return buildDisjointExam(parseInt(djMatch[1], 10));
+      }
     }
     let idxNum = 1;
     if (typeof examIdOrIndex === 'number') {
       idxNum = examIdOrIndex;
     } else if (typeof examIdOrIndex === 'string') {
-      const m = examIdOrIndex.match(/(\d+)/);
+      // Fix bug: match trailing digits so 'CA4-002' returns exam 2 (not 4 from 'CA4')
+      const m = examIdOrIndex.match(/(?:exam-|ca4-)?(\d+)$/i) || examIdOrIndex.match(/(\d+)$/);
       if (m) idxNum = parseInt(m[1], 10);
     }
     if (idxNum < 1 || idxNum > TOTAL_EXAM_CODES || isNaN(idxNum)) idxNum = 1;
@@ -367,6 +640,8 @@
 
   window.CA4_TOTAL_EXAM_CODES = TOTAL_EXAM_CODES;
   window.CA4_EXAM_INDEX = examIndexList;
+  window.CA4_DISJOINT_EXAMS = disjointExamsIndex;
+  window.CA4_DISJOINT_MODULES = disjointModulesList;
   window.getCA4ExamById = buildExamById;
   window.CA4_ESSAY_BANK = essayPool;
   window.CA4_MASTER_BANK = {
@@ -377,6 +652,9 @@
   window.CA4_UNIQUENESS_REPORT = {
     totalCodes: TOTAL_EXAM_CODES,
     uniqueSignatures: seenSignatures.size,
+    disjointExamCount: MAX_DISJOINT_EXAMS,
+    disjointModuleCount: disjointModulesList.length,
+    uniqueGlobalQuestions: uniqueFlatAll.length,
     essayCount: essayPool.length,
     singlePoolCount: singlePool.length,
     singleByLevel: {

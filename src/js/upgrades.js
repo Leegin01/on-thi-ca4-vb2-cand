@@ -2060,6 +2060,12 @@
     const scoreDelta = history.length >= 2 ? (Number(history[0].mcqScore) || 0) - (Number(history[1].mcqScore) || 0) : null;
     const deltaText = scoreDelta === null ? '' : ` • So với lần trước: ${scoreDelta >= 0 ? '+' : ''}${scoreDelta.toFixed(2)}đ`;
     const starredCount = Object.keys(getStarredMap()).length;
+    const seenSet = getSeenQuestionPromptsSet();
+    const repDj = window.CA4_UNIQUENESS_REPORT || {};
+    const totalUniqueBank = repDj.uniqueGlobalQuestions || (allQuestionsCache ? allQuestionsCache.length : 3116);
+    const seenBankCnt = Math.min(totalUniqueBank, seenSet.size);
+    const seenPct = totalUniqueBank ? Math.round((seenBankCnt / totalUniqueBank) * 100) : 0;
+    const djExamsCnt = repDj.disjointExamCount || 0;
 
     // Projected ĐXT (thang 30) & Readiness Calculation — prefer actual self-graded essay scores if present
     const recentAvgMcq = history.length
@@ -2155,6 +2161,12 @@
           <strong>Tổng thời gian thi:</strong> ${totalStudyMin} phút •
           <strong>Thẻ đã lưu:</strong> ${starredCount} câu${deltaText}
         </p>
+        <div class="info-notice-box" style="margin:0 0 12px;font-size:13px;">
+          <strong>💎 Kiểm chứng chống trùng lặp:</strong>
+          <strong>${djExamsCnt} bộ đề CA4-NT</strong> (${djExamsCnt * 60} câu — <strong>0 câu trùng</strong>) •
+          <strong>5 chuyên đề lõi</strong> (${totalUniqueBank} câu — <strong>0 câu trùng</strong>) •
+          Bạn đã gặp <strong>${seenBankCnt}/${totalUniqueBank}</strong> câu duy nhất (${seenPct}% ngân hàng).
+        </div>
         ${recHtml}
       </div>
     `;
@@ -2954,6 +2966,30 @@
   }
 
   // ==================== QUICK EXAM & MCQ-ONLY LAUNCHER ====================
+  function normPromptLite(s) {
+    return B().stripVietnameseAccents(String(s || '').toLowerCase())
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  function getSeenQuestionPromptsSet() {
+    const seen = new Set();
+    const hist = B().getHistory() || [];
+    hist.forEach((h) => {
+      let qs = Array.isArray(h.customQuestions) ? h.customQuestions : null;
+      if (!qs && h.examId && typeof window.getCA4ExamById === 'function') {
+        const ex = window.getCA4ExamById(h.examId);
+        if (ex && Array.isArray(ex.questions)) qs = ex.questions;
+      }
+      if (!qs) return;
+      qs.forEach((q) => {
+        const k = normPromptLite(q && q.prompt);
+        if (k) seen.add(k);
+      });
+    });
+    return seen;
+  }
+
   function buildQuickExamObject(cfg) {
     ensureBankIndexes();
     const bank = window.CA4_MASTER_BANK;
@@ -2968,12 +3004,42 @@
       return copy.slice(0, Math.min(n, copy.length));
     };
 
+    if (cfg.mode === 'unseen') {
+      const seen = getSeenQuestionPromptsSet();
+      const djMods = window.CA4_DISJOINT_MODULES || [];
+      const flatPool = djMods.length
+        ? djMods.reduce((acc, m) => acc.concat(m.items || []), [])
+        : allQuestionsCache || [];
+      const unseen = flatPool.filter((q) => {
+        const k = normPromptLite(q && q.prompt);
+        return k && !seen.has(k);
+      });
+      if (!unseen.length) return null;
+      const targetLen = Math.min(30, unseen.length);
+      const chosen = pickRandom(unseen, targetLen).map((q, idx) => Object.assign({}, q, { id: idx + 1, type: q.type || 'single' }));
+      return {
+        id: 'quick-unseen-' + Date.now(),
+        code: `CHƯA GẶP (${chosen.length} câu)`,
+        title: `Đề câu hỏi mới chưa từng làm (0% trùng lặp)`,
+        mcqOnly: true,
+        isQuickExam: true,
+        mcqMinutes: Math.max(15, Math.round(chosen.length * 1.5)),
+        mcqMaxScore: 70,
+        essay: { title: 'Chế độ Chỉ thi Trắc nghiệm — Câu hỏi chưa từng gặp', minWords: 500 },
+        questions: chosen
+      };
+    }
+
     if (cfg.mode === 'mcq60') {
       let targetId = cfg.examTarget || 'exam-ref-2026';
       if (cfg.customCodeNum) {
         const total = window.CA4_TOTAL_EXAM_CODES || 800;
         const n = Math.max(1, Math.min(total, parseInt(cfg.customCodeNum, 10) || 1));
         targetId = 'exam-' + n;
+      } else if (targetId === 'random-disjoint') {
+        const djList = window.CA4_DISJOINT_EXAMS || [];
+        const pickIdx = djList.length ? Math.floor(Math.random() * djList.length) + 1 : 1;
+        targetId = 'disjoint-' + pickIdx;
       } else if (targetId === 'random') {
         const total = window.CA4_TOTAL_EXAM_CODES || 800;
         targetId = 'exam-' + (Math.floor(Math.random() * total) + 1);
@@ -3045,6 +3111,9 @@
     if (scope === '2025') {
       const pool2025 = allQuestionsCache.filter((q) => q.is2025Update);
       picked = pickRandom(pool2025, count);
+    } else if (/^mod[1-5]$/.test(scope)) {
+      const modObj = (window.CA4_DISJOINT_MODULES || []).find((m) => m.id === scope);
+      picked = pickRandom((modObj && modObj.items) || [], count);
     } else if (scope === 'state') {
       picked = pickRandom((bank.singlePool || []).filter((q) => q.topic === 'Nhà nước học'), count);
     } else if (scope === 'law') {
@@ -3109,18 +3178,27 @@
   }
 
   function openQuickExamModal() {
+    ensureBankIndexes();
     const mistakeCnt = getMistakeStats().unresolvedCount;
     const starredCnt = Object.keys(getStarredMap()).length;
+    const seenSet = getSeenQuestionPromptsSet();
+    const djMods = window.CA4_DISJOINT_MODULES || [];
+    const totalUniq = djMods.length ? djMods.reduce((s, m) => s + m.count, 0) : (allQuestionsCache || []).length;
+    const unseenCnt = Math.max(0, totalUniq - seenSet.size);
     const html = `
       <div style="display:grid;gap:14px;">
         <div class="quick-exam-grid">
           <div class="quick-option-card ${upState.quickMode === 'mcq60' ? 'active' : ''}" data-qmode="mcq60">
             <strong>📝 Chỉ thi Phần II (60 câu • 90p)</strong>
-            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Bỏ qua Tự luận, vào thẳng phòng thi 60 câu chuẩn mã đề BCA.</p>
+            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Bỏ qua Tự luận, vào thẳng phòng thi 60 câu (hỗ trợ 40 đề CA4-NT 0% trùng).</p>
+          </div>
+          <div class="quick-option-card ${upState.quickMode === 'unseen' ? 'active' : ''}" data-qmode="unseen">
+            <strong>🆕 Đề mới chưa gặp (${Math.min(30, unseenCnt)}/${unseenCnt} câu)</strong>
+            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Loại bỏ toàn bộ câu đã làm trong lịch sử — 0% lặp lại câu cũ!</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'short15' ? 'active' : ''}" data-qmode="short15">
             <strong>⚡ Thi nhanh 15 câu (20 phút)</strong>
-            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Luyện phản xạ nhanh mỗi ngày, bốc ngẫu nhiên theo chủ đề.</p>
+            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Luyện phản xạ nhanh mỗi ngày theo 5 chủ đề độc lập.</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'short30' ? 'active' : ''}" data-qmode="short30">
             <strong>⏱ Thi rút gọn 30 câu (45 phút)</strong>
@@ -3174,6 +3252,7 @@
             <label for="qe-target-select">Chọn mã đề thi 60 câu:</label>
             <select id="qe-target-select">
               <option value="exam-ref-2026">Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)</option>
+              <option value="random-disjoint">💎 Bốc ngẫu nhiên trong 40 Đề CA4-NT (0% trùng câu)</option>
               <option value="random">Bốc ngẫu nhiên 1 trong ${totalCodes} mã đề (CA4-001..${totalCodes})</option>
               <option value="custom">Nhập số mã đề cụ thể (1 – ${totalCodes})</option>
               <option value="exam-1">Mã đề CA4-001</option>
@@ -3198,6 +3277,11 @@
             <label for="qe-scope-select">Phạm vi câu hỏi:</label>
             <select id="qe-scope-select">
               <option value="matrix">Tổng hợp chuẩn ma trận BCA (20% Biết • 30% Hiểu • 50% Vận dụng)</option>
+              <option value="mod1">Chủ đề 1 (0% trùng): Nguồn gốc, bản chất, kiểu &amp; hình thức NN</option>
+              <option value="mod2">Chủ đề 2 (0% trùng): Bộ máy NN VN &amp; Pháp quyền XHCN</option>
+              <option value="mod3">Chủ đề 3 (0% trùng): Bản chất, nguồn PL &amp; Hệ thống VBQPPL</option>
+              <option value="mod4">Chủ đề 4 (0% trùng): QPPL, QHPL &amp; Thực hiện – Áp dụng PL</option>
+              <option value="mod5">Chủ đề 5 (0% trùng): VPPL, TNPL &amp; Ý thức – Văn hóa PL</option>
               <option value="2025">Chỉ câu Cập nhật Pháp luật &amp; Bộ máy 2025–2026</option>
               <option value="state">Chỉ chuyên đề Lý luận Nhà nước</option>
               <option value="law">Chỉ chuyên đề Lý luận Pháp luật</option>
@@ -3207,6 +3291,8 @@
             </select>
           </div>
         `;
+      } else if (upState.quickMode === 'unseen') {
+        box.innerHTML = `<p style="margin:0;font-size:13.5px;color:#334155;">Hệ thống tự loại trừ toàn bộ câu hỏi đã xuất hiện trong <strong>${(B().getHistory() || []).length} lượt thi đã nộp</strong> và bốc tối đa <strong>30 câu hoàn toàn mới</strong> (hiện còn <strong>${unseenCnt}/${totalUniq}</strong> câu chưa gặp).</p>`;
       } else if (upState.quickMode === 'starred') {
         box.innerHTML = `<p style="margin:0;font-size:13.5px;color:#334155;">Hệ thống sẽ tạo đề tối đa 30 câu từ danh sách câu hỏi bạn đã bấm <strong>☆ Lưu thẻ</strong> (trong phòng thi, chuyên đề hoặc Flashcard).</p>`;
       } else {

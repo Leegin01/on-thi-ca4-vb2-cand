@@ -883,6 +883,12 @@
 
   function renderExamDirectory() {
     const indexed = getExamSearchIndex();
+    const disjointIndexed = (window.CA4_DISJOINT_EXAMS || []).map((item) => ({
+      item,
+      codeLower: item.code.toLowerCase(),
+      indexStr: String(item.index),
+      titleNoAccent: stripVietnameseAccents((item.essayTitle || item.title || '').toLowerCase())
+    }));
     const query = normalizeShortAnswer(state.searchQuery);
     const queryNoAccent = stripVietnameseAccents(query);
 
@@ -894,10 +900,13 @@
       }
     });
 
-    const filtered = indexed.filter((entry) => {
-      const done = Boolean(bestByExam[entry.item.id]);
-      if (state.examStatusFilter === 'done' && !done) return false;
-      if (state.examStatusFilter === 'todo' && done) return false;
+    const activePool = state.examStatusFilter === 'disjoint' ? disjointIndexed : indexed;
+    const filtered = activePool.filter((entry) => {
+      if (state.examStatusFilter !== 'disjoint') {
+        const done = Boolean(bestByExam[entry.item.id]);
+        if (state.examStatusFilter === 'done' && !done) return false;
+        if (state.examStatusFilter === 'todo' && done) return false;
+      }
       if (!query) return true;
       return (
         entry.codeLower.includes(query) ||
@@ -982,6 +991,7 @@
       const todoCount = indexed.length - doneCount;
       statusTabsEl.innerHTML = `
         <button class="filter-tab ${state.examStatusFilter === 'all' ? 'active' : ''}" data-exam-status="all">Tất cả (${indexed.length})</button>
+        <button class="filter-tab ${state.examStatusFilter === 'disjoint' ? 'active' : ''}" data-exam-status="disjoint">💎 ${disjointIndexed.length} Đề 0% Trùng</button>
         <button class="filter-tab ${state.examStatusFilter === 'todo' ? 'active' : ''}" data-exam-status="todo">Chưa thi (${todoCount})</button>
         <button class="filter-tab ${state.examStatusFilter === 'done' ? 'active' : ''}" data-exam-status="done">Đã hoàn thành (${doneCount})</button>
       `;
@@ -1002,9 +1012,15 @@
     }
     const summaryEl = $('exam-count-summary');
     if (summaryEl) {
-      summaryEl.textContent = filtered.length
-        ? `Tìm thấy ${filtered.length}/${rep.totalCodes} mã đề không trùng lặp • Trang ${state.currentPage}/${totalPages}`
-        : 'Không tìm thấy mã đề phù hợp';
+      if (state.examStatusFilter === 'disjoint') {
+        summaryEl.textContent = filtered.length
+          ? `Bộ ${disjointIndexed.length} đề không trùng bất kỳ câu nào (CA4-NT-01 → CA4-NT-${disjointIndexed.length} • ${disjointIndexed.length * 60} câu độc lập) • Trang ${state.currentPage}/${totalPages}`
+          : 'Không tìm thấy mã đề không trùng phù hợp';
+      } else {
+        summaryEl.textContent = filtered.length
+          ? `Tìm thấy ${filtered.length}/${rep.totalCodes} mã đề • Trang ${state.currentPage}/${totalPages}`
+          : 'Không tìm thấy mã đề phù hợp';
+      }
     }
 
     const spotlight = $('official-ref-spotlight');
@@ -1047,6 +1063,8 @@
           const done = bestByExam[item.id];
           const statusBadge = done
             ? `<span class="badge badge-emerald">Đã làm (${done.mcqScore.toFixed(1)}/70đ TN)</span>`
+            : item.isDisjoint
+            ? `<span class="badge badge-gold">💎 0% TRÙNG • ${escapeHtml(item.code)}</span>`
             : `<span class="badge badge-navy">${escapeHtml(item.code)}</span>`;
           return `
             <article class="exam-card">
@@ -2607,8 +2625,20 @@
       return /nghi quyet 27|\bnq 27\b|27-nq\/tw|nghi quyet 66|\bnq 66\b|66-nq\/tw|dai hoi xiv|\bdh xiv\b|ky nguyen vuon minh|203\/2025|64\/2025|87\/2025/.test(hay);
     });
 
+    // 5 Bộ chuyên đề lõi ĐỘC LẬP — 0% trùng câu giữa 5 chuyên đề (3.116 câu duy nhất)
+    const disjointMods = (window.CA4_DISJOINT_MODULES || []).map((m, idx) => ({
+      id: m.id,
+      title: `${idx + 1}. ${m.title}`,
+      desc: m.desc,
+      count: m.count,
+      items: m.items,
+      highlight: true,
+      badgeText: `CHỦ ĐỀ ${idx + 1} • 0% TRÙNG`
+    }));
+
     const topics = [
-      { id: 'ref2026', title: 'Chuyên đề 0: Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)', desc: 'Học sâu từng câu trong trọn bộ 60 câu Đề tham khảo Văn bằng 2 CAND tháng 6/2026 (gồm Hiến pháp sửa đổi 2025, NQ 66-NQ/TW, 2 chùm tình huống & câu trả lời ngắn).', count: ref2026Qs.length, items: ref2026Qs, highlight: true, badgeText: 'CHUẨN ĐỀ 6/2026' },
+      { id: 'ref2026', title: 'Chuyên đề 0: Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)', desc: 'Học sâu từng câu trong trọn bộ 60 câu Đề tham khảo Văn bằng 2 CAND tháng 6/2026 (gồm Hiến pháp sửa đổi 2025, NQ 66-NQ/TW, 2 chùm tình huống & câu trả lời ngắn).', count: ref2026Qs.length, items: ref2026Qs, highlight: true, badgeText: 'CHUẨN ĐỀ 6/2026' }
+    ].concat(disjointMods, [
       { id: 'docs_2025_2026', title: 'Trọng tâm Văn kiện: HP 2013 (sửa đổi), VBQPPL, NQ 27, NQ 66 & ĐH XIV', desc: 'Tổng hợp chuyên sâu Hiến pháp 2013 (NQ 203/2025), Luật VBQPPL 64 & 87/2025 (15 khoản Điều 4), NQ 27-NQ/TW (8 đặc trưng), NQ 66-NQ/TW (4 mốc năm) và Văn kiện Đại hội XIV (01/2026).', count: docs20252026Qs.length, items: docs20252026Qs, highlight: true, badgeText: 'MỚI +36 CÂU VĂN KIỆN' },
       { id: 'hlu_ch1', title: 'ĐH Luật HN — Ch.1: Nguồn gốc, bản chất, bộ máy nhà nước', desc: 'Học thuyết Mác–Lênin & phi Mác-xít, thuộc tính, chức năng, hình thức chính thể, cấu trúc lãnh thổ và bộ máy NN CHXHCN Việt Nam (cập nhật 2025–2026).', count: hluCh1Qs.length, items: hluCh1Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
       { id: 'hlu_ch2', title: 'ĐH Luật HN — Ch.2: Nhà nước pháp quyền XHCN Việt Nam', desc: 'Nguyên tắc quyền lực thống nhất có phân công – phối hợp – kiểm soát, tính tối cao của Hiến pháp, quyền con người & tinh gọn bộ máy theo NQ 66-NQ/TW.', count: hluCh2Qs.length, items: hluCh2Qs, badgeText: 'GIÁO TRÌNH ĐH LUẬT HN' },
@@ -2621,7 +2651,7 @@
       { id: 'short', title: 'Chuyên đề 4: Câu hỏi Trả lời ngắn (Dạng 3: 55–60)', desc: 'Luyện điền chính xác thuật ngữ, khái niệm, con số pháp lý và dạng đếm số nhận định đúng chuẩn đề 6/2026.', count: bank.shortPool.length, items: bank.shortPool },
       { id: 'updates2025', title: 'Chuyên đề 5: Cập nhật Pháp luật & Bộ máy 2025–2026', desc: `${updates2025Qs.length} câu hỏi cập nhật mới nhất đến 12/2026: NQ 66-NQ/TW (30/4/2025), NQ 203/2025 sửa Hiến pháp, 34 tỉnh/TP (NQ 202), Chính phủ 14 Bộ (NQ 176), chính quyền 2 cấp (Luật 72), Công an 3 cấp, Luật VBQPPL 64 & 87/2025 (bổ sung VBQPPL cấp xã, bỏ cấp huyện), Luật Thanh tra 84/2025, TAND/VKSND 3 cấp khu vực, bỏ tử hình 8 tội danh BLHS 2025, Luật Bảo vệ DLCN 91/2025, Luật An ninh mạng 116/2025 (hiệu lực 01/7/2026) & Luật Viên chức 2025.`, count: updates2025Qs.length, items: updates2025Qs, highlight: true },
       { id: 'count_short', title: 'Chuyên đề 6: Luyện chuyên sâu Dạng Đếm Số Nhận Định Đúng', desc: 'Rèn kỹ năng đọc 5 mệnh đề pháp lý để đếm chính xác số nhận định đúng — dạng câu phân loại cao mới xuất hiện trong Đề 6/2026 BCA.', count: countStatementQs.length, items: countStatementQs, badgeText: 'DẠNG MỚI 6/2026' }
-    ];
+    ]);
 
     const progressMap = getTopicProgressMap();
     $('topic-cards-grid').innerHTML = topics
