@@ -831,11 +831,91 @@
     groupPool.reduce((sum, g) => sum + ((g.is2025Update && g.questions && g.questions.length) || 0), 0) +
     shortPool.filter((q) => q.is2025Update).length;
 
+  // ==================== 3 STRICTLY DISJOINT BCA EXAM FORMATS (LUYỆN TRẮC NGHIỆM) ====================
+  // Dạng thức 1 (Câu 1–48): 4-choice MCQ | Dạng thức 2 (Câu 49–54): 2 groups x 3 | Dạng thức 3 (Câu 55–60): Short answer
+  const formatSingleItems = [];
+  const formatGroupItems = [];
+  const formatShortItems = [];
+  const seenFormatKey = new Set();
+
+  const pushFormatItem = (bucket, q, forcedType) => {
+    if (!q || !q.prompt) return;
+    const item = Object.assign({}, q, { type: forcedType });
+    const fk = normQuestionFullKey(item);
+    if (!fk || seenFormatKey.has(fk)) return;
+    seenFormatKey.add(fk);
+    bucket.push(item);
+  };
+
+  ref2026All.forEach((q) => {
+    if (q.type === 'group') pushFormatItem(formatGroupItems, q, 'group');
+    else if (q.type === 'short') pushFormatItem(formatShortItems, q, 'short');
+    else pushFormatItem(formatSingleItems, q, 'single');
+  });
+
+  singlePool.forEach((q) => pushFormatItem(formatSingleItems, q, 'single'));
+  let formatGroupCount = ref2026All.some((q) => q.type === 'group') ? 2 : 0;
+  groupPool.forEach((g) => {
+    const gQs = g.questions || [];
+    if (!gQs.length) return;
+    const before = formatGroupItems.length;
+    gQs.forEach((gq) => {
+      pushFormatItem(
+        formatGroupItems,
+        Object.assign({}, gq, { groupTitle: g.groupTitle || `Nhóm ngữ liệu`, passage: g.passage }),
+        'group'
+      );
+    });
+    if (formatGroupItems.length > before) formatGroupCount++;
+  });
+  shortPool.forEach((s) => pushFormatItem(formatShortItems, s, 'short'));
+
+  const formatTopicsList = [
+    {
+      id: 'format_single',
+      formatNum: 1,
+      quickCount: 48,
+      quickLabel: '⚡ Luyện 1 lượt 48 câu (Câu 1–48)',
+      title: 'Dạng thức 1 (Câu 1 – 48): Trắc nghiệm 4 lựa chọn (A, B, C, D)',
+      desc: 'Gộp toàn bộ câu hỏi trắc nghiệm khách quan 4 lựa chọn từ tất cả chuyên đề & Đề 6/2026 BCA (Lý luận NN & PL, Hiến pháp 2013 sửa đổi, NQ 27, NQ 66, VBQPPL 2025, Đại hội XIV, Ý thức – Văn hóa PL). Mỗi lượt thi chuẩn gồm 48 câu.',
+      items: formatSingleItems,
+      count: formatSingleItems.length,
+      highlight: false,
+      badgeText: 'DẠNG THỨC 1 • CÂU 1 – 48'
+    },
+    {
+      id: 'format_group',
+      formatNum: 2,
+      quickCount: 6,
+      groupCount: formatGroupCount,
+      quickLabel: '⚡ Luyện 1 lượt 2 nhóm = 6 câu (Câu 49–54)',
+      title: 'Dạng thức 2 (Câu 49 – 54): Nhóm câu hỏi theo ngữ liệu / tình huống pháp lý',
+      desc: `Gộp toàn bộ ${formatGroupCount} nhóm ngữ liệu tình huống pháp lý (mỗi lượt thi chuẩn gồm 02 nhóm: Nhóm 1 câu 49–51; Nhóm 2 câu 52–54). Có đoạn văn bản tình huống đi kèm và giải thích chi tiết từng câu.`,
+      items: formatGroupItems,
+      count: formatGroupItems.length,
+      highlight: true,
+      badgeText: 'DẠNG THỨC 2 • CÂU 49 – 54'
+    },
+    {
+      id: 'format_short',
+      formatNum: 3,
+      quickCount: 6,
+      quickLabel: '⚡ Luyện 1 lượt 6 câu ngắn (Câu 55–60)',
+      title: 'Dạng thức 3 (Câu 55 – 60): Trắc nghiệm trả lời ngắn',
+      desc: 'Gộp toàn bộ câu hỏi điền thuật ngữ, khái niệm, số lượng chính xác và 550 câu đếm số nhận định đúng chuẩn Đề 6/2026 BCA. Mỗi lượt thi chuẩn gồm 06 câu trả lời ngắn.',
+      items: formatShortItems,
+      count: formatShortItems.length,
+      highlight: true,
+      badgeText: 'DẠNG THỨC 3 • CÂU 55 – 60'
+    }
+  ];
+
   window.CA4_TOTAL_EXAM_CODES = TOTAL_EXAM_CODES;
   window.CA4_EXAM_INDEX = examIndexList;
   window.CA4_DISJOINT_EXAMS = disjointExamsIndex;
   window.CA4_DISJOINT_MODULES = disjointModulesList;
   window.CA4_DISJOINT_TOPICS = disjointTopicsList;
+  window.CA4_FORMAT_TOPICS = formatTopicsList;
   window.getCA4ExamById = buildExamById;
   window.CA4_ESSAY_BANK = essayPool;
   window.CA4_MASTER_BANK = {

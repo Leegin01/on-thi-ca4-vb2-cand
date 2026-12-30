@@ -2654,9 +2654,90 @@
     renderPaginationBar($('essay-bank-pagination'), state.essayBankPage, totalPages, 'data-essay-page');
   }
 
-  // ==================== TOPIC PRACTICE VIEW ====================
+  // ==================== TOPIC PRACTICE VIEW (3 BCA FORMATS) ====================
+  function buildFormatDrillExam(formatId) {
+    const bank = window.CA4_MASTER_BANK;
+    if (!bank) return null;
+    const pickRandom = (arr, n) => {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = copy[i];
+        copy[i] = copy[j];
+        copy[j] = t;
+      }
+      return copy.slice(0, Math.min(n, copy.length));
+    };
+
+    if (formatId === 'format_single') {
+      const picked = pickRandom(bank.singlePool || [], 48).map((q, idx) =>
+        Object.assign({}, q, { id: idx + 1, type: 'single' })
+      );
+      return {
+        id: 'quick-format-1-' + Date.now(),
+        code: 'DẠNG THỨC 1 (48 câu)',
+        title: 'Luyện Dạng thức 1 (Câu 1 – 48): 4 lựa chọn A, B, C, D',
+        mcqOnly: true,
+        isQuickExam: true,
+        mcqMinutes: 60,
+        mcqMaxScore: 70,
+        essay: { title: 'Luyện Dạng thức 1 — 48 câu 4 lựa chọn', minWords: 500 },
+        questions: picked
+      };
+    }
+
+    if (formatId === 'format_group') {
+      const groups3 = (bank.groupPool || []).filter((g) => g.questions && g.questions.length === 3);
+      const pickedGrps = pickRandom(groups3, 2);
+      const qs = [];
+      let qNum = 49;
+      pickedGrps.forEach((g, gi) => {
+        g.questions.forEach((gq) => {
+          qs.push(
+            Object.assign({}, gq, {
+              id: qNum++,
+              type: 'group',
+              groupId: 'FG' + (gi + 1),
+              groupTitle: `Nhóm ${gi + 1} (Câu ${gi === 0 ? '49–51' : '52–54'})`,
+              passage: g.passage
+            })
+          );
+        });
+      });
+      return {
+        id: 'quick-format-2-' + Date.now(),
+        code: 'DẠNG THỨC 2 (2 nhóm • 6 câu)',
+        title: 'Luyện Dạng thức 2 (Câu 49 – 54): 02 nhóm ngữ liệu tình huống',
+        mcqOnly: true,
+        isQuickExam: true,
+        mcqMinutes: 15,
+        mcqMaxScore: 70,
+        essay: { title: 'Luyện Dạng thức 2 — 2 nhóm ngữ liệu (6 câu)', minWords: 500 },
+        questions: qs
+      };
+    }
+
+    if (formatId === 'format_short') {
+      const picked = pickRandom(bank.shortPool || [], 6).map((q, idx) =>
+        Object.assign({}, q, { id: 55 + idx, type: 'short' })
+      );
+      return {
+        id: 'quick-format-3-' + Date.now(),
+        code: 'DẠNG THỨC 3 (6 câu ngắn)',
+        title: 'Luyện Dạng thức 3 (Câu 55 – 60): 06 câu trả lời ngắn',
+        mcqOnly: true,
+        isQuickExam: true,
+        mcqMinutes: 15,
+        mcqMaxScore: 70,
+        essay: { title: 'Luyện Dạng thức 3 — 6 câu trả lời ngắn', minWords: 500 },
+        questions: picked
+      };
+    }
+    return null;
+  }
+
   function renderTopicCards() {
-    const topics = (window.CA4_DISJOINT_TOPICS || []).slice();
+    const topics = (window.CA4_FORMAT_TOPICS || window.CA4_DISJOINT_TOPICS || []).slice();
     if (!topics.length) return;
 
     const totalUniqueTopicQs = topics.reduce((s, t) => s + t.count, 0);
@@ -2673,9 +2754,9 @@
     }
     if (infoBanner) {
       infoBanner.innerHTML =
-        `<strong>✅ Đã gộp toàn bộ chuyên đề trùng lặp → ${topics.length} chuyên đề độc lập</strong> • ` +
-        `Tổng cộng <strong>${totalUniqueTopicQs.toLocaleString('vi-VN')} câu hỏi duy nhất</strong> (bao gồm Đề 6/2026 BCA, 550 câu đếm đúng, trọn bộ Văn kiện 2025–2026 &amp; 5 chương Lý luận NN–PL) • ` +
-        `<strong>0 câu trùng nhau</strong> giữa bất kỳ 2 chuyên đề nào.`;
+        `<strong>✅ Đã gộp toàn bộ Ôn trắc nghiệm theo đúng 3 Dạng thức đề CA4 (BCA)</strong> • ` +
+        `Tổng cộng <strong>${totalUniqueTopicQs.toLocaleString('vi-VN')} câu hỏi duy nhất</strong> • ` +
+        `<strong>0 câu trùng lặp</strong> giữa 3 dạng thức. Bạn có thể ôn lần lượt toàn bộ kho hoặc bấm luyện nhanh 1 lượt chuẩn (48 / 6 / 6 câu).`;
     }
 
     const progressMap = getTopicProgressMap();
@@ -2684,6 +2765,7 @@
         const p = progressMap[t.id];
         const passedTotal = p ? (Number(p.firstTryCorrect) || 0) + (Number(p.correctedCount) || 0) : 0;
         const mistakeTotal = p && p.mistakePrompts ? p.mistakePrompts.length : 0;
+        const countLabel = t.groupCount ? `${t.count} câu (${t.groupCount} nhóm)` : `${t.count} câu hỏi`;
         const masteryLine = p
           ? `<div class="topic-mastery-bar">Tiến độ đã lưu: <strong>Câu ${Math.min(t.count, (p.idx || 0) + 1)}</strong> • Đã chốt <strong>${passedTotal}</strong> câu${mistakeTotal ? ` • <span style="color:#b91c1c;font-weight:700;">Cần ôn lại ${mistakeTotal} câu sai</span>` : ''}</div>`
           : '<div class="topic-mastery-bar">Chế độ học sửa sai thông minh • Tự động lưu tiến độ</div>';
@@ -2691,22 +2773,29 @@
       <article class="exam-card">
         <div>
           <div class="exam-card-top">
-            <span class="badge ${t.highlight ? 'badge-gold' : 'badge-navy'}">${escapeHtml(t.badgeText || (t.highlight ? 'ĐỘC LẬP • 0% TRÙNG' : 'CHUYÊN ĐỀ CA4'))}</span>
-            <span class="time-hint">${t.count} câu hỏi</span>
+            <span class="badge ${t.highlight ? 'badge-gold' : 'badge-navy'}">${escapeHtml(t.badgeText || 'DẠNG THỨC CA4')}</span>
+            <span class="time-hint">${escapeHtml(countLabel)}</span>
           </div>
           <h3>${escapeHtml(t.title)}</h3>
           <p>${escapeHtml(t.desc)}</p>
           ${masteryLine}
         </div>
-        <button class="btn btn-primary full-width" data-topic-id="${t.id}">
-          ${p ? `Tiếp tục luyện (Câu ${Math.min(t.count, (p.idx || 0) + 1)}/${t.count})` : `Luyện ngay (${t.count} câu)`}
-        </button>
+        <div style="display:grid;gap:8px;">
+          <button class="btn btn-primary full-width" data-topic-id="${t.id}">
+            ${p ? `Tiếp tục ôn toàn bộ (Câu ${Math.min(t.count, (p.idx || 0) + 1)}/${t.count})` : `Ôn toàn bộ (${t.count} câu)`}
+          </button>
+          ${
+            t.quickLabel
+              ? `<button class="btn btn-outline btn-sm full-width" data-quick-format="${t.id}">${escapeHtml(t.quickLabel)}</button>`
+              : ''
+          }
+        </div>
       </article>
     `;
       })
       .join('');
 
-    window._CA4_TOPICS_CACHE = topics;
+    window._CA4_TOPICS_CACHE = topics.concat(window.CA4_DISJOINT_TOPICS || []);
   }
 
   function extractMemoryAnchors(q) {
@@ -2782,7 +2871,9 @@
   }
 
   function startTopicQuiz(topicId) {
-    const topic = (window._CA4_TOPICS_CACHE || []).find((t) => t.id === topicId);
+    const allLookup = []
+      .concat(window.CA4_FORMAT_TOPICS || [], window.CA4_DISJOINT_TOPICS || [], window._CA4_TOPICS_CACHE || []);
+    const topic = allLookup.find((t) => t.id === topicId);
     if (!topic) return;
     const saved = getTopicProgressMap()[topicId] || null;
     const savedLevel = saved && saved.levelFilter ? saved.levelFilter : 'all';
@@ -3410,6 +3501,13 @@
         if (essayIdx >= 0) {
           openEssaySolutionModal(essayIdx, hist.essayText || '', hist.essayWordCount || 0, true);
         }
+        return;
+      }
+
+      const quickFmtBtn = e.target.closest('[data-quick-format]');
+      if (quickFmtBtn) {
+        const examObj = buildFormatDrillExam(quickFmtBtn.dataset.quickFormat);
+        if (examObj) startExam(examObj);
         return;
       }
 
