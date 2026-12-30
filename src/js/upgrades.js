@@ -4462,7 +4462,9 @@
             baseH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
           }, 250);
         });
+        let vvTick = false;
         const onVvResize = () => {
+          vvTick = false;
           const curH = window.visualViewport.height;
           if (curH > baseH) baseH = curH;
           const isPhoneOrTablet = window.innerWidth <= 960;
@@ -4471,15 +4473,21 @@
           const typing = el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
           body.classList.toggle('keyboard-open', Boolean(isPhoneOrTablet && shrunk && typing));
         };
-        window.visualViewport.addEventListener('resize', onVvResize);
-        document.addEventListener('focusout', () => setTimeout(onVvResize, 120));
+        const scheduleVvResize = () => {
+          if (vvTick) return;
+          vvTick = true;
+          if (window.requestAnimationFrame) window.requestAnimationFrame(onVvResize);
+          else onVvResize();
+        };
+        window.visualViewport.addEventListener('resize', scheduleVvResize, { passive: true });
+        document.addEventListener('focusout', () => setTimeout(scheduleVvResize, 120), { passive: true });
       }
 
       let rzTimer = null;
       window.addEventListener('resize', () => {
         clearTimeout(rzTimer);
-        rzTimer = setTimeout(syncDeviceAttr, 100);
-      });
+        rzTimer = setTimeout(syncDeviceAttr, 120);
+      }, { passive: true });
 
       syncDeviceAttr();
       syncMistakeMirror();
@@ -4519,9 +4527,13 @@
         document.addEventListener('keydown', (ev) => {
           if (ev.key === 'Escape') closeMobileNav();
         });
+        let navRzTimer = null;
         window.addEventListener('resize', () => {
-          if (window.innerWidth > 960) closeMobileNav();
-        });
+          clearTimeout(navRzTimer);
+          navRzTimer = setTimeout(() => {
+            if (window.innerWidth > 960) closeMobileNav();
+          }, 120);
+        }, { passive: true });
       }
 
       // Exam phase steps collapsible dropdown on phones (<= 720px)

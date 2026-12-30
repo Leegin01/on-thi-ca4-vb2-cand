@@ -7015,3 +7015,127 @@ html[data-theme="dark"] .kbd-hint {
     text-align: center;
   }
 }
+
+/* ==================== v20261230-10: CROSS-DEVICE 60FPS SMOOTHNESS PASS ==================== */
+/* Eliminate 300ms tap delay and ghost highlight on all interactive controls */
+button,
+[role="button"],
+summary,
+.btn,
+.nav-btn,
+.filter-tab,
+.page-btn,
+.mbn-item,
+.spotlight-item,
+.option-item,
+.opt-elim-btn,
+.quick-option-card,
+.mtd-trigger,
+.mtd-option,
+.mobile-nav-toggle {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Prevent scroll-chaining/rubber-banding behind open overlays & drawers */
+.modal-body,
+.spotlight-results,
+.mobile-tab-dropdown .mtd-menu,
+.mcq-sidebar.drawer-open {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Smooth GPU-composited view transition without wasting permanent VRAM layers */
+@keyframes appleViewReveal {
+  from {
+    opacity: 0.01;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.view.active {
+  animation: appleViewReveal 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Cap heavy backdrop-filter blur on mobile/tablet so scrolling stays silky 60fps on iPhone 11 */
+@media (max-width: 960px) {
+  .site-header,
+  .exam-topbar,
+  .mobile-bottom-nav {
+    backdrop-filter: blur(8px) saturate(135%) !important;
+    -webkit-backdrop-filter: blur(8px) saturate(135%) !important;
+  }
+
+  .tts-floating-bar,
+  .toast-item,
+  .sw-update-banner,
+  .exam-card,
+  .panel,
+  .feature-card,
+  .modal-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  /* Release permanent compositor layers on non-animating cards */
+  .toast-item,
+  .exam-card,
+  .feature-card,
+  .study-stat-card {
+    will-change: auto !important;
+  }
+}
+
+/* Keep sticky headers & bottom nav crisp with solid-tinted surface fallback when scrolled */
+@media (max-width: 768px) {
+  .site-header {
+    background: rgba(6, 19, 38, 0.96);
+  }
+
+  html[data-theme="dark"] .site-header,
+  html[data-theme="dark"] .exam-topbar {
+    background: rgba(7, 13, 24, 0.95);
+  }
+
+  .mobile-bottom-nav {
+    background: rgba(255, 255, 255, 0.96);
+  }
+
+  html[data-theme="dark"] .mobile-bottom-nav {
+    background: rgba(11, 18, 32, 0.96);
+  }
+
+  /* Reduce expensive shadow blur repaints during rapid touch scroll */
+  .exam-card,
+  .feature-card,
+  .study-stat-card,
+  .daily-goal-strip,
+  .exam-toolbar-500 {
+    box-shadow: 0 2px 10px rgba(12, 35, 64, 0.06);
+  }
+
+  .exam-card:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  .view.active,
+  #modal-backdrop .modal-card,
+  .flashcard-card,
+  .btn,
+  .nav-btn,
+  .option-item {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -2851,24 +2851,11 @@
     const topics = (window.CA4_FORMAT_TOPICS || window.CA4_DISJOINT_TOPICS || []).slice();
     if (!topics.length) return;
 
-    const totalUniqueTopicQs = topics.reduce((s, t) => s + t.count, 0);
     const grid = $('topic-cards-grid');
     if (!grid) return;
 
-    let infoBanner = $('topic-disjoint-banner');
-    if (!infoBanner && grid.parentElement) {
-      infoBanner = document.createElement('div');
-      infoBanner.id = 'topic-disjoint-banner';
-      infoBanner.className = 'info-notice-box';
-      infoBanner.style.marginBottom = '16px';
-      grid.parentElement.insertBefore(infoBanner, grid);
-    }
-    if (infoBanner) {
-      infoBanner.innerHTML =
-        `<strong>✅ Đã gộp toàn bộ Ôn trắc nghiệm theo đúng 3 Dạng thức đề CA4 (BCA)</strong> • ` +
-        `Tổng cộng <strong>${totalUniqueTopicQs.toLocaleString('vi-VN')} câu hỏi duy nhất</strong> • ` +
-        `<strong>0 câu trùng lặp</strong> giữa 3 dạng thức. Bạn có thể ôn lần lượt toàn bộ kho hoặc bấm luyện nhanh 1 lượt chuẩn (48 / 6 / 6 câu).`;
-    }
+    const staleBanner = $('topic-disjoint-banner');
+    if (staleBanner && staleBanner.parentElement) staleBanner.parentElement.removeChild(staleBanner);
 
     const progressMap = getTopicProgressMap();
     grid.innerHTML = topics
