@@ -783,7 +783,7 @@
         <button type="button" class="btn btn-outline btn-sm" data-open-hub="search">🔍 Tra cứu</button>
         <button type="button" class="btn btn-outline btn-sm" data-open-hub="analytics">📈 Phân tích</button>
         <button type="button" class="btn btn-outline btn-sm btn-gcal-strip" id="btn-open-calendar-reminder" title="Thêm nhắc nhở giờ học vào Lịch Google">📅 Nhắc học</button>
-        <button type="button" class="btn btn-outline btn-sm" id="btn-open-spotlight" title="Đi nhanh toàn hệ thống (Ctrl+K / Cmd+K)">⌘ Đi nhanh</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-open-spotlight" title="Đi nhanh toàn hệ thống (Ctrl+K / Cmd+K)">⌘ Đi nhanh<span class="kbd-hint">Ctrl+K</span></button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-edit-daily-goals" title="Chỉnh mục tiêu ngày">⚙</button>
       </div>
     `;
@@ -3127,6 +3127,27 @@
     if (scope === '2025') {
       const pool2025 = allQuestionsCache.filter((q) => q.is2025Update);
       picked = pickRandom(pool2025, count);
+    } else if (/^format_(single|group|short)$/.test(scope)) {
+      const fObj = (window.CA4_FORMAT_TOPICS || []).find((f) => f.id === scope);
+      if (scope === 'format_group') {
+        const grpCount = Math.max(2, Math.round(count / 3));
+        const grps = pickRandom((bank.groupPool || []).filter((g) => g.questions && g.questions.length === 3), grpCount);
+        grps.forEach((g, gi) => {
+          g.questions.forEach((gq) => {
+            picked.push(
+              Object.assign({}, gq, {
+                type: 'group',
+                groupId: 'QG' + (gi + 1),
+                groupTitle: g.groupTitle || 'Nhóm ngữ liệu ' + (gi + 1),
+                passage: g.passage
+              })
+            );
+          });
+        });
+        picked = picked.slice(0, count);
+      } else {
+        picked = pickRandom((fObj && fObj.items) || [], count);
+      }
     } else if (/^mod[1-5]$/.test(scope)) {
       const modObj = (window.CA4_DISJOINT_MODULES || []).find((m) => m.id === scope);
       picked = pickRandom((modObj && modObj.items) || [], count);
@@ -3214,7 +3235,7 @@
           </div>
           <div class="quick-option-card ${upState.quickMode === 'short15' ? 'active' : ''}" data-qmode="short15">
             <strong>⚡ Thi nhanh 15 câu (20 phút)</strong>
-            <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Luyện phản xạ nhanh mỗi ngày theo 5 chủ đề độc lập.</p>
+            <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Luyện phản xạ nhanh theo 3 dạng thức BCA hoặc 5 chủ đề độc lập.</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'short30' ? 'active' : ''}" data-qmode="short30">
             <strong>⏱ Thi rút gọn 30 câu (45 phút)</strong>
@@ -3288,22 +3309,27 @@
           });
         }
       } else if (upState.quickMode === 'short15' || upState.quickMode === 'short30') {
+        const fmts = window.CA4_FORMAT_TOPICS || [];
+        const fmtCnt = (id) => (fmts.find((f) => f.id === id) || {}).count || 0;
+        const mods = window.CA4_DISJOINT_MODULES || [];
+        const modCnt = (id) => (mods.find((m) => m.id === id) || {}).count || 0;
         box.innerHTML = `
           <div class="form-field">
             <label for="qe-scope-select">Phạm vi câu hỏi:</label>
             <select id="qe-scope-select">
               <option value="matrix">Tổng hợp chuẩn ma trận BCA (20% Biết • 30% Hiểu • 50% Vận dụng)</option>
-              <option value="mod1">Chủ đề 1 (0% trùng): Nguồn gốc, bản chất, kiểu &amp; hình thức NN</option>
-              <option value="mod2">Chủ đề 2 (0% trùng): Bộ máy NN VN &amp; Pháp quyền XHCN</option>
-              <option value="mod3">Chủ đề 3 (0% trùng): Bản chất, nguồn PL &amp; Hệ thống VBQPPL</option>
-              <option value="mod4">Chủ đề 4 (0% trùng): QPPL, QHPL &amp; Thực hiện – Áp dụng PL</option>
-              <option value="mod5">Chủ đề 5 (0% trùng): VPPL, TNPL &amp; Ý thức – Văn hóa PL</option>
+              <option value="format_single">Dạng thức 1: Trắc nghiệm 4 lựa chọn (${fmtCnt('format_single').toLocaleString('vi-VN')} câu)</option>
+              <option value="format_group">Dạng thức 2: Nhóm ngữ liệu tình huống (${fmtCnt('format_group').toLocaleString('vi-VN')} câu)</option>
+              <option value="format_short">Dạng thức 3: Trắc nghiệm trả lời ngắn (${fmtCnt('format_short').toLocaleString('vi-VN')} câu)</option>
+              <option value="mod1">Chủ đề 1: Nguồn gốc, bản chất, kiểu &amp; hình thức NN (${modCnt('mod1').toLocaleString('vi-VN')} câu)</option>
+              <option value="mod2">Chủ đề 2: Bộ máy NN VN &amp; Pháp quyền XHCN (${modCnt('mod2').toLocaleString('vi-VN')} câu)</option>
+              <option value="mod3">Chủ đề 3: Bản chất, nguồn PL &amp; Hệ thống VBQPPL (${modCnt('mod3').toLocaleString('vi-VN')} câu)</option>
+              <option value="mod4">Chủ đề 4: QPPL, QHPL &amp; Thực hiện – Áp dụng PL (${modCnt('mod4').toLocaleString('vi-VN')} câu)</option>
+              <option value="mod5">Chủ đề 5: VPPL, TNPL &amp; Ý thức – Văn hóa PL (${modCnt('mod5').toLocaleString('vi-VN')} câu)</option>
               <option value="2025">Chỉ câu Cập nhật Pháp luật &amp; Bộ máy 2025–2026</option>
+              <option value="count_short">Chỉ dạng Đếm số nhận định đúng (mới 6/2026)</option>
               <option value="state">Chỉ chuyên đề Lý luận Nhà nước</option>
               <option value="law">Chỉ chuyên đề Lý luận Pháp luật</option>
-              <option value="count_short">Chỉ dạng Đếm số nhận định đúng (mới 6/2026)</option>
-              <option value="short">Chỉ Dạng 3: Trả lời ngắn (55–60)</option>
-              <option value="group">Chỉ Dạng 2: Nhóm ngữ liệu tình huống</option>
             </select>
           </div>
         `;
@@ -4878,6 +4904,32 @@
             });
           }
         }
+        // Direct jump to Đề tham khảo BCA 6/2026
+        if (q && (q.includes('6/2026') || q.includes('2026') || q.includes('tham khao') || q.includes('de 6'))) {
+          rows.push({
+            icon: '🎯',
+            label: 'Vào thi Đề Tham Khảo Chính Thức BCA 6/2026',
+            sub: 'Đề số 01/60 • Tự luận + 60 câu nguyên văn',
+            act: 'exam:exam-ref-2026'
+          });
+        }
+        // Live search inside 800 essays when query has >= 2 chars and isn't purely numeric
+        if (q.length >= 2 && !numMatch) {
+          const eBank = window.CA4_ESSAY_BANK || [];
+          let eHits = 0;
+          for (let ei = 0; ei < eBank.length && eHits < 3; ei++) {
+            const t = eBank[ei] && eBank[ei].title;
+            if (t && B().stripVietnameseAccents(t.toLowerCase()).includes(q)) {
+              rows.push({
+                icon: '✍️',
+                label: `Tự luận #${String(ei + 1).padStart(3, '0')}: ${t}`,
+                sub: 'Mở phòng viết đếm từ real-time & bài mẫu',
+                act: `essay:${ei}`
+              });
+              eHits++;
+            }
+          }
+        }
         quickItems.forEach((it) => {
           if (!q || B().stripVietnameseAccents((it.label + ' ' + it.sub).toLowerCase()).includes(q)) {
             rows.push(it);
@@ -4962,7 +5014,8 @@
     document.addEventListener('keydown', (ev) => {
       if ((ev.metaKey || ev.ctrlKey) && String(ev.key).toLowerCase() === 'k') {
         ev.preventDefault();
-        openSpotlightPalette();
+        if ($('spotlight-search-inp')) B().hideModal();
+        else openSpotlightPalette();
       }
     });
     window.CA4_OPEN_SPOTLIGHT = openSpotlightPalette;

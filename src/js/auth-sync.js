@@ -1040,7 +1040,7 @@
           <label for="auth-login-pass">Mật khẩu</label>
           <input type="password" id="auth-login-pass" placeholder="Nhập mật khẩu..." autocomplete="current-password" />
         </div>
-        <div id="auth-error-box" class="hidden" style="color:#b91c1c;font-size:13px;font-weight:600;"></div>
+        <div id="auth-error-box" class="hidden" style="color:var(--ui-crimson-ink);font-size:13px;font-weight:600;"></div>
         <div class="info-notice-box" style="margin:0;font-size:12.5px;">
           Tài khoản thí sinh được cấp phát và quản lý tập trung bởi <strong>Quản trị viên (Admin)</strong>.
         </div>
@@ -1120,14 +1120,14 @@
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--slate-200);border-radius:8px;">
                 <div style="font-size:12.8px;">
                   <strong>${esc(s.deviceLabel || 'Thiết bị')}</strong> ${isCurrent ? '<span class="badge badge-emerald">Thiết bị này</span>' : ''} ${s.revoked ? '<span class="badge badge-crimson">Đã ngắt</span>' : ''}
-                  <div style="color:#64748b;">Hoạt động: ${new Date(s.lastSeenAt || Date.now()).toLocaleString('vi-VN')} • Mục: <code>${esc(s.currentView || 'home')}</code>${s.activeExamCode ? ` • Đề: <strong>${esc(s.activeExamCode)}</strong>` : ''}</div>
+                  <div style="color:var(--ui-text-muted);">Hoạt động: ${new Date(s.lastSeenAt || Date.now()).toLocaleString('vi-VN')} • Mục: <code>${esc(s.currentView || 'home')}</code>${s.activeExamCode ? ` • Đề: <strong>${esc(s.activeExamCode)}</strong>` : ''}</div>
                 </div>
                 ${!s.revoked && !isCurrent ? `<button type="button" class="btn btn-outline-danger btn-sm" data-revoke-my-sess="${esc(s.sessionId)}">Ngắt phiên</button>` : ''}
               </div>
             `;
           })
           .join('')
-      : '<p style="margin:0;font-size:13px;color:#64748b;">Chưa có phiên nào khác.</p>';
+      : '<p style="margin:0;font-size:13px;color:var(--ui-text-muted);">Chưa có phiên nào khác.</p>';
 
     const body = `
       <div style="display:grid;gap:14px;">
@@ -1135,7 +1135,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <div>
               <h4 style="margin:0;">${esc(u.displayName)} (@${esc(u.username)})</h4>
-              <div style="font-size:13px;color:#475569;margin-top:4px;">SBD: <strong>${esc(u.sbd || '—')}</strong> • ${esc(u.school || '')}</div>
+              <div style="font-size:13px;color:var(--ui-text-secondary);margin-top:4px;">SBD: <strong>${esc(u.sbd || '—')}</strong> • ${esc(u.school || '')}</div>
             </div>
             <span class="badge ${isAdmin() ? 'badge-crimson' : 'badge-navy'}">${isAdmin() ? 'QUẢN TRỊ VIÊN (ADMIN)' : 'THÍ SINH (USER)'}</span>
           </div>
@@ -1291,7 +1291,7 @@
     const esc = B().escapeHtml;
     const me = authState.user ? authState.user.username : '';
     if (!users.length) {
-      return '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:18px;">Không tìm thấy tài khoản nào khớp từ khóa.</td></tr>';
+      return '<tr><td colspan="6" style="text-align:center;color:var(--ui-text-muted);padding:18px;">Không tìm thấy tài khoản nào khớp từ khóa.</td></tr>';
     }
     return users
       .map(
@@ -1340,7 +1340,7 @@
         const res = await apiFetch('/api/admin', { method: 'GET' });
         authState.adminData = res;
       } catch (err) {
-        stage.innerHTML = `<div class="panel" style="color:#b91c1c;">Lỗi tải dữ liệu Admin: ${B().escapeHtml(err.message)}</div>`;
+        stage.innerHTML = `<div class="panel" style="color:var(--ui-crimson-ink);">Lỗi tải dữ liệu Admin: ${B().escapeHtml(err.message)}</div>`;
         return;
       }
     }
@@ -1368,7 +1368,7 @@
                 .join('')}
             </tbody>
           </table></div>`
-        : '<p style="color:#64748b;">Chưa có bài thi nào được nộp từ các tài khoản.</p>';
+        : '<p style="color:var(--ui-text-muted);">Chưa có bài thi nào được nộp từ các tài khoản.</p>';
 
       const logsHtml = (d.auditLogs || []).length
         ? `<ul style="margin:0;padding-left:18px;font-size:13px;display:grid;gap:6px;">
@@ -1379,7 +1379,7 @@
               )
               .join('')}
           </ul>`
-        : '<p style="color:#64748b;">Chưa có nhật ký quản trị.</p>';
+        : '<p style="color:var(--ui-text-muted);">Chưa có nhật ký quản trị.</p>';
 
       stage.innerHTML = `
         <div class="study-stats-strip">
@@ -1489,7 +1489,7 @@
                   </article>`
                   )
                   .join('')}</div>`
-              : '<p style="color:#64748b;">Chưa có đề thi tùy chỉnh nào.</p>'
+              : '<p style="color:var(--ui-text-muted);">Chưa có đề thi tùy chỉnh nào.</p>'
           }
         </div>
       `;
@@ -1523,7 +1523,7 @@
               <input type="checkbox" id="adm-cfg-strict" ${cfg.defaultStrictMode !== false ? 'checked' : ''} />
               Mặc định bật Chế độ thi chuẩn BCA (khóa Phần I khi sang Phần II)
             </label>
-            <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;color:#b91c1c;">
+            <label style="display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;color:var(--ui-crimson-ink);">
               <input type="checkbox" id="adm-cfg-maint" ${cfg.maintenanceMode ? 'checked' : ''} />
               Bật chế độ Bảo trì (hiển thị cảnh báo bảo trì cho người dùng)
             </label>
@@ -1696,7 +1696,7 @@
             <div style="display:grid;gap:12px;">
               <div class="essay-solution-section" style="margin:0;">
                 <strong>${esc(res.user.displayName)} (@${esc(res.user.username)})</strong> • SBD: <code>${esc(res.user.sbd)}</code> • ${esc(res.user.school)}
-                <div style="font-size:13px;color:#475569;margin-top:4px;">Đã nộp: <strong>${exams.length}</strong> đề thi • Đã lưu: <strong>${essays.length}</strong> bài tự luận</div>
+                <div style="font-size:13px;color:var(--ui-text-secondary);margin-top:4px;">Đã nộp: <strong>${exams.length}</strong> đề thi • Đã lưu: <strong>${essays.length}</strong> bài tự luận</div>
               </div>
               <div class="essay-solution-section" style="margin:0;">
                 <h4>Lịch sử nộp bài gần nhất</h4>
@@ -1711,7 +1711,7 @@
                           </div>`
                         )
                         .join('')
-                    : '<p style="margin:0;color:#64748b;">Chưa có bài thi đã nộp.</p>'
+                    : '<p style="margin:0;color:var(--ui-text-muted);">Chưa có bài thi đã nộp.</p>'
                 }
               </div>
               <div class="essay-solution-section" style="margin:0;">
@@ -1727,7 +1727,7 @@
                           </div>`
                         )
                         .join('')
-                    : '<p style="margin:0;color:#64748b;">Chưa có bài tự luận độc lập.</p>'
+                    : '<p style="margin:0;color:var(--ui-text-muted);">Chưa có bài tự luận độc lập.</p>'
                 }
               </div>
             </div>

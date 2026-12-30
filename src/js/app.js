@@ -1091,11 +1091,16 @@
     if (!pageItems.length) {
       grid.innerHTML = showRefInDisjoint
         ? ''
-        : `<div class="panel" style="grid-column:1/-1;text-align:center;">${
+        : `<div class="panel" style="grid-column:1/-1;text-align:center;">
+          <p style="margin:0;">${
             archiveMode
               ? 'Không có mã đề lưu trữ nào khớp từ khóa. Hãy thử nhập số từ 001 đến 800 (ví dụ: <code>CA4-650</code>).'
               : 'Không có đề 0% trùng nào khớp bộ lọc. Hãy thử chuyển sang tab <strong>Tất cả ' + totalDisjointWithRef + ' đề (0% trùng)</strong> hoặc gõ <code>NT-12</code>.'
-          }</div>`;
+          }</p>
+          <div class="empty-state-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-reset-home-filter="1">↺ Hiện tất cả ${totalDisjointWithRef} đề 0% trùng</button>
+          </div>
+        </div>`;
     } else {
       grid.innerHTML = pageItems
         .map((item) => {
@@ -1456,8 +1461,8 @@
     const words = state.essayWordCount;
     const warningHtml =
       words < minWords
-        ? `<p style="color:#b91c1c;font-weight:600;">Cảnh báo: Bài viết hiện mới đạt <strong>${words}</strong> từ (chưa đạt mốc tối thiểu ${minWords} từ theo quy định bài thi BCA).</p>`
-        : `<p style="color:#047857;font-weight:600;">Bài viết của bạn đã đạt <strong>${words}</strong> từ (đạt chuẩn tối thiểu ${minWords} từ).</p>`;
+        ? `<p class="ui-crimson-ink" style="font-weight:600;">Cảnh báo: Bài viết hiện mới đạt <strong>${words}</strong> từ (chưa đạt mốc tối thiểu ${minWords} từ theo quy định bài thi BCA).</p>`
+        : `<p class="ui-emerald-ink" style="font-weight:600;">Bài viết của bạn đã đạt <strong>${words}</strong> từ (đạt chuẩn tối thiểu ${minWords} từ).</p>`;
 
     const lockNotice = state.strictMode
       ? '<p>Theo quy trình thi máy tính Bộ Công an, sau khi nộp Phần I sẽ <strong>KHÓA bài Tự luận</strong> và bắt đầu đếm giờ <strong>Phần II: Trắc nghiệm (90:00 — 60 câu)</strong>.</p>'
@@ -1962,11 +1967,11 @@
     const flaggedCount = qs.filter((q) => Boolean(state.flagged && state.flagged[q.id])).length;
     const warn =
       unanswered > 0
-        ? `<p style="color:#b91c1c;font-weight:600;">Bạn còn <strong>${unanswered}</strong> câu trắc nghiệm chưa trả lời (${answered}/${qs.length} câu đã làm).</p>`
-        : `<p style="color:#047857;font-weight:600;">Bạn đã trả lời đầy đủ tất cả ${qs.length}/${qs.length} câu trắc nghiệm.</p>`;
+        ? `<p class="ui-crimson-ink" style="font-weight:600;">Bạn còn <strong>${unanswered}</strong> câu trắc nghiệm chưa trả lời (${answered}/${qs.length} câu đã làm).</p>`
+        : `<p class="ui-emerald-ink" style="font-weight:600;">Bạn đã trả lời đầy đủ tất cả ${qs.length}/${qs.length} câu trắc nghiệm.</p>`;
     const flagWarn =
       flaggedCount > 0
-        ? `<p style="color:#b45309;font-weight:600;">⚑ Có <strong>${flaggedCount}</strong> câu đang được đánh dấu xem lại.</p>`
+        ? `<p class="ui-gold-ink" style="font-weight:600;">⚑ Có <strong>${flaggedCount}</strong> câu đang được đánh dấu xem lại.</p>`
         : '';
 
     const actions = [{ label: 'Kiểm tra lại bài', className: 'btn btn-outline' }];
@@ -2230,6 +2235,19 @@
         </div>
       </div>
 
+      ${
+        hasSavedAnswers
+          ? `<div class="result-quick-bar no-print">
+              <button type="button" id="btn-copy-result" class="btn btn-outline btn-sm">📋 Sao chép kết quả</button>
+              ${
+                evalRes.totalQuestions - evalRes.totalCorrect > 0
+                  ? `<button type="button" id="btn-retry-wrong-result" class="btn btn-primary btn-sm">🔁 Luyện lại ${evalRes.totalQuestions - evalRes.totalCorrect} câu sai</button>`
+                  : `<span class="badge badge-emerald">🏆 Xuất sắc: Đúng 100% câu hỏi!</span>`
+              }
+            </div>`
+          : ''
+      }
+
       <div class="panel" style="margin-bottom:22px;">
         <h3 style="margin-top:0;">Phân tích chi tiết Phần II — Trắc nghiệm Lý luận Nhà nước &amp; Pháp luật</h3>
         <div class="structure-grid" style="margin-bottom:0;">
@@ -2266,7 +2284,7 @@
 
       <div class="rubric-box ${isMcqOnly ? 'hidden' : ''}">
         <h3 style="margin-top:0;">Tự chấm Phần I Tự luận (30đ) &amp; Quy đổi Điểm xét tuyển BCA</h3>
-        <p style="margin:0;font-size:13.5px;color:#78350f;">
+        <p class="rubric-hint-note">
           Đối chiếu bài viết của bạn với dàn ý chuẩn bên dưới để tự nhập điểm thành phần; hệ thống tự động cộng vào công thức <code>ĐXT = (BTBCA × 3 / 10) + Điểm cộng</code>.
         </p>
         <div class="rubric-grid">
@@ -2287,7 +2305,7 @@
             <input type="number" id="rubric-bonus" min="0" max="5" step="0.05" value="${initBonus}" />
           </div>
         </div>
-        ${ctx.historyId ? `<div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;" class="no-print"><span style="font-size:12.5px;color:#78350f;">💾 Điểm tự chấm được tự động lưu vào Lịch sử thi và cập nhật vào Dự báo ĐXT.</span><span id="rubric-save-status" class="badge badge-emerald hidden">Đã lưu điểm</span></div>` : ''}
+        ${ctx.historyId ? `<div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;" class="no-print"><span class="rubric-autosave-note">💾 Điểm tự chấm được tự động lưu vào Lịch sử thi và cập nhật vào Dự báo ĐXT.</span><span id="rubric-save-status" class="badge badge-emerald hidden">Đã lưu điểm</span></div>` : ''}
       </div>
 
       <div class="essay-review-box ${isMcqOnly ? 'hidden' : ''}">
@@ -2339,6 +2357,60 @@
     if (printBtn) {
       printBtn.addEventListener('click', () => {
         window.print();
+      });
+    }
+
+    const copyResBtn = $('btn-copy-result');
+    if (copyResBtn) {
+      copyResBtn.addEventListener('click', () => {
+        const lines = [
+          `📊 Kết quả ôn thi CA4 — ${exam.code}`,
+          `✅ Trắc nghiệm: ${displayCorrect}/${displayTotal} câu (${accPct}%) • ${Number(displayMcqScore).toFixed(2)}/70đ`
+        ];
+        if (!isMcqOnly) {
+          const eScore = $('res-essay-score') ? $('res-essay-score').textContent : '0.00';
+          const dxtScore = $('res-dxt-score') ? $('res-dxt-score').textContent : '0.00';
+          lines.push(`✍️ Tự luận: ${essayWordCount} từ (tự chấm ${eScore}/30đ)`);
+          lines.push(`🎯 Dự báo ĐXT: ${dxtScore}/30đ`);
+        }
+        lines.push(`🕒 Thời gian: ${submittedTimeStr}`);
+        const summary = lines.join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard
+            .writeText(summary)
+            .then(() => showToast('Đã sao chép kết quả — sẵn sàng dán gửi Zalo/nhóm học!'))
+            .catch(() => showToast('Không thể truy cập Clipboard trên trình duyệt này.'));
+        } else {
+          showToast('Trình duyệt không hỗ trợ sao chép tự động.');
+        }
+      });
+    }
+
+    const retryWrongBtn = $('btn-retry-wrong-result');
+    if (retryWrongBtn) {
+      retryWrongBtn.addEventListener('click', () => {
+        const wrongQs = evalRes.details
+          .filter((d) => !d.isCorrect)
+          .map((d, idx) => {
+            const c = Object.assign({}, d.question);
+            c.id = idx + 1;
+            return c;
+          });
+        if (!wrongQs.length) {
+          showToast('Không còn câu sai nào để luyện lại.');
+          return;
+        }
+        startExam({
+          id: 'retry-wrong-' + Date.now(),
+          code: `ÔN LẠI ${wrongQs.length} CÂU SAI (${exam.code})`,
+          title: `Luyện lại các câu sai — ${exam.code}`,
+          mcqOnly: true,
+          isQuickExam: true,
+          mcqMinutes: Math.max(8, Math.round(wrongQs.length * 1.5)),
+          mcqMaxScore: 70,
+          essay: { title: 'Chế độ luyện lại câu sai', minWords: 500 },
+          questions: wrongQs
+        });
       });
     }
 
@@ -2493,7 +2565,7 @@
               </div>
               <p style="margin:6px 0;font-size:13.5px;">
                 ${hasSavedAnswers ? `<strong>Bạn chọn:</strong> ${escapeHtml(userStr)} &nbsp;|&nbsp; ` : ''}
-                <strong style="color:#047857;">Đáp án đúng:</strong> ${escapeHtml(rightStr)}
+                <strong class="ui-emerald-ink">Đáp án đúng:</strong> ${escapeHtml(rightStr)}
               </p>
             `;
           }
@@ -2805,8 +2877,15 @@
         const passedTotal = p ? (Number(p.firstTryCorrect) || 0) + (Number(p.correctedCount) || 0) : 0;
         const mistakeTotal = p && p.mistakePrompts ? p.mistakePrompts.length : 0;
         const countLabel = t.groupCount ? `${t.count} câu (${t.groupCount} nhóm)` : `${t.count} câu hỏi`;
+        const pctDone = t.count ? Math.min(100, Math.round((passedTotal / t.count) * 100)) : 0;
         const masteryLine = p
-          ? `<div class="topic-mastery-bar">Tiến độ đã lưu: <strong>Câu ${Math.min(t.count, (p.idx || 0) + 1)}</strong> • Đã chốt <strong>${passedTotal}</strong> câu${mistakeTotal ? ` • <span style="color:#b91c1c;font-weight:700;">Cần ôn lại ${mistakeTotal} câu sai</span>` : ''}</div>`
+          ? `<div class="topic-mastery-bar">
+              <div class="topic-progress-head">
+                <span>Tiến độ: <strong>Câu ${Math.min(t.count, (p.idx || 0) + 1)}/${t.count}</strong> • Đã chốt <strong>${passedTotal}</strong> (${pctDone}%)${mistakeTotal ? ` • <span class="ui-crimson-ink" style="font-weight:700;">${mistakeTotal} câu sai</span>` : ''}</span>
+                <button type="button" class="topic-reset-btn" data-reset-topic-progress="${t.id}" title="Xóa tiến độ đã lưu của dạng thức này">↺ Đặt lại</button>
+              </div>
+              <div class="mastery-track"><div class="mastery-fill" style="width:${pctDone}%;background:${pctDone >= 80 ? '#059669' : pctDone >= 30 ? '#2563eb' : '#f59e0b'};"></div></div>
+            </div>`
           : '<div class="topic-mastery-bar">Chế độ học sửa sai thông minh • Tự động lưu tiến độ</div>';
         return `
       <article class="exam-card">
@@ -3539,6 +3618,32 @@
         }
         if (essayIdx >= 0) {
           openEssaySolutionModal(essayIdx, hist.essayText || '', hist.essayWordCount || 0, true);
+        }
+        return;
+      }
+
+      const resetHomeBtn = e.target.closest('[data-reset-home-filter]');
+      if (resetHomeBtn) {
+        state.searchQuery = '';
+        state.examStatusFilter = 'disjoint';
+        state.currentPage = 1;
+        const sInp = $('exam-search-input');
+        if (sInp) sInp.value = '';
+        renderExamDirectory();
+        return;
+      }
+
+      const resetTopicBtn = e.target.closest('[data-reset-topic-progress]');
+      if (resetTopicBtn) {
+        const tid = resetTopicBtn.dataset.resetTopicProgress;
+        const map = getTopicProgressMap();
+        if (map[tid]) {
+          delete map[tid];
+          try {
+            localStorage.setItem(STORAGE_TOPIC_PROGRESS_KEY, JSON.stringify(map));
+          } catch (err) {}
+          renderTopicCards();
+          showToast('Đã đặt lại tiến độ ôn tập dạng thức này.');
         }
         return;
       }
