@@ -578,20 +578,40 @@
     }
   ];
 
-  // ==================== 40 STRICTLY DISJOINT 60-Q EXAMS (CA4-NT-01 .. CA4-NT-40) ====================
-  // Every single question in all 40 exams (40 x 60 = 2,400 questions) appears AT MOST ONCE!
-  const djRng = mulberry32(20261229);
-  const usedInDisjointExams = new Set();
-  const takeUniqueSingles = (arr) =>
-    shuffleWithRng(arr, djRng).filter((q) => {
-      const k = normPromptKey(q.prompt);
-      if (!k || usedInDisjointExams.has(k)) return false;
-      usedInDisjointExams.add(k);
-      return true;
+  // ==================== STRICTLY DISJOINT 60-Q EXAMS (Đề 6/2026 + CA4-NT-01..59 = 60 đề 0% trùng) ====================
+  // Every single question and essay across Đề tham khảo BCA 6/2026 + all CA4-NT exams appears AT MOST ONCE!
+  const ref2026Obj = window.CA4_OFFICIAL_REF_2026 || null;
+  const ref2026FullKeys = new Set();
+  const ref2026LongPrompts = new Set();
+  if (ref2026Obj && Array.isArray(ref2026Obj.questions)) {
+    ref2026Obj.questions.forEach((rq) => {
+      ref2026FullKeys.add(normQuestionFullKey(rq));
+      const rp = normPromptKey(rq.prompt);
+      if (rp.length >= 45) ref2026LongPrompts.add(rp);
     });
+  }
+  const ref2026EssayKey =
+    ref2026Obj && ref2026Obj.essay && ref2026Obj.essay.title
+      ? normPromptKey(ref2026Obj.essay.title)
+      : '';
+  const disjointEssayIndices = deterministicEssayOrder.filter((eIdx) => {
+    if (!ref2026EssayKey) return true;
+    const e = essayPool[eIdx];
+    return e && normPromptKey(e.title) !== ref2026EssayKey;
+  });
+  const isOverlappingRef2026 = (q) => {
+    if (!q) return false;
+    if (ref2026FullKeys.has(normQuestionFullKey(q))) return true;
+    const pk = normPromptKey(q.prompt);
+    return pk.length >= 45 && ref2026LongPrompts.has(pk);
+  };
 
-  // Interleave by difficulty so all 40 exams get a balanced NB/TH/VD mix with 0 repeats
-  const allSingleBuckets = shuffleWithRng(singlePool, djRng).filter((q) => Boolean(normPromptKey(q.prompt)));
+  const djRng = mulberry32(20261229);
+
+  // Interleave by difficulty so all disjoint exams get a balanced NB/TH/VD mix with 0 repeats
+  const allSingleBuckets = shuffleWithRng(singlePool, djRng).filter(
+    (q) => Boolean(normPromptKey(q.prompt)) && !isOverlappingRef2026(q)
+  );
   const uniqueNb = [];
   const uniqueTh = [];
   const uniqueVd = [];
@@ -611,6 +631,7 @@
   shuffleWithRng(threeQuestionGroups, djRng).forEach((g) => {
     const qs = g.questions || [];
     if (qs.length !== 3) return;
+    if (qs.some((q) => isOverlappingRef2026(q))) return;
     const keys = qs.map((q) => normPromptKey(q.prompt));
     if (keys.some((k) => !k || seenDjGroupPrompt.has(k))) return;
     keys.forEach((k) => seenDjGroupPrompt.add(k));
@@ -620,6 +641,7 @@
   const uniqueShortStream = [];
   const seenDjShort = new Set(seenDjGroupPrompt);
   shuffleWithRng(shortPool, djRng).forEach((s) => {
+    if (isOverlappingRef2026(s)) return;
     const k = normPromptKey(s.prompt);
     if (!k || seenDjShort.has(k)) return;
     seenDjShort.add(k);
@@ -632,6 +654,7 @@
     Math.floor(uniqueThreeGroups.length / 2),
     Math.floor(uniqueShortStream.length / 6)
   );
+  const disjointTotalWithRef = (ref2026Obj ? 1 : 0) + MAX_DISJOINT_EXAMS;
 
   // Distribute NB/TH/VD round-robin across MAX_DISJOINT_EXAMS buckets
   const singleBuckets = Array.from({ length: MAX_DISJOINT_EXAMS }, () => []);
@@ -647,7 +670,8 @@
     const num = i + 1;
     const code = 'CA4-NT-' + String(num).padStart(2, '0');
     const id = 'disjoint-' + num;
-    const essayIdx = deterministicEssayOrder[(i + 2) % deterministicEssayOrder.length];
+    const essayPoolOrder = disjointEssayIndices.length ? disjointEssayIndices : deterministicEssayOrder;
+    const essayIdx = essayPoolOrder[(i + 1) % essayPoolOrder.length];
     const essay = essayPool[essayIdx] || essayPool[0];
     disjointExamsIndex.push({
       id,
@@ -655,7 +679,7 @@
       code,
       isDisjoint: true,
       title: `Bộ đề không trùng ${code} — 60 câu độc lập`,
-      subtitle: `0% trùng câu với 39 đề còn lại • Phần I: "${essay.title}"`,
+      subtitle: `0% trùng câu với ${disjointTotalWithRef - 1} đề còn lại • Phần I: "${essay.title}"`,
       essayTitle: essay.title,
       essayIdx,
       singleItems: singleBuckets[i],
@@ -714,7 +738,7 @@
       mcqMinutes: 90,
       essayMaxScore: 30,
       mcqMaxScore: 70,
-      difficulty: 'Bộ 40 đề 0% trùng lặp toàn hệ thống',
+      difficulty: `Bộ ${disjointTotalWithRef} đề 0% trùng lặp toàn hệ thống`,
       essay,
       questions
     };
@@ -913,6 +937,7 @@
   window.CA4_TOTAL_EXAM_CODES = TOTAL_EXAM_CODES;
   window.CA4_EXAM_INDEX = examIndexList;
   window.CA4_DISJOINT_EXAMS = disjointExamsIndex;
+  window.CA4_DISJOINT_TOTAL_WITH_REF = disjointTotalWithRef;
   window.CA4_DISJOINT_MODULES = disjointModulesList;
   window.CA4_DISJOINT_TOPICS = disjointTopicsList;
   window.CA4_FORMAT_TOPICS = formatTopicsList;
@@ -927,6 +952,8 @@
     totalCodes: TOTAL_EXAM_CODES,
     uniqueSignatures: seenSignatures.size,
     disjointExamCount: MAX_DISJOINT_EXAMS,
+    disjointTotalWithRef: disjointTotalWithRef,
+    disjointUniqueMcqCount: disjointTotalWithRef * 60,
     disjointModuleCount: disjointModulesList.length,
     uniqueGlobalQuestions: uniqueFlatAll.length,
     essayCount: essayPool.length,

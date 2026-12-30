@@ -2178,8 +2178,9 @@
         </p>
         <div class="info-notice-box" style="margin:0 0 12px;font-size:13px;">
           <strong>💎 Kiểm chứng chống trùng lặp:</strong>
-          <strong>${djExamsCnt} bộ đề CA4-NT</strong> (${djExamsCnt * 60} câu — <strong>0 câu trùng</strong>) •
-          <strong>5 chuyên đề lõi</strong> (${totalUniqueBank} câu — <strong>0 câu trùng</strong>) •
+          <strong>${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + djExamsCnt} đề chuẩn 0% trùng</strong> (Đề 6/2026 + ${djExamsCnt} đề CA4-NT = ${((window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + djExamsCnt) * 60} câu — <strong>0 câu trùng</strong>) •
+          <strong>3 Dạng thức TN</strong> (${totalUniqueBank} câu — <strong>0 câu trùng</strong>) •
+          <strong>800 đề Tự luận</strong> riêng biệt •
           Bạn đã gặp <strong>${seenBankCnt}/${totalUniqueBank}</strong> câu duy nhất (${seenPct}% ngân hàng).
         </div>
         ${recHtml}
@@ -3053,8 +3054,8 @@
         targetId = 'exam-' + n;
       } else if (targetId === 'random-disjoint') {
         const djList = window.CA4_DISJOINT_EXAMS || [];
-        const pickIdx = djList.length ? Math.floor(Math.random() * djList.length) + 1 : 1;
-        targetId = 'disjoint-' + pickIdx;
+        const djPool = (window.CA4_OFFICIAL_REF_2026 ? ['exam-ref-2026'] : []).concat(djList.map((d) => d.id));
+        targetId = djPool.length ? djPool[Math.floor(Math.random() * djPool.length)] : 'exam-ref-2026';
       } else if (targetId === 'random') {
         const total = window.CA4_TOTAL_EXAM_CODES || 800;
         targetId = 'exam-' + (Math.floor(Math.random() * total) + 1);
@@ -3205,7 +3206,7 @@
         <div class="quick-exam-grid">
           <div class="quick-option-card ${upState.quickMode === 'mcq60' ? 'active' : ''}" data-qmode="mcq60">
             <strong>📝 Chỉ thi Phần II (60 câu • 90p)</strong>
-            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Bỏ qua Tự luận, vào thẳng phòng thi 60 câu (hỗ trợ ${(window.CA4_DISJOINT_EXAMS || []).length} đề CA4-NT 0% trùng).</p>
+            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Bỏ qua Tự luận, vào thẳng phòng thi 60 câu (mặc định ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + (window.CA4_DISJOINT_EXAMS || []).length} đề 0% trùng).</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'unseen' ? 'active' : ''}" data-qmode="unseen">
             <strong>🆕 Đề mới chưa gặp (${Math.min(30, unseenCnt)}/${unseenCnt} câu)</strong>
@@ -3238,7 +3239,7 @@
         label: 'Bắt đầu thi ngay →',
         className: 'btn btn-primary',
         onClick: () => {
-          const targetSel = $('qe-target-select') ? $('qe-target-select').value : 'exam-ref-2026';
+          const targetSel = $('qe-target-select') ? $('qe-target-select').value : 'random-disjoint';
           const customCodeRaw = $('qe-custom-code') ? $('qe-custom-code').value.trim() : '';
           const scopeSel = $('qe-scope-select') ? $('qe-scope-select').value : 'matrix';
           const examObj = buildQuickExamObject({
@@ -3266,10 +3267,10 @@
           <div class="form-field">
             <label for="qe-target-select">Chọn mã đề thi 60 câu:</label>
             <select id="qe-target-select">
+              <option value="random-disjoint">💎 Bốc ngẫu nhiên trong ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + (window.CA4_DISJOINT_EXAMS || []).length} Đề 0% trùng (Đề 6/2026 + CA4-NT-01..${(window.CA4_DISJOINT_EXAMS || []).length})</option>
               <option value="exam-ref-2026">Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)</option>
-              <option value="random-disjoint">💎 Bốc ngẫu nhiên trong ${(window.CA4_DISJOINT_EXAMS || []).length} Đề CA4-NT (0% trùng câu)</option>
-              <option value="random">Bốc ngẫu nhiên 1 trong ${totalCodes} mã đề (CA4-001..${totalCodes})</option>
-              <option value="custom">Nhập số mã đề cụ thể (1 – ${totalCodes})</option>
+              <option value="random">Lưu trữ: Bốc ngẫu nhiên trong ${totalCodes} mã tổng hợp (có giao câu)</option>
+              <option value="custom">Lưu trữ: Nhập số mã đề cụ thể (1 – ${totalCodes})</option>
               <option value="exam-1">Mã đề CA4-001</option>
               <option value="exam-2">Mã đề CA4-002</option>
             </select>
@@ -4834,7 +4835,7 @@
       const esc = B().escapeHtml;
       const djCount = (window.CA4_DISJOINT_EXAMS || []).length;
       const quickItems = [
-        { icon: '🏠', label: 'Trang chủ — Danh sách 800 mã đề', sub: `Có ${djCount} đề CA4-NT 0% trùng lặp`, act: 'view:home' },
+        { icon: '🏠', label: `Trang chủ — ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + djCount} đề chuẩn 0% trùng`, sub: `Đề 6/2026 + ${djCount} đề CA4-NT (${((window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + djCount) * 60} câu độc lập)`, act: 'view:home' },
         { icon: '⚖️', label: 'Ôn Trắc nghiệm — 3 Dạng thức (48 / 2×3 / 6)', sub: '4.620 câu duy nhất, 0% trùng lặp', act: 'view:topic-practice' },
         { icon: '✍️', label: 'Kho 800 đề Tự luận', sub: 'Đếm từ thời gian thực & bài văn mẫu', act: 'view:essay-bank' },
         { icon: '🔥', label: 'Kho câu hay sai', sub: `${getMistakeStats().unresolvedCount} câu chưa khắc phục`, act: 'hub:mistakes' },

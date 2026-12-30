@@ -23,7 +23,7 @@
     currentView: 'home',
     strictMode: true,
     searchQuery: '',
-    examStatusFilter: 'all',
+    examStatusFilter: 'disjoint',
     currentPage: 1,
     essayBankQuery: '',
     essayStatusFilter: 'all',
@@ -904,13 +904,31 @@
       }
     });
 
-    const activePool = state.examStatusFilter === 'disjoint' ? disjointIndexed : indexed;
+    const archiveMode = state.examStatusFilter === 'archive';
+    const refExam = window.CA4_OFFICIAL_REF_2026 || null;
+    const refMatchesQuery = (() => {
+      if (!refExam || !query) return true;
+      const refHay = stripVietnameseAccents(
+        `${refExam.title || ''} ${(refExam.essay && refExam.essay.title) || ''} de tham khao bca 6/2026 2026 ref`
+          .toLowerCase()
+      );
+      return refHay.includes(queryNoAccent) || 'exam-ref-2026'.includes(query);
+    })();
+    const refDone = refExam ? Boolean(bestByExam[refExam.id]) : false;
+    const showRefInDisjoint =
+      Boolean(refExam) &&
+      !archiveMode &&
+      refMatchesQuery &&
+      (state.examStatusFilter === 'disjoint' ||
+        state.examStatusFilter === 'all' ||
+        (state.examStatusFilter === 'done' && refDone) ||
+        (state.examStatusFilter === 'todo' && !refDone));
+
+    const activePool = archiveMode ? indexed : disjointIndexed;
     const filtered = activePool.filter((entry) => {
-      if (state.examStatusFilter !== 'disjoint') {
-        const done = Boolean(bestByExam[entry.item.id]);
-        if (state.examStatusFilter === 'done' && !done) return false;
-        if (state.examStatusFilter === 'todo' && done) return false;
-      }
+      const done = Boolean(bestByExam[entry.item.id]);
+      if (state.examStatusFilter === 'done' && !done) return false;
+      if (state.examStatusFilter === 'todo' && done) return false;
       if (!query) return true;
       return (
         entry.codeLower.includes(query) ||
@@ -989,15 +1007,17 @@
       `;
     }
 
+    const totalDisjointWithRef = (refExam ? 1 : 0) + disjointIndexed.length;
     const statusTabsEl = $('exam-status-tabs');
     if (statusTabsEl) {
-      const doneCount = indexed.filter((e) => Boolean(bestByExam[e.item.id])).length;
-      const todoCount = indexed.length - doneCount;
+      const djDoneCount =
+        (refExam && refDone ? 1 : 0) + disjointIndexed.filter((e) => Boolean(bestByExam[e.item.id])).length;
+      const djTodoCount = totalDisjointWithRef - djDoneCount;
       statusTabsEl.innerHTML = `
-        <button class="filter-tab ${state.examStatusFilter === 'all' ? 'active' : ''}" data-exam-status="all">Tất cả (${indexed.length})</button>
-        <button class="filter-tab ${state.examStatusFilter === 'disjoint' ? 'active' : ''}" data-exam-status="disjoint">💎 ${disjointIndexed.length} Đề 0% Trùng</button>
-        <button class="filter-tab ${state.examStatusFilter === 'todo' ? 'active' : ''}" data-exam-status="todo">Chưa thi (${todoCount})</button>
-        <button class="filter-tab ${state.examStatusFilter === 'done' ? 'active' : ''}" data-exam-status="done">Đã hoàn thành (${doneCount})</button>
+        <button class="filter-tab ${!archiveMode && (state.examStatusFilter === 'disjoint' || state.examStatusFilter === 'all') ? 'active' : ''}" data-exam-status="disjoint">💎 Tất cả ${totalDisjointWithRef} đề (0% trùng)</button>
+        <button class="filter-tab ${state.examStatusFilter === 'todo' ? 'active' : ''}" data-exam-status="todo">Chưa thi (${djTodoCount})</button>
+        <button class="filter-tab ${state.examStatusFilter === 'done' ? 'active' : ''}" data-exam-status="done">Đã hoàn thành (${djDoneCount})</button>
+        <button class="filter-tab ${archiveMode ? 'active' : ''}" data-exam-status="archive">Lưu trữ ${indexed.length} mã tổng hợp</button>
       `;
     }
 
@@ -1012,56 +1032,70 @@
     const statsSub = $('bank-stats-subtitle');
     if (statsSub && rep.singleByLevel) {
       const updateBadge = rep.updated2025Count ? ` • <strong>+${rep.updated2025Count} câu cập nhật pháp luật 2025–2026</strong>` : '';
-      const djBadge = rep.disjointExamCount ? ` • <strong>${rep.disjointExamCount} đề CA4-NT 0% trùng</strong>` : '';
-      statsSub.innerHTML = `Kho dữ liệu độc lập: <strong>${rep.essayCount} đề Tự luận</strong> • <strong>${rep.singlePoolCount} câu 4 lựa chọn</strong> (${rep.singleByLevel.nhanBiet} Nhận biết, ${rep.singleByLevel.thongHieu} Thông hiểu, ${rep.singleByLevel.vanDung} Vận dụng) • <strong>${rep.groupPoolCount} nhóm ngữ liệu</strong> (${rep.groupQuestionsCount} câu) • <strong>${rep.shortPoolCount} câu trả lời ngắn</strong>${updateBadge}${djBadge} → <strong>${rep.uniqueSignatures}/${rep.totalCodes} mã đề</strong>.`;
+      const totalUniqueMcq =
+        (window.CA4_FORMAT_TOPICS || []).reduce((s, t) => s + (t.count || 0), 0) ||
+        rep.uniqueGlobalQuestions ||
+        4620;
+      statsSub.innerHTML = `Chuẩn tuyệt đối <strong>${totalDisjointWithRef} đề 60 câu = ${totalDisjointWithRef * 60} câu 0% trùng lặp</strong> (Đề 6/2026 + ${disjointIndexed.length} đề CA4-NT) • Ngân hàng: <strong>${totalUniqueMcq.toLocaleString('vi-VN')} câu TN duy nhất</strong> &amp; <strong>${rep.essayCount} đề Tự luận riêng biệt</strong>${updateBadge}.`;
     }
     const summaryEl = $('exam-count-summary');
     if (summaryEl) {
-      if (state.examStatusFilter === 'disjoint') {
+      if (archiveMode) {
         summaryEl.textContent = filtered.length
-          ? `Bộ ${disjointIndexed.length} đề không trùng bất kỳ câu nào (CA4-NT-01 → CA4-NT-${disjointIndexed.length} • ${disjointIndexed.length * 60} câu độc lập) • Trang ${state.currentPage}/${totalPages}`
-          : 'Không tìm thấy mã đề không trùng phù hợp';
+          ? `Lưu trữ tổng hợp ${filtered.length}/${rep.totalCodes} mã đề (ghép từ 4.620 câu — có giao câu giữa các mã) • Trang ${state.currentPage}/${totalPages}`
+          : 'Không tìm thấy mã đề lưu trữ phù hợp';
       } else {
-        summaryEl.textContent = filtered.length
-          ? `Tìm thấy ${filtered.length}/${rep.totalCodes} mã đề • Trang ${state.currentPage}/${totalPages}`
-          : 'Không tìm thấy mã đề phù hợp';
+        const shownTotal = filtered.length + (showRefInDisjoint ? 1 : 0);
+        summaryEl.textContent = shownTotal
+          ? `Hiển thị ${shownTotal}/${totalDisjointWithRef} đề 0% trùng (Đề 6/2026 + CA4-NT-01 → CA4-NT-${disjointIndexed.length} • ${totalDisjointWithRef * 60} câu độc lập) • Trang ${state.currentPage}/${totalPages}`
+          : 'Không tìm thấy đề 0% trùng phù hợp';
       }
     }
 
     const spotlight = $('official-ref-spotlight');
-    const refExam = window.CA4_OFFICIAL_REF_2026;
     if (spotlight && refExam) {
-      const doneRef = bestByExam[refExam.id];
-      const refBadge = doneRef
-        ? `<span class="badge badge-emerald">Đã hoàn thành (${doneRef.mcqScore.toFixed(1)}/70đ TN)</span>`
-        : '<span class="badge badge-crimson">ĐỀ CHÍNH THỨC BCA • HÀ NỘI 6/2026</span>';
-      spotlight.innerHTML = `
-        <article class="exam-card official-spotlight-card">
-          <div style="flex:1 1 520px;">
-            <div class="exam-card-top" style="margin-bottom:8px;">
-              ${refBadge}
-              <span class="badge badge-gold">MÃ BÀI THI CA4 • NĂM 2026</span>
-              <span class="time-hint">150 phút (60p + 90p) • 100 điểm</span>
+      const showSpotlight = archiveMode || showRefInDisjoint;
+      spotlight.classList.toggle('hidden', !showSpotlight);
+      if (showSpotlight) {
+        const doneRef = bestByExam[refExam.id];
+        const refBadge = doneRef
+          ? `<span class="badge badge-emerald">Đã hoàn thành (${doneRef.mcqScore.toFixed(1)}/70đ TN)</span>`
+          : '<span class="badge badge-crimson">ĐỀ SỐ 01 / ' + totalDisjointWithRef + ' • ĐỀ CHÍNH THỨC BCA 6/2026</span>';
+        spotlight.innerHTML = `
+          <article class="exam-card official-spotlight-card">
+            <div style="flex:1 1 520px;">
+              <div class="exam-card-top" style="margin-bottom:8px;">
+                ${refBadge}
+                <span class="badge badge-gold">💎 0% TRÙNG • MÃ BÀI THI CA4</span>
+                <span class="time-hint">150 phút (60p + 90p) • 100 điểm</span>
+              </div>
+              <h3 style="margin:0 0 6px;font-size:18px;color:#0f2942;">${escapeHtml(refExam.title)}</h3>
+              <p style="margin:0 0 8px;font-size:13.5px;color:#334155;">
+                <strong>Phần I Tự luận (30đ):</strong> ${escapeHtml(refExam.essay.title)}<br />
+                <strong>Phần II Trắc nghiệm (70đ):</strong> Nguyên văn Câu 1–48 (gồm Hiến pháp 2013 sửa đổi 2025 &amp; NQ 66-NQ/TW 30/4/2025), 2 tình huống Câu 49–54, và Câu 55–60 trả lời ngắn (gồm dạng đếm số nhận định đúng) kèm giải thích chi tiết từng câu.
+              </p>
             </div>
-            <h3 style="margin:0 0 6px;font-size:18px;color:#0f2942;">${escapeHtml(refExam.title)}</h3>
-            <p style="margin:0 0 8px;font-size:13.5px;color:#334155;">
-              <strong>Phần I Tự luận (30đ):</strong> ${escapeHtml(refExam.essay.title)}<br />
-              <strong>Phần II Trắc nghiệm (70đ):</strong> Nguyên văn Câu 1–48 (gồm Hiến pháp 2013 sửa đổi 2025 &amp; NQ 66-NQ/TW 30/4/2025), 2 tình huống Câu 49–54, và Câu 55–60 trả lời ngắn (gồm dạng đếm số nhận định đúng) kèm giải thích chi tiết từng câu.
-            </p>
-          </div>
-          <div style="flex:0 0 auto;min-width:230px;">
-            <button class="btn btn-primary btn-lg full-width" data-start-exam="exam-ref-2026">
-              🎯 Thi Đề Tham Khảo 6/2026 →
-            </button>
-          </div>
-        </article>
-      `;
+            <div style="flex:0 0 auto;min-width:230px;">
+              <button class="btn btn-primary btn-lg full-width" data-start-exam="exam-ref-2026">
+                🎯 Thi Đề Tham Khảo 6/2026 →
+              </button>
+            </div>
+          </article>
+        `;
+      } else {
+        spotlight.innerHTML = '';
+      }
     }
 
     const grid = $('exam-cards-grid');
     if (!pageItems.length) {
-      grid.innerHTML =
-        '<div class="panel" style="grid-column:1/-1;text-align:center;">Không có mã đề nào khớp từ khóa. Hãy thử nhập số từ 001 đến 800 (ví dụ: <code>CA4-650</code>).</div>';
+      grid.innerHTML = showRefInDisjoint
+        ? ''
+        : `<div class="panel" style="grid-column:1/-1;text-align:center;">${
+            archiveMode
+              ? 'Không có mã đề lưu trữ nào khớp từ khóa. Hãy thử nhập số từ 001 đến 800 (ví dụ: <code>CA4-650</code>).'
+              : 'Không có đề 0% trùng nào khớp bộ lọc. Hãy thử chuyển sang tab <strong>Tất cả ' + totalDisjointWithRef + ' đề (0% trùng)</strong> hoặc gõ <code>NT-12</code>.'
+          }</div>`;
     } else {
       grid.innerHTML = pageItems
         .map((item) => {
@@ -2108,7 +2142,7 @@
         <div class="breadcrumb" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;">
           <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
             ${isHistoryReview ? '<button class="link-btn" id="btn-back-history-result">← Quay lại Lịch Sử Bài Thi Đã Nộp</button>' : ''}
-            <button class="link-btn" id="btn-back-home-result">← Về trang chủ chọn mã đề khác (800 mã đề)</button>
+            <button class="link-btn" id="btn-back-home-result">← Về trang chủ chọn đề khác (60 đề 0% trùng)</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">
             <button id="btn-print-result" class="btn btn-outline btn-sm">🖨 In / Xuất PDF</button>
@@ -2123,7 +2157,7 @@
       : `
         <div class="breadcrumb" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
           ${isHistoryReview ? '<button class="link-btn" id="btn-back-history-result">← Quay lại Lịch Sử Bài Thi Đã Nộp</button>' : ''}
-          <button class="link-btn" id="btn-back-home-result">← Về trang chủ chọn mã đề khác (800 mã đề)</button>
+          <button class="link-btn" id="btn-back-home-result">← Về trang chủ chọn đề khác (60 đề 0% trùng)</button>
         </div>
 
         <div class="receipt-banner">
@@ -3267,7 +3301,7 @@
 
     if (!allHistory.length && !allSavedEssays.length) {
       container.innerHTML =
-        '<div class="panel" style="text-align:center;">Bạn chưa nộp bài thi hay lưu bài viết Tự luận nào. Hãy chọn một mã đề trong 800 đề CA4 hoặc mở Phòng Luyện Viết Tự Luận!</div>';
+        '<div class="panel" style="text-align:center;">Bạn chưa nộp bài thi hay lưu bài viết Tự luận nào. Hãy chọn 1 trong 60 đề 0% trùng hoặc mở Kho 800 đề Tự luận!</div>';
       return;
     }
 
@@ -3546,7 +3580,7 @@
 
       const examStatusTab = e.target.closest('#exam-status-tabs [data-exam-status]');
       if (examStatusTab) {
-        state.examStatusFilter = examStatusTab.dataset.examStatus || 'all';
+        state.examStatusFilter = examStatusTab.dataset.examStatus || 'disjoint';
         state.currentPage = 1;
         renderExamDirectory();
         return;
@@ -3657,9 +3691,15 @@
     }
 
     $('btn-random-exam').addEventListener('click', () => {
-      const total = window.CA4_TOTAL_EXAM_CODES || 800;
-      const rand = Math.floor(Math.random() * total) + 1;
-      openExamCheckin('exam-' + rand);
+      const djList = window.CA4_DISJOINT_EXAMS || [];
+      const pool = (window.CA4_OFFICIAL_REF_2026 ? ['exam-ref-2026'] : []).concat(djList.map((d) => d.id));
+      if (!pool.length) {
+        const total = window.CA4_TOTAL_EXAM_CODES || 800;
+        openExamCheckin('exam-' + (Math.floor(Math.random() * total) + 1));
+        return;
+      }
+      const pickedId = pool[Math.floor(Math.random() * pool.length)];
+      openExamCheckin(pickedId);
     });
 
     $('btn-confirm-start-exam').addEventListener('click', launchExamFromCheckin);
