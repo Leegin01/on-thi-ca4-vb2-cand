@@ -160,7 +160,7 @@ html, body {
   font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.16s var(--ease-apple, ease), background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .nav-btn:hover {
@@ -299,7 +299,7 @@ html, body {
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.16s var(--ease-apple, ease), background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.18s ease, color 0.15s ease;
   text-decoration: none;
 }
 
@@ -1292,7 +1292,7 @@ html, body {
   border-radius: var(--radius-sm);
   background: var(--white);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: transform 0.14s var(--ease-apple, ease), background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
   font-size: 14.5px;
 }
 
@@ -6468,4 +6468,138 @@ html[data-theme="dark"] .hlu-trap-box {
   background: #2b2110;
   border-color: #92400e;
   color: #fde68a;
+}
+
+/* ==================== APPLE SPOTLIGHT PALETTE & TABULAR NUMERALS PASS ==================== */
+.timer-digits,
+.score-tile strong,
+.study-stat-card strong,
+.q-number,
+.mbn-badge,
+#history-count,
+#hub-mistake-count,
+.daily-metric-head span:last-child,
+#calc-output {
+  font-variant-numeric: tabular-nums;
+}
+
+.spotlight-wrap {
+  display: grid;
+  gap: 10px;
+}
+
+.spotlight-inp {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--slate-300);
+  background: var(--slate-50);
+  font: inherit;
+  font-size: 15px;
+  color: var(--navy-900);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.spotlight-inp:focus {
+  background: var(--white);
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+}
+
+.spotlight-results {
+  display: grid;
+  gap: 4px;
+  max-height: min(56dvh, 360px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.spotlight-item {
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 11px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--slate-900);
+  transition: background-color 0.12s ease, transform 0.12s ease;
+}
+
+.spotlight-item:hover,
+.spotlight-item.is-active {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.spotlight-item:active {
+  transform: scale3d(0.985, 0.985, 1);
+}
+
+.spot-ico {
+  font-size: 18px;
+  width: 28px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.spot-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.spot-text strong {
+  font-size: 13.8px;
+  color: var(--navy-900);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spot-text small {
+  font-size: 12px;
+  color: var(--slate-500);
+}
+
+.spot-enter {
+  font-size: 12px;
+  color: var(--slate-400);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .spotlight-inp {
+  background: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .spotlight-inp:focus {
+  background: #141f32;
+  border-color: #3b82f6;
+}
+
+html[data-theme="dark"] .spotlight-item {
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .spotlight-item:hover,
+html[data-theme="dark"] .spotlight-item.is-active {
+  background: #172554;
+  border-color: #1e40af;
+}
+
+html[data-theme="dark"] .spot-text strong {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .spot-text small {
+  color: #94a3b8;
 }

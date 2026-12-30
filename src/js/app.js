@@ -758,9 +758,13 @@
     state.currentView = viewName;
     if (prevView !== viewName) {
       lastRenderedMcqKey = null;
-      if (window.scrollY > 360) {
-        window.scrollTo(0, 0);
-      } else if (window.scrollY > 16) {
+      if (window.scrollY > 260) {
+        try {
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        } catch {
+          window.scrollTo(0, 0);
+        }
+      } else if (window.scrollY > 12) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     }
@@ -1008,7 +1012,8 @@
     const statsSub = $('bank-stats-subtitle');
     if (statsSub && rep.singleByLevel) {
       const updateBadge = rep.updated2025Count ? ` • <strong>+${rep.updated2025Count} câu cập nhật pháp luật 2025–2026</strong>` : '';
-      statsSub.innerHTML = `Kho dữ liệu độc lập: <strong>${rep.essayCount} đề Tự luận</strong> • <strong>${rep.singlePoolCount} câu 4 lựa chọn</strong> (${rep.singleByLevel.nhanBiet} Nhận biết, ${rep.singleByLevel.thongHieu} Thông hiểu, ${rep.singleByLevel.vanDung} Vận dụng) • <strong>${rep.groupPoolCount} nhóm ngữ liệu</strong> (${rep.groupQuestionsCount} câu) • <strong>${rep.shortPoolCount} câu trả lời ngắn</strong>${updateBadge} → <strong>${rep.uniqueSignatures}/${rep.totalCodes} mã đề không trùng lặp</strong>.`;
+      const djBadge = rep.disjointExamCount ? ` • <strong>${rep.disjointExamCount} đề CA4-NT 0% trùng</strong>` : '';
+      statsSub.innerHTML = `Kho dữ liệu độc lập: <strong>${rep.essayCount} đề Tự luận</strong> • <strong>${rep.singlePoolCount} câu 4 lựa chọn</strong> (${rep.singleByLevel.nhanBiet} Nhận biết, ${rep.singleByLevel.thongHieu} Thông hiểu, ${rep.singleByLevel.vanDung} Vận dụng) • <strong>${rep.groupPoolCount} nhóm ngữ liệu</strong> (${rep.groupQuestionsCount} câu) • <strong>${rep.shortPoolCount} câu trả lời ngắn</strong>${updateBadge}${djBadge} → <strong>${rep.uniqueSignatures}/${rep.totalCodes} mã đề</strong>.`;
     }
     const summaryEl = $('exam-count-summary');
     if (summaryEl) {

@@ -783,6 +783,7 @@
         <button type="button" class="btn btn-outline btn-sm" data-open-hub="search">🔍 Tra cứu</button>
         <button type="button" class="btn btn-outline btn-sm" data-open-hub="analytics">📈 Phân tích</button>
         <button type="button" class="btn btn-outline btn-sm btn-gcal-strip" id="btn-open-calendar-reminder" title="Thêm nhắc nhở giờ học vào Lịch Google">📅 Nhắc học</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-open-spotlight" title="Đi nhanh toàn hệ thống (Ctrl+K / Cmd+K)">⌘ Đi nhanh</button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-edit-daily-goals" title="Chỉnh mục tiêu ngày">⚙</button>
       </div>
     `;
@@ -971,7 +972,21 @@
 
     // 2. Scan topic practice mistakePrompts
     const topicNames = {
+      format_single: 'Dạng thức 1 (Câu 1–48)',
+      format_group: 'Dạng thức 2 (Câu 49–54)',
+      format_short: 'Dạng thức 3 (Câu 55–60)',
       ref2026: 'CĐ Đề 6/2026 BCA',
+      docs_2025_2026: 'CĐ Văn kiện 2025–2026',
+      mod1: 'CĐ Nguồn gốc & Hình thức NN',
+      mod2: 'CĐ Bộ máy & Pháp quyền XHCN',
+      mod3: 'CĐ Nguồn PL & VBQPPL',
+      mod4: 'CĐ QPPL, QHPL & Thực hiện PL',
+      mod5: 'CĐ VPPL, TNPL & Ý thức PL',
+      hlu_ch1: 'ĐH Luật HN Ch.1',
+      hlu_ch2: 'ĐH Luật HN Ch.2',
+      hlu_ch3: 'ĐH Luật HN Ch.3',
+      hlu_ch4: 'ĐH Luật HN Ch.4',
+      hlu_ch5: 'ĐH Luật HN Ch.5',
       state: 'CĐ Nhà nước',
       law: 'CĐ Pháp luật',
       group: 'CĐ Nhóm ngữ liệu',
@@ -1881,7 +1896,7 @@
           if (t) clearTimeout(t);
           t = setTimeout(() => {
             updateSearchResultsDom(stage);
-          }, 150);
+          }, 70);
         });
       }
       const bindSel = (id, key) => {
@@ -3445,6 +3460,11 @@
         return;
       }
 
+      if (e.target.closest('#btn-open-spotlight')) {
+        if (typeof window.CA4_OPEN_SPOTLIGHT === 'function') window.CA4_OPEN_SPOTLIGHT();
+        return;
+      }
+
       if (e.target.closest('#btn-open-calendar-reminder')) {
         openCalendarReminderModal();
         return;
@@ -4278,10 +4298,13 @@
       const openMcqDrawer = () => {
         if (!mcqSidebar || !mcqBackdrop) return;
         mcqBackdrop.classList.remove('hidden');
-        void mcqBackdrop.offsetWidth;
-        mcqBackdrop.classList.add('open');
         mcqSidebar.classList.add('drawer-open');
         body.style.overflow = 'hidden';
+        if (typeof window.requestAnimationFrame === 'function') {
+          window.requestAnimationFrame(() => mcqBackdrop.classList.add('open'));
+        } else {
+          mcqBackdrop.classList.add('open');
+        }
       };
 
       const closeMcqDrawer = () => {
@@ -4784,19 +4807,164 @@
     } else {
       paintStats();
     }
-    // Pre-warm search & flashcard index during idle time for instant tab switching
+    // Pre-warm search & flashcard index during idle time for instant 0ms tab switching
     const warmIdle = () => {
       try {
         ensureBankIndexes();
+        const warmSearch = () => {
+          try { getSearchIndex(); } catch {}
+        };
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(warmSearch, { timeout: 2200 });
+        } else {
+          setTimeout(warmSearch, 240);
+        }
       } catch {
         // Ignore
       }
     };
     if (typeof window.requestIdleCallback === 'function') {
-      window.requestIdleCallback(warmIdle, { timeout: 1500 });
+      window.requestIdleCallback(warmIdle, { timeout: 1200 });
     } else {
-      setTimeout(warmIdle, 180);
+      setTimeout(warmIdle, 150);
     }
+
+    // Apple Spotlight Quick Jump (Cmd/Ctrl + K)
+    const openSpotlightPalette = () => {
+      const esc = B().escapeHtml;
+      const djCount = (window.CA4_DISJOINT_EXAMS || []).length;
+      const quickItems = [
+        { icon: '🏠', label: 'Trang chủ — Danh sách 800 mã đề', sub: `Có ${djCount} đề CA4-NT 0% trùng lặp`, act: 'view:home' },
+        { icon: '⚖️', label: 'Ôn Trắc nghiệm — 3 Dạng thức (48 / 2×3 / 6)', sub: '4.620 câu duy nhất, 0% trùng lặp', act: 'view:topic-practice' },
+        { icon: '✍️', label: 'Kho 800 đề Tự luận', sub: 'Đếm từ thời gian thực & bài văn mẫu', act: 'view:essay-bank' },
+        { icon: '🔥', label: 'Kho câu hay sai', sub: `${getMistakeStats().unresolvedCount} câu chưa khắc phục`, act: 'hub:mistakes' },
+        { icon: '🃏', label: 'Flashcard ghi nhớ (Spaced Repetition)', sub: '1.000 câu BCA & bộ ĐH Luật HN', act: 'hub:flashcards' },
+        { icon: '🔍', label: 'Tra cứu nhanh 4.620 câu hỏi', sub: 'Tìm theo từ khóa, số hiệu điều luật', act: 'hub:search' },
+        { icon: '📈', label: 'Phân tích năng lực & Biểu đồ', sub: 'Dự báo ĐXT, tỷ lệ đúng & tiến độ', act: 'hub:analytics' },
+        { icon: '📊', label: 'Lịch sử bài thi & Tự luận đã lưu', sub: 'Đồng bộ đa thiết bị', act: 'view:history' },
+        { icon: '⚡', label: 'Thi nhanh / Đề chưa gặp / Tùy chỉnh', sub: '15–30 câu hoặc trọn đề 60 câu', act: 'quick-exam' },
+        { icon: '📅', label: 'Nhắc nhở giờ học vào Google Calendar', sub: 'Mở Lịch Google hoặc tải file .ics', act: 'calendar' },
+        { icon: '🌓', label: 'Chuyển chế độ Sáng / Tối', sub: 'Giao diện Apple dịu mắt', act: 'theme' }
+      ];
+
+      const renderListHtml = (query) => {
+        const q = B().stripVietnameseAccents(String(query || '').trim().toLowerCase());
+        const rows = [];
+        // Direct jump to exam code CA4-xxx / NT-xx / essay #xxx
+        const numMatch = String(query || '').trim().match(/^(?:ca4[- ]?)?(nt[- ]?)?(\d{1,3})$/i);
+        if (numMatch) {
+          const isNt = Boolean(numMatch[1]);
+          const n = parseInt(numMatch[2], 10);
+          if (isNt && n >= 1 && n <= djCount) {
+            rows.push({
+              icon: '💎',
+              label: `Vào thi CA4-NT-${String(n).padStart(2, '0')} (0% trùng)`,
+              sub: 'Đề độc lập 60 câu + Tự luận',
+              act: `exam:disjoint-${n}`
+            });
+          } else if (!isNt && n >= 1 && n <= 800) {
+            rows.push({
+              icon: '📝',
+              label: `Vào thi Mã đề CA4-${String(n).padStart(3, '0')}`,
+              sub: '150 phút • Tự luận + 60 câu TN',
+              act: `exam:exam-${n}`
+            });
+            rows.push({
+              icon: '✍️',
+              label: `Luyện Tự luận Đề #${String(n).padStart(3, '0')}`,
+              sub: 'Phòng viết đếm từ real-time',
+              act: `essay:${n - 1}`
+            });
+          }
+        }
+        quickItems.forEach((it) => {
+          if (!q || B().stripVietnameseAccents((it.label + ' ' + it.sub).toLowerCase()).includes(q)) {
+            rows.push(it);
+          }
+        });
+        if (!rows.length) {
+          return '<div style="padding:18px;text-align:center;color:#64748b;font-size:13.5px;">Không tìm thấy lệnh phù hợp. Thử gõ số mã đề (vd: <code>389</code>, <code>nt-12</code>) hoặc từ khóa.</div>';
+        }
+        return rows
+          .slice(0, 12)
+          .map(
+            (r, idx) => `
+          <button type="button" class="spotlight-item ${idx === 0 ? 'is-active' : ''}" data-spot-act="${esc(r.act)}">
+            <span class="spot-ico">${r.icon}</span>
+            <span class="spot-text"><strong>${esc(r.label)}</strong><small>${esc(r.sub)}</small></span>
+            <span class="spot-enter">↵</span>
+          </button>`
+          )
+          .join('');
+      };
+
+      B().showModal(
+        '⌘ Spotlight — Đi nhanh toàn hệ thống',
+        `<div class="spotlight-wrap">
+          <input type="text" id="spotlight-search-inp" class="spotlight-inp" placeholder="Gõ tên chức năng hoặc số mã đề (vd: 120, nt-5, flashcard)..." autocomplete="off" />
+          <div id="spotlight-results" class="spotlight-results">${renderListHtml('')}</div>
+        </div>`,
+        [{ label: 'Đóng (Esc)', className: 'btn btn-outline' }]
+      );
+
+      const inp = $('spotlight-search-inp');
+      const resEl = $('spotlight-results');
+      const runAct = (act) => {
+        B().hideModal();
+        if (act.startsWith('view:')) B().switchView(act.slice(5));
+        else if (act.startsWith('hub:')) {
+          upState.hubTab = act.slice(4);
+          upState.mistakeDrill = null;
+          if (B().state.currentView === 'smart-hub') renderSmartHub();
+          else B().switchView('smart-hub');
+        } else if (act.startsWith('exam:')) B().openExamCheckin(act.slice(5));
+        else if (act.startsWith('essay:')) B().startStandaloneEssayPractice(parseInt(act.slice(6), 10));
+        else if (act === 'quick-exam') openQuickExamModal();
+        else if (act === 'calendar') openCalendarReminderModal();
+        else if (act === 'theme') toggleTheme();
+      };
+
+      if (resEl) {
+        resEl.addEventListener('click', (ev) => {
+          const btn = ev.target.closest('[data-spot-act]');
+          if (btn) runAct(btn.dataset.spotAct);
+        });
+      }
+      if (inp && resEl) {
+        setTimeout(() => inp.focus(), 40);
+        inp.addEventListener('input', () => {
+          resEl.innerHTML = renderListHtml(inp.value);
+        });
+        inp.addEventListener('keydown', (ev) => {
+          const items = Array.from(resEl.querySelectorAll('.spotlight-item'));
+          if (!items.length) return;
+          let cur = items.findIndex((el) => el.classList.contains('is-active'));
+          if (cur < 0) cur = 0;
+          if (ev.key === 'ArrowDown') {
+            ev.preventDefault();
+            items[cur].classList.remove('is-active');
+            items[(cur + 1) % items.length].classList.add('is-active');
+            items[(cur + 1) % items.length].scrollIntoView({ block: 'nearest' });
+          } else if (ev.key === 'ArrowUp') {
+            ev.preventDefault();
+            items[cur].classList.remove('is-active');
+            items[(cur - 1 + items.length) % items.length].classList.add('is-active');
+            items[(cur - 1 + items.length) % items.length].scrollIntoView({ block: 'nearest' });
+          } else if (ev.key === 'Enter') {
+            ev.preventDefault();
+            runAct(items[cur].dataset.spotAct);
+          }
+        });
+      }
+    };
+
+    document.addEventListener('keydown', (ev) => {
+      if ((ev.metaKey || ev.ctrlKey) && String(ev.key).toLowerCase() === 'k') {
+        ev.preventDefault();
+        openSpotlightPalette();
+      }
+    });
+    window.CA4_OPEN_SPOTLIGHT = openSpotlightPalette;
   }
 
   if (window.CA4_BRIDGE) {

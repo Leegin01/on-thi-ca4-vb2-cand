@@ -425,10 +425,10 @@
     if (typeof B().setHistoryClearedAt === 'function') {
       B().setHistoryClearedAt(Math.max(localCleared, serverCleared));
     }
-    if (typeof B().persistDeletedExamsMap === 'function') {
+    if (typeof B().persistDeletedExamsMap === 'function' && typeof B().getDeletedExamsMap === 'function') {
       B().persistDeletedExamsMap(mergeLocalAndServerTombstones(B().getDeletedExamsMap(), serverData.deletedExams));
     }
-    if (typeof B().persistDeletedEssaysMap === 'function') {
+    if (typeof B().persistDeletedEssaysMap === 'function' && typeof B().getDeletedEssaysMap === 'function') {
       B().persistDeletedEssaysMap(mergeLocalAndServerTombstones(B().getDeletedEssaysMap(), serverData.deletedEssays));
     }
 
