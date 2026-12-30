@@ -1285,9 +1285,12 @@
     }
 
     if (state.examPhase === 'mcq') {
+      const isMcqPractice = Boolean(state.activeExam && (state.activeExam.mcqOnly || state.activeExam.isQuickExam));
       showModal(
-        'Hết thời gian Phần II Trắc nghiệm (90 phút)',
-        '<p>Hệ thống tự động thu bài thi tổ hợp CA4 và lập biên bản xác nhận kết quả.</p>',
+        isMcqPractice ? 'Hết thời gian luyện Trắc nghiệm' : 'Hết thời gian Phần II Trắc nghiệm (90 phút)',
+        isMcqPractice
+          ? '<p>Hệ thống tự động chấm điểm bài làm của bạn và hiển thị đáp án, giải thích chi tiết.</p>'
+          : '<p>Hệ thống tự động thu bài thi tổ hợp CA4 và lập biên bản xác nhận kết quả.</p>',
         [{ label: 'Xem kết quả ngay', className: 'btn btn-primary', onClick: finalizeFullExam }]
       );
     }
@@ -1942,11 +1945,22 @@
         }
       });
     }
-    actions.push({ label: 'Xác nhận nộp bài', className: 'btn btn-danger', onClick: finalizeFullExam });
+    const isMcqPractice = Boolean(state.activeExam && (state.activeExam.mcqOnly || state.activeExam.isQuickExam));
+    actions.push({ label: isMcqPractice ? 'Nộp bài & Xem đáp án' : 'Xác nhận nộp bài', className: 'btn btn-danger', onClick: finalizeFullExam });
 
     showModal(
-      'Xác nhận nộp bài thi trên máy tính — Mã đề ' + state.activeExam.code,
-      warn + flagWarn + '<p>Sau khi xác nhận nộp bài, hệ thống sẽ chốt dữ liệu bài làm của thí sinh <strong>' + escapeHtml(state.candidate.name) + ' (SBD: ' + escapeHtml(state.candidate.sbd) + ')</strong>, chấm điểm tự động Phần Trắc nghiệm (70đ) và lập biên bản xác nhận kết quả.</p>',
+      isMcqPractice
+        ? 'Hoàn thành luyện Trắc nghiệm — ' + state.activeExam.code
+        : 'Xác nhận nộp bài thi trên máy tính — Mã đề ' + state.activeExam.code,
+      warn +
+        flagWarn +
+        (isMcqPractice
+          ? '<p>Hệ thống sẽ chấm điểm tự động ngay lập tức và hiển thị đầy đủ đáp án, giải thích pháp lý chi tiết.</p>'
+          : '<p>Sau khi xác nhận nộp bài, hệ thống sẽ chốt dữ liệu bài làm của thí sinh <strong>' +
+            escapeHtml(state.candidate.name) +
+            ' (SBD: ' +
+            escapeHtml(state.candidate.sbd) +
+            ')</strong>, chấm điểm tự động Phần Trắc nghiệm (70đ) và lập biên bản xác nhận kết quả.</p>'),
       actions
     );
   }
@@ -2066,6 +2080,7 @@
 
     const savedRubric = ctx.savedRubric && typeof ctx.savedRubric === 'object' ? ctx.savedRubric : null;
     const isMcqOnly = Boolean(exam.mcqOnly || ctx.mcqOnly);
+    const isPracticeMode = Boolean(isMcqOnly || exam.isQuickExam || ctx.isQuickExam || state.examPhase === 'essay-practice');
     const initForm = isMcqOnly ? 0 : savedRubric ? Math.min(5, Math.max(0, Number(savedRubric.form) || 0)) : Math.min(5, initialFormScore);
     const initContent = isMcqOnly ? 0 : savedRubric ? Math.min(15, Math.max(0, Number(savedRubric.content) || 0)) : essayWordCount >= 400 ? 11 : essayWordCount >= 150 ? 6 : 0;
     const initPractice = isMcqOnly ? 0 : savedRubric ? Math.min(10, Math.max(0, Number(savedRubric.practice) || 0)) : essayWordCount >= 400 ? 7 : essayWordCount >= 150 ? 4 : 0;
@@ -2081,41 +2096,67 @@
     const displayCorrect = typeof ctx.savedMcqCorrect === 'number' ? ctx.savedMcqCorrect : evalRes.totalCorrect;
     const displayTotal = typeof ctx.savedMcqTotal === 'number' ? ctx.savedMcqTotal : evalRes.totalQuestions;
     const displayMcqScore = typeof ctx.savedMcqScore === 'number' ? ctx.savedMcqScore : evalRes.mcqScore;
+    const accPct = displayTotal ? Math.round((displayCorrect / displayTotal) * 100) : 0;
 
-    root.innerHTML = `
-      <div class="breadcrumb" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
-        ${isHistoryReview ? '<button class="link-btn" id="btn-back-history-result">← Quay lại Lịch Sử Bài Thi Đã Nộp</button>' : ''}
-        <button class="link-btn" id="btn-back-home-result">← Về trang chủ chọn mã đề khác (800 mã đề)</button>
-      </div>
-
-      <div class="receipt-banner">
-        <div>
-          <strong style="color:#065f46;font-size:15px;">
-            ${isHistoryReview ? 'XEM LẠI BÀI THI ĐÃ NỘP TRÊN HỆ THỐNG (MÔ PHỎNG BCA)' : 'BIÊN BẢN XÁC NHẬN HOÀN THÀNH BÀI THI TRÊN MÁY TÍNH (MÔ PHỎNG BCA)'}
-          </strong>
-          <div style="font-size:13.5px;color:#334155;margin-top:4px;">
-            Thí sinh: <strong>${escapeHtml(candidate.name || 'Thí sinh ôn tập')}</strong> • SBD: <strong>${escapeHtml(candidate.sbd || 'CA4-ONTHI')}</strong> • Hội đồng: <strong>${escapeHtml(candidate.school || 'Thi thử trực tuyến BCA')}</strong> • Thời điểm nộp: <strong>${escapeHtml(submittedTimeStr)}</strong>
+    const topActionHtml = isPracticeMode
+      ? `
+        <div class="breadcrumb" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;">
+          <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
+            ${isHistoryReview ? '<button class="link-btn" id="btn-back-history-result">← Quay lại Lịch Sử Bài Thi Đã Nộp</button>' : ''}
+            <button class="link-btn" id="btn-back-home-result">← Về trang chủ chọn mã đề khác (800 mã đề)</button>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">
+            <button id="btn-print-result" class="btn btn-outline btn-sm">🖨 In / Xuất PDF</button>
+            ${
+              isHistoryReview
+                ? `<button id="btn-retake-history-exam" class="btn btn-primary btn-sm">Luyện lại ${escapeHtml(exam.code)}</button>`
+                : ''
+            }
           </div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">
-          <button id="btn-print-result" class="btn btn-outline btn-sm">🖨 In / Xuất PDF</button>
-          ${
-            isHistoryReview
-              ? `<button id="btn-retake-history-exam" class="btn btn-primary btn-sm">Thi lại mã đề ${escapeHtml(exam.code)}</button>`
-              : '<button id="btn-sign-receipt" class="btn btn-secondary btn-sm">✍ Ký xác nhận kết quả</button>'
-          }
+      `
+      : `
+        <div class="breadcrumb" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;">
+          ${isHistoryReview ? '<button class="link-btn" id="btn-back-history-result">← Quay lại Lịch Sử Bài Thi Đã Nộp</button>' : ''}
+          <button class="link-btn" id="btn-back-home-result">← Về trang chủ chọn mã đề khác (800 mã đề)</button>
         </div>
-      </div>
 
-      <div class="result-hero">
-        <div>
-          <span class="badge badge-gold">${escapeHtml(exam.code)} • ${isHistoryReview ? 'XEM LẠI LỊCH SỬ' : 'ĐÃ NỘP BÀI'}</span>
-          <h1 style="margin:10px 0 6px;font-size:24px;">Kết quả bài thi Tổ hợp CA4</h1>
-          <p style="margin:0;color:#cbd5e1;font-size:14px;">
-            Đúng <strong>${displayCorrect}/${displayTotal}</strong> câu trắc nghiệm • Tự luận đã viết <strong>${essayWordCount} từ</strong>
-          </p>
+        <div class="receipt-banner">
+          <div>
+            <strong style="color:#065f46;font-size:15px;">
+              ${isHistoryReview ? 'XEM LẠI BÀI THI ĐÃ NỘP TRÊN HỆ THỐNG (MÔ PHỎNG BCA)' : 'BIÊN BẢN XÁC NHẬN HOÀN THÀNH BÀI THI TRÊN MÁY TÍNH (MÔ PHỎNG BCA)'}
+            </strong>
+            <div style="font-size:13.5px;color:#334155;margin-top:4px;">
+              Thí sinh: <strong>${escapeHtml(candidate.name || 'Thí sinh ôn tập')}</strong> • SBD: <strong>${escapeHtml(candidate.sbd || 'CA4-ONTHI')}</strong> • Hội đồng: <strong>${escapeHtml(candidate.school || 'Thi thử trực tuyến BCA')}</strong> • Thời điểm nộp: <strong>${escapeHtml(submittedTimeStr)}</strong>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">
+            <button id="btn-print-result" class="btn btn-outline btn-sm">🖨 In / Xuất PDF</button>
+            ${
+              isHistoryReview
+                ? `<button id="btn-retake-history-exam" class="btn btn-primary btn-sm">Thi lại mã đề ${escapeHtml(exam.code)}</button>`
+                : '<button id="btn-sign-receipt" class="btn btn-secondary btn-sm">✍ Ký xác nhận kết quả</button>'
+            }
+          </div>
         </div>
-        <div class="score-boxes">
+      `;
+
+    const scoreTilesHtml = isMcqOnly
+      ? `
+          <div class="score-tile">
+            <span>Trắc nghiệm (/70đ)</span>
+            <strong>${Number(displayMcqScore).toFixed(2)}</strong>
+          </div>
+          <div class="score-tile">
+            <span>Số câu đúng</span>
+            <strong>${displayCorrect}/${displayTotal}</strong>
+          </div>
+          <div class="score-tile">
+            <span>Tỷ lệ chính xác</span>
+            <strong>${accPct}%</strong>
+          </div>
+        `
+      : `
           <div class="score-tile">
             <span>Trắc nghiệm (/70đ)</span>
             <strong>${Number(displayMcqScore).toFixed(2)}</strong>
@@ -2128,6 +2169,25 @@
             <span>Điểm XT (thang 30)</span>
             <strong id="res-dxt-score">0.00</strong>
           </div>
+        `;
+
+    root.innerHTML = `
+      ${topActionHtml}
+
+      <div class="result-hero">
+        <div>
+          <span class="badge badge-gold">${escapeHtml(exam.code)} • ${isHistoryReview ? 'XEM LẠI LỊCH SỬ' : isPracticeMode ? 'HOÀN THÀNH LUYỆN TẬP' : 'ĐÃ NỘP BÀI'}</span>
+          <h1 style="margin:10px 0 6px;font-size:24px;">${isMcqOnly ? 'Kết quả luyện Trắc nghiệm' : 'Kết quả bài thi Tổ hợp CA4'}</h1>
+          <p style="margin:0;color:#cbd5e1;font-size:14px;">
+            ${
+              isMcqOnly
+                ? `Đúng <strong>${displayCorrect}/${displayTotal}</strong> câu trắc nghiệm (${accPct}%) • Hoàn thành lúc <strong>${escapeHtml(submittedTimeStr)}</strong>`
+                : `Đúng <strong>${displayCorrect}/${displayTotal}</strong> câu trắc nghiệm • Tự luận đã viết <strong>${essayWordCount} từ</strong>`
+            }
+          </p>
+        </div>
+        <div class="score-boxes">
+          ${scoreTilesHtml}
         </div>
       </div>
 
@@ -2165,7 +2225,7 @@
         </div>
       </div>
 
-      <div class="rubric-box">
+      <div class="rubric-box ${isMcqOnly ? 'hidden' : ''}">
         <h3 style="margin-top:0;">Tự chấm Phần I Tự luận (30đ) &amp; Quy đổi Điểm xét tuyển BCA</h3>
         <p style="margin:0;font-size:13.5px;color:#78350f;">
           Đối chiếu bài viết của bạn với dàn ý chuẩn bên dưới để tự nhập điểm thành phần; hệ thống tự động cộng vào công thức <code>ĐXT = (BTBCA × 3 / 10) + Điểm cộng</code>.
@@ -2255,7 +2315,10 @@
 
     const retakeBtn = $('btn-retake-history-exam');
     if (retakeBtn) {
-      retakeBtn.addEventListener('click', () => openExamCheckin(exam.id));
+      retakeBtn.addEventListener('click', () => {
+        if (isMcqOnly || exam.isQuickExam) startExam(exam);
+        else openExamCheckin(exam.id);
+      });
     }
 
     const backHistoryBtn = $('btn-back-history-result');
@@ -2265,15 +2328,22 @@
 
     let rubricSaveTimer = null;
     const recalcResultScores = (shouldPersist) => {
-      const f = Math.min(5, Math.max(0, parseFloat($('rubric-form').value) || 0));
-      const c = Math.min(15, Math.max(0, parseFloat($('rubric-content').value) || 0));
-      const p = Math.min(10, Math.max(0, parseFloat($('rubric-practice').value) || 0));
-      const b = Math.min(5, Math.max(0, parseFloat($('rubric-bonus').value) || 0));
+      const fEl = $('rubric-form');
+      const cEl = $('rubric-content');
+      const pEl = $('rubric-practice');
+      const bEl = $('rubric-bonus');
+      if (!fEl || !cEl || !pEl || !bEl) return;
+      const f = Math.min(5, Math.max(0, parseFloat(fEl.value) || 0));
+      const c = Math.min(15, Math.max(0, parseFloat(cEl.value) || 0));
+      const p = Math.min(10, Math.max(0, parseFloat(pEl.value) || 0));
+      const b = Math.min(5, Math.max(0, parseFloat(bEl.value) || 0));
       const essayScore = f + c + p;
       const total100 = essayScore + Number(displayMcqScore);
       const dxt = (total100 * 3) / 10 + b;
-      $('res-essay-score').textContent = essayScore.toFixed(2);
-      $('res-dxt-score').textContent = dxt.toFixed(2);
+      const esOut = $('res-essay-score');
+      const dxtOut = $('res-dxt-score');
+      if (esOut) esOut.textContent = essayScore.toFixed(2);
+      if (dxtOut) dxtOut.textContent = dxt.toFixed(2);
 
       if (shouldPersist && ctx.historyId) {
         if (rubricSaveTimer) clearTimeout(rubricSaveTimer);
@@ -2293,10 +2363,13 @@
       }
     };
 
-    ['rubric-form', 'rubric-content', 'rubric-practice', 'rubric-bonus'].forEach((id) => {
-      $(id).addEventListener('input', () => recalcResultScores(true));
-    });
-    recalcResultScores(false);
+    if (!isMcqOnly) {
+      ['rubric-form', 'rubric-content', 'rubric-practice', 'rubric-bonus'].forEach((id) => {
+        const el = $(id);
+        if (el) el.addEventListener('input', () => recalcResultScores(true));
+      });
+      recalcResultScores(false);
+    }
 
     $('btn-back-home-result').addEventListener('click', () => switchView('home'));
 
@@ -2472,6 +2545,7 @@
       savedRubric: hist.essayRubric || null,
       savedFlagged: hist.flagged || null,
       mcqOnly: Boolean(hist.mcqOnly),
+      isQuickExam: Boolean(hist.isQuickExam),
       exam: exam,
       hasSavedAnswers: hasSavedAnswers,
       submittedAt: hist.completedAt,
