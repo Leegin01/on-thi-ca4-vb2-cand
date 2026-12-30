@@ -818,7 +818,7 @@ window.CA4_EXAMS.push({
       groupId: 'G2',
       groupTitle: 'Nhóm ngữ liệu 2 (Câu 52 – 54): Văn bản quy phạm pháp luật & Bộ máy nhà nước',
       passage:
-        'Khoản 1 Điều 14 Luật Ban hành văn bản quy phạm pháp luật quy định các hành vi bị nghiêm cấm, trong đó nghiêm cấm ban hành văn bản quy phạm pháp luật trái với Hiến pháp, trái với văn bản quy phạm pháp luật của cơ quan nhà nước cấp trên. Đồng thời, trong trường hợp có sự khác nhau giữa quy định của Luật và quy định của Nghị định về cùng một vấn đề, cơ quan áp dụng pháp luật phải tuân theo nguyên tắc hiệu lực pháp lý.',
+        'Nguyên tắc bảo đảm tính hợp hiến, tính hợp pháp và tính thống nhất của hệ thống pháp luật (Điều 5 Luật Ban hành VBQPPL số 64/2025/QH15; trước đây quy định tại khoản 1 Điều 14 Luật năm 2015) nghiêm cấm ban hành văn bản quy phạm pháp luật trái với Hiến pháp, trái với văn bản quy phạm pháp luật của cơ quan nhà nước cấp trên. Đồng thời, trong trường hợp có sự khác nhau giữa quy định của Luật và quy định của Nghị định về cùng một vấn đề, cơ quan áp dụng pháp luật phải tuân theo nguyên tắc hiệu lực pháp lý.',
       topic: 'Hệ thống pháp luật',
       level: 'Vận dụng',
       prompt: 'Khi phát hiện một điều khoản trong Nghị định của Chính phủ có nội dung mâu thuẫn với Luật do Quốc hội ban hành về cùng một vấn đề, cơ quan áp dụng pháp luật phải ưu tiên áp dụng văn bản nào?',
@@ -837,7 +837,7 @@ window.CA4_EXAMS.push({
       groupId: 'G2',
       groupTitle: 'Nhóm ngữ liệu 2 (Câu 52 – 54): Văn bản quy phạm pháp luật & Bộ máy nhà nước',
       passage:
-        'Khoản 1 Điều 14 Luật Ban hành văn bản quy phạm pháp luật quy định các hành vi bị nghiêm cấm, trong đó nghiêm cấm ban hành văn bản quy phạm pháp luật trái với Hiến pháp, trái với văn bản quy phạm pháp luật của cơ quan nhà nước cấp trên. Đồng thời, trong trường hợp có sự khác nhau giữa quy định của Luật và quy định của Nghị định về cùng một vấn đề, cơ quan áp dụng pháp luật phải tuân theo nguyên tắc hiệu lực pháp lý.',
+        'Nguyên tắc bảo đảm tính hợp hiến, tính hợp pháp và tính thống nhất của hệ thống pháp luật (Điều 5 Luật Ban hành VBQPPL số 64/2025/QH15; trước đây quy định tại khoản 1 Điều 14 Luật năm 2015) nghiêm cấm ban hành văn bản quy phạm pháp luật trái với Hiến pháp, trái với văn bản quy phạm pháp luật của cơ quan nhà nước cấp trên. Đồng thời, trong trường hợp có sự khác nhau giữa quy định của Luật và quy định của Nghị định về cùng một vấn đề, cơ quan áp dụng pháp luật phải tuân theo nguyên tắc hiệu lực pháp lý.',
       topic: 'Hệ thống pháp luật',
       level: 'Thông hiểu',
       prompt: 'Quy định nghiêm cấm ban hành văn bản cấp dưới trái với Hiến pháp và văn bản cấp trên nhằm bảo đảm tính chất nào của hệ thống pháp luật?',
@@ -856,7 +856,7 @@ window.CA4_EXAMS.push({
       groupId: 'G2',
       groupTitle: 'Nhóm ngữ liệu 2 (Câu 52 – 54): Văn bản quy phạm pháp luật & Bộ máy nhà nước',
       passage:
-        'Khoản 1 Điều 14 Luật Ban hành văn bản quy phạm pháp luật quy định các hành vi bị nghiêm cấm, trong đó nghiêm cấm ban hành văn bản quy phạm pháp luật trái với Hiến pháp, trái với văn bản quy phạm pháp luật của cơ quan nhà nước cấp trên. Đồng thời, trong trường hợp có sự khác nhau giữa quy định của Luật và quy định của Nghị định về cùng một vấn đề, cơ quan áp dụng pháp luật phải tuân theo nguyên tắc hiệu lực pháp lý.',
+        'Nguyên tắc bảo đảm tính hợp hiến, tính hợp pháp và tính thống nhất của hệ thống pháp luật (Điều 5 Luật Ban hành VBQPPL số 64/2025/QH15; trước đây quy định tại khoản 1 Điều 14 Luật năm 2015) nghiêm cấm ban hành văn bản quy phạm pháp luật trái với Hiến pháp, trái với văn bản quy phạm pháp luật của cơ quan nhà nước cấp trên. Đồng thời, trong trường hợp có sự khác nhau giữa quy định của Luật và quy định của Nghị định về cùng một vấn đề, cơ quan áp dụng pháp luật phải tuân theo nguyên tắc hiệu lực pháp lý.',
       topic: 'Bộ máy nhà nước',
       level: 'Thông hiểu',
       prompt: 'Theo Hiến pháp 2013, chủ thể nào có quyền bãi bỏ văn bản của Chính phủ, Thủ tướng Chính phủ trái với Hiến pháp, Luật, Nghị quyết của Quốc hội?',

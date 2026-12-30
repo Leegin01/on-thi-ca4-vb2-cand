@@ -3131,7 +3131,7 @@ window.CA4_UPDATES_2025_BATCH_1 = [
       "Áp dụng văn bản có hiệu lực pháp lý cao hơn theo thứ bậc hiến định và Luật Ban hành VBQPPL 64/2025/QH15."
     ],
     "answer": 3,
-    "explanation": "Điều 156 (nguyên tắc áp dụng VBQPPL trong Luật Ban hành VBQPPL) luôn ưu tiên văn bản có hiệu lực pháp lý cao hơn.",
+    "explanation": "Điều 58 Luật Ban hành VBQPPL số 64/2025/QH15 (nguyên tắc áp dụng VBQPPL; tương ứng Điều 156 Luật năm 2015 cũ) luôn ưu tiên văn bản có hiệu lực pháp lý cao hơn.",
     "is2025Update": true
   },
   {
@@ -3146,7 +3146,7 @@ window.CA4_UPDATES_2025_BATCH_1 = [
       "Ưu tiên áp dụng văn bản của UBND xã hơn Luật Quốc hội."
     ],
     "answer": 1,
-    "explanation": "Điều 156 (nguyên tắc áp dụng VBQPPL trong Luật Ban hành VBQPPL) luôn ưu tiên văn bản có hiệu lực pháp lý cao hơn.",
+    "explanation": "Điều 58 Luật Ban hành VBQPPL số 64/2025/QH15 (nguyên tắc áp dụng VBQPPL; tương ứng Điều 156 Luật năm 2015 cũ) luôn ưu tiên văn bản có hiệu lực pháp lý cao hơn.",
     "is2025Update": true
   },
   {
@@ -3161,7 +3161,7 @@ window.CA4_UPDATES_2025_BATCH_1 = [
       "Áp dụng văn bản có hiệu lực pháp lý cao hơn theo thứ bậc hiến định và Luật Ban hành VBQPPL 64/2025/QH15."
     ],
     "answer": 3,
-    "explanation": "Điều 156 (nguyên tắc áp dụng VBQPPL trong Luật Ban hành VBQPPL) luôn ưu tiên văn bản có hiệu lực pháp lý cao hơn.",
+    "explanation": "Điều 58 Luật Ban hành VBQPPL số 64/2025/QH15 (nguyên tắc áp dụng VBQPPL; tương ứng Điều 156 Luật năm 2015 cũ) luôn ưu tiên văn bản có hiệu lực pháp lý cao hơn.",
     "is2025Update": true
   },
   {
@@ -3176,7 +3176,7 @@ window.CA4_UPDATES_2025_BATCH_1 = [
       "Ưu tiên áp dụng văn bản của UBND xã hơn Luật Quốc hội."
     ],
     "answer": 1,
-    "explanation": "Điều 156 (nguyên tắc áp dụng VBQPPL trong Luật Ban hành VBQPPL) luôn ưu tiên văn bản có hiệu lực pháp lý cao hơn.",
+    "explanation": "Điều 58 Luật Ban hành VBQPPL số 64/2025/QH15 (nguyên tắc áp dụng VBQPPL; tương ứng Điều 156 Luật năm 2015 cũ) luôn ưu tiên văn bản có hiệu lực pháp lý cao hơn.",
     "is2025Update": true
   },
   {
@@ -3191,7 +3191,7 @@ window.CA4_UPDATES_2025_BATCH_1 = [
       "Áp dụng văn bản nào ban hành trước bất kể thứ bậc."
     ],
     "answer": 2,
-    "explanation": "Điều 156 (nguyên tắc áp dụng VBQPPL trong Luật Ban hành VBQPPL) luôn ưu tiên văn bản có hiệu lực pháp lý cao hơn.",
+    "explanation": "Điều 58 Luật Ban hành VBQPPL số 64/2025/QH15 (nguyên tắc áp dụng VBQPPL; tương ứng Điều 156 Luật năm 2015 cũ) luôn ưu tiên văn bản có hiệu lực pháp lý cao hơn.",
     "is2025Update": true
   },
   {
@@ -3206,7 +3206,7 @@ window.CA4_UPDATES_2025_BATCH_1 = [
       "Bốc thăm chọn một trong hai văn bản."
     ],
     "answer": 0,
-    "explanation": "Điều 156 (nguyên tắc áp dụng VBQPPL trong Luật Ban hành VBQPPL) luôn ưu tiên văn bản có hiệu lực pháp lý cao hơn.",
+    "explanation": "Điều 58 Luật Ban hành VBQPPL số 64/2025/QH15 (nguyên tắc áp dụng VBQPPL; tương ứng Điều 156 Luật năm 2015 cũ) luôn ưu tiên văn bản có hiệu lực pháp lý cao hơn.",
     "is2025Update": true
   },
   {

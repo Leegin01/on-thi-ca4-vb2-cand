@@ -1035,14 +1035,14 @@
       const totalUniqueMcq =
         (window.CA4_FORMAT_TOPICS || []).reduce((s, t) => s + (t.count || 0), 0) ||
         rep.uniqueGlobalQuestions ||
-        4620;
+        5038;
       statsSub.innerHTML = `Chuẩn tuyệt đối <strong>${totalDisjointWithRef} đề 60 câu = ${totalDisjointWithRef * 60} câu 0% trùng lặp</strong> (Đề 6/2026 + ${disjointIndexed.length} đề CA4-NT) • Ngân hàng: <strong>${totalUniqueMcq.toLocaleString('vi-VN')} câu TN duy nhất</strong> &amp; <strong>${rep.essayCount} đề Tự luận riêng biệt</strong>${updateBadge}.`;
     }
     const summaryEl = $('exam-count-summary');
     if (summaryEl) {
       if (archiveMode) {
         summaryEl.textContent = filtered.length
-          ? `Lưu trữ tổng hợp ${filtered.length}/${rep.totalCodes} mã đề (ghép từ 4.620 câu — có giao câu giữa các mã) • Trang ${state.currentPage}/${totalPages}`
+          ? `Lưu trữ tổng hợp ${filtered.length}/${rep.totalCodes} mã đề (ghép từ ${totalUniqueMcq.toLocaleString('vi-VN')} câu — có giao câu giữa các mã) • Trang ${state.currentPage}/${totalPages}`
           : 'Không tìm thấy mã đề lưu trữ phù hợp';
       } else {
         const shownTotal = filtered.length + (showRefInDisjoint ? 1 : 0);

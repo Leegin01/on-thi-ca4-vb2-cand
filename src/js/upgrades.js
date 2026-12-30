@@ -4836,11 +4836,11 @@
       const djCount = (window.CA4_DISJOINT_EXAMS || []).length;
       const quickItems = [
         { icon: '🏠', label: `Trang chủ — ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + djCount} đề chuẩn 0% trùng`, sub: `Đề 6/2026 + ${djCount} đề CA4-NT (${((window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + djCount) * 60} câu độc lập)`, act: 'view:home' },
-        { icon: '⚖️', label: 'Ôn Trắc nghiệm — 3 Dạng thức (48 / 2×3 / 6)', sub: '4.620 câu duy nhất, 0% trùng lặp', act: 'view:topic-practice' },
+        { icon: '⚖️', label: 'Ôn Trắc nghiệm — 3 Dạng thức (48 / 2×3 / 6)', sub: '5.038 câu duy nhất, 0% trùng lặp', act: 'view:topic-practice' },
         { icon: '✍️', label: 'Kho 800 đề Tự luận', sub: 'Đếm từ thời gian thực & bài văn mẫu', act: 'view:essay-bank' },
         { icon: '🔥', label: 'Kho câu hay sai', sub: `${getMistakeStats().unresolvedCount} câu chưa khắc phục`, act: 'hub:mistakes' },
         { icon: '🃏', label: 'Flashcard ghi nhớ (Spaced Repetition)', sub: '1.000 câu BCA & bộ ĐH Luật HN', act: 'hub:flashcards' },
-        { icon: '🔍', label: 'Tra cứu nhanh 4.620 câu hỏi', sub: 'Tìm theo từ khóa, số hiệu điều luật', act: 'hub:search' },
+        { icon: '🔍', label: 'Tra cứu nhanh 5.038 câu hỏi', sub: 'Tìm theo từ khóa, số hiệu điều luật', act: 'hub:search' },
         { icon: '📈', label: 'Phân tích năng lực & Biểu đồ', sub: 'Dự báo ĐXT, tỷ lệ đúng & tiến độ', act: 'hub:analytics' },
         { icon: '📊', label: 'Lịch sử bài thi & Tự luận đã lưu', sub: 'Đồng bộ đa thiết bị', act: 'view:history' },
         { icon: '⚡', label: 'Thi nhanh / Đề chưa gặp / Tùy chỉnh', sub: '15–30 câu hoặc trọn đề 60 câu', act: 'quick-exam' },

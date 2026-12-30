@@ -56,7 +56,8 @@
     window.CA4_GROUP_BATCH_5 || [],
     window.CA4_UPDATES_2025_GROUPS || [],
     window.CA4_UPDATES_2025_GROUPS_2 || [],
-    window.CA4_NQ66_EXTRA_GROUPS || []
+    window.CA4_NQ66_EXTRA_GROUPS || [],
+    window.CA4_GROUPS_EXPAND_1000 || []
   );
   const extraShort = [].concat(
     window.CA4_EXTRA_SHORT || [],
