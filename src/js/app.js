@@ -873,10 +873,10 @@
     if (currentPage < totalPages - 2) pages.push('...');
     if (totalPages > 1) pages.push(totalPages);
 
-    let html = `<button class="page-btn" ${dataAttr}="${currentPage - 1}" ${currentPage === 1 ? 'disabled' : ''}>←</button>`;
+    let html = `<button class="page-btn" ${dataAttr}="${currentPage - 1}" ${currentPage === 1 ? 'disabled' : ''} aria-label="Trang trước">←</button>`;
     pages.forEach((p) => {
       if (p === '...') {
-        html += `<span style="padding:0 4px;color:#64748b;">…</span>`;
+        html += `<span class="page-ellipsis" aria-hidden="true">…</span>`;
       } else {
         html += `<button class="page-btn ${p === currentPage ? 'active' : ''}" ${dataAttr}="${p}">${p}</button>`;
       }
@@ -1063,19 +1063,19 @@
           : '<span class="badge badge-crimson">ĐỀ SỐ 01 / ' + totalDisjointWithRef + ' • ĐỀ CHÍNH THỨC BCA 6/2026</span>';
         spotlight.innerHTML = `
           <article class="exam-card official-spotlight-card">
-            <div style="flex:1 1 520px;">
+            <div class="spotlight-exam-copy">
               <div class="exam-card-top" style="margin-bottom:8px;">
                 ${refBadge}
                 <span class="badge badge-gold">💎 0% TRÙNG • MÃ BÀI THI CA4</span>
                 <span class="time-hint">150 phút (60p + 90p) • 100 điểm</span>
               </div>
-              <h3 style="margin:0 0 6px;font-size:18px;color:#0f2942;">${escapeHtml(refExam.title)}</h3>
-              <p style="margin:0 0 8px;font-size:13.5px;color:#334155;">
+              <h3 class="spotlight-exam-title">${escapeHtml(refExam.title)}</h3>
+              <p class="spotlight-exam-desc">
                 <strong>Phần I Tự luận (30đ):</strong> ${escapeHtml(refExam.essay.title)}<br />
                 <strong>Phần II Trắc nghiệm (70đ):</strong> Nguyên văn Câu 1–48 (gồm Hiến pháp 2013 sửa đổi 2025 &amp; NQ 66-NQ/TW 30/4/2025), 2 tình huống Câu 49–54, và Câu 55–60 trả lời ngắn (gồm dạng đếm số nhận định đúng) kèm giải thích chi tiết từng câu.
               </p>
             </div>
-            <div style="flex:0 0 auto;min-width:230px;">
+            <div class="spotlight-exam-cta">
               <button class="btn btn-primary btn-lg full-width" data-start-exam="exam-ref-2026">
                 🎯 Thi Đề Tham Khảo 6/2026 →
               </button>
@@ -1559,8 +1559,8 @@
       <div class="essay-solution-section" style="margin-top:0;">
         <div style="margin-bottom:6px;"><span class="badge badge-gold" style="font-size:11.5px;">Chuyên đề: ${escapeHtml(getEssayCategory(essay))}</span></div>
         <h4>Đề bài: ${escapeHtml(essay.title)}</h4>
-        ${essay.stimulus ? `<p style="margin:4px 0 8px;font-style:italic;color:#334155;">“${escapeHtml(essay.stimulus)}”</p>` : ''}
-        ${essay.stimulusSource ? `<div style="font-size:12.5px;color:#64748b;margin-bottom:8px;">Nguồn ngữ liệu: ${escapeHtml(essay.stimulusSource)}</div>` : ''}
+        ${essay.stimulus ? `<p class="essay-stimulus-quote">“${escapeHtml(essay.stimulus)}”</p>` : ''}
+        ${essay.stimulusSource ? `<div class="essay-stimulus-source">Nguồn ngữ liệu: ${escapeHtml(essay.stimulusSource)}</div>` : ''}
         <p style="margin:0;"><strong>Yêu cầu:</strong> ${escapeHtml(essay.question)}</p>
       </div>
 
@@ -1568,14 +1568,14 @@
 
       <div class="essay-solution-section">
         <h4>Đáp án chi tiết &amp; Biểu điểm chuẩn Bộ Công an (30 điểm)</h4>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-bottom:10px;font-size:13px;">
-          <div style="background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;">
+        <div class="essay-rubric-grid">
+          <div class="essay-rubric-card">
             <strong>1. Hình thức &amp; Dung lượng (5,0đ):</strong> Đủ ≥ ${minW} chữ, bố cục 3 phần rõ ràng, diễn đạt mạch lạc, chuẩn chính tả.
           </div>
-          <div style="background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;">
+          <div class="essay-rubric-card">
             <strong>2. Nội dung lập luận (15,0đ):</strong> Giải thích đúng khái niệm, phân tích thực trạng đa chiều, lập luận thuyết phục.
           </div>
-          <div style="background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;">
+          <div class="essay-rubric-card">
             <strong>3. Thực tiễn &amp; Liên hệ CAND (10,0đ):</strong> Dẫn chứng thực tế chuẩn xác, liên hệ trách nhiệm công dân &amp; chiến sĩ CAND.
           </div>
         </div>
@@ -1594,7 +1594,7 @@
           ${paragraphs
             .map(
               (p) =>
-                `<p><strong style="color:#78350f;">[${escapeHtml(p.label)}]</strong> ${escapeHtml(p.text)}</p>`
+                `<p><strong class="essay-sample-label">[${escapeHtml(p.label)}]</strong> ${escapeHtml(p.text)}</p>`
             )
             .join('')}
         </div>
@@ -2162,10 +2162,10 @@
 
         <div class="receipt-banner">
           <div>
-            <strong style="color:#065f46;font-size:15px;">
+            <strong class="receipt-title">
               ${isHistoryReview ? 'XEM LẠI BÀI THI ĐÃ NỘP TRÊN HỆ THỐNG (MÔ PHỎNG BCA)' : 'BIÊN BẢN XÁC NHẬN HOÀN THÀNH BÀI THI TRÊN MÁY TÍNH (MÔ PHỎNG BCA)'}
             </strong>
-            <div style="font-size:13.5px;color:#334155;margin-top:4px;">
+            <div class="receipt-meta">
               Thí sinh: <strong>${escapeHtml(candidate.name || 'Thí sinh ôn tập')}</strong> • SBD: <strong>${escapeHtml(candidate.sbd || 'CA4-ONTHI')}</strong> • Hội đồng: <strong>${escapeHtml(candidate.school || 'Thi thử trực tuyến BCA')}</strong> • Thời điểm nộp: <strong>${escapeHtml(submittedTimeStr)}</strong>
             </div>
           </div>
@@ -2450,12 +2450,12 @@
             const acc = q.acceptedAnswers || q.acceptableAnswers || [];
             const acceptedList =
               Array.isArray(acc) && acc.length > 1
-                ? `<div style="font-size:12.8px;color:#475569;margin-top:4px;"><strong>Các cách ghi được chấp nhận:</strong> ${escapeHtml(acc.join(' / '))}</div>`
+                ? `<div class="accepted-answers-note"><strong>Các cách ghi được chấp nhận:</strong> ${escapeHtml(acc.join(' / '))}</div>`
                 : '';
             answerHtml = `
               <p style="margin:6px 0;font-size:13.8px;">
                 ${hasSavedAnswers ? `<strong>Bạn trả lời:</strong> ${escapeHtml(d.userVal || '(Bỏ trống)')} &nbsp;|&nbsp; ` : ''}
-                <strong style="color:#047857;">Đáp án chuẩn:</strong> ${escapeHtml(q.displayAnswer)}
+                <strong class="ui-emerald-ink">Đáp án chuẩn:</strong> ${escapeHtml(q.displayAnswer)}
               </p>
               ${acceptedList}
             `;
@@ -3025,12 +3025,12 @@
       const hintText = buildRecallHint(q);
       const revealNotice =
         isShort && tq.revealedAnswer
-          ? `<div style="margin-top:8px;padding:8px 10px;background:#fff;border:1px solid #fca5a5;border-radius:6px;color:#065f46;"><strong>Đáp án chuẩn để gõ lại cho nhớ:</strong> <code>${escapeHtml(q.displayAnswer)}</code></div>`
+          ? `<div class="retry-reveal-box"><strong>Đáp án chuẩn để gõ lại cho nhớ:</strong> <code>${escapeHtml(q.displayAnswer)}</code></div>`
           : '';
       bodyHtml += `
         <div class="retry-banner">
           <strong>✗ Chưa chính xác${isShort ? ` (lần thử ${tq.shortAttempts})` : ''} — Bắt buộc làm lại cho đúng mới được sang câu tiếp theo!</strong>
-          <div style="margin-top:6px;color:#475569;"><strong>💡 Gợi ý nhớ nhanh:</strong> ${escapeHtml(hintText)}</div>
+          <div class="retry-hint-text"><strong>💡 Gợi ý nhớ nhanh:</strong> ${escapeHtml(hintText)}</div>
           ${revealNotice}
         </div>
       `;
@@ -3044,7 +3044,7 @@
       bodyHtml += `
         <div class="memory-anchor-card">
           <div class="memory-anchor-head">
-            <strong style="color:#065f46;font-size:14.5px;">🧠 CHỐT ĐÁP ÁN &amp; MẸO GHI NHỚ SIÊU TỐC</strong>
+            <strong class="memory-anchor-title">🧠 CHỐT ĐÁP ÁN &amp; MẸO GHI NHỚ SIÊU TỐC</strong>
             ${statusBadge}
           </div>
           <div class="memory-core-answer">
@@ -3055,7 +3055,7 @@
               ? `<div class="memory-tags-row">${anchors.map((a) => `<span class="memory-tag">🔑 ${escapeHtml(a)}</span>`).join('')}</div>`
               : ''
           }
-          <div style="font-size:13.5px;color:#334155;line-height:1.6;">
+          <div class="memory-anchor-desc">
             <strong>Bản chất pháp lý:</strong> ${escapeHtml(q.explanation)}
           </div>
         </div>
@@ -3108,7 +3108,7 @@
         ${bodyHtml}
         <div class="mcq-nav-footer">
           <button class="btn btn-outline" id="btn-topic-prev" ${tq.idx === 0 ? 'disabled' : ''}>← Câu trước</button>
-          <span style="font-size:12.5px;color:#64748b;">
+          <span class="meta-subtle-text">
             ${!tq.passedCurrent ? '🔒 Chế độ học chắc: Hãy trả lời đúng để mở khóa Câu tiếp theo' : tq.idx >= activeItems.length - 1 ? '🎉 Đã tới câu cuối danh sách!' : '✓ Đã chốt kiến thức — Bấm → để sang câu kế tiếp'}
           </span>
           <button class="btn btn-primary" id="btn-topic-next" ${!canGoNext ? 'disabled' : ''}>Câu tiếp theo →</button>

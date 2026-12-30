@@ -756,7 +756,7 @@
       <div class="daily-streak-box">
         <div class="streak-flame" title="Chuỗi ngày ôn luyện liên tục">🔥</div>
         <div>
-          <div style="font-size:12px;color:#64748b;font-weight:600;">Chuỗi ôn tập</div>
+          <div style="font-size:12px;color:var(--ui-text-muted);font-weight:600;">Chuỗi ôn tập</div>
           <strong style="font-size:18px;font-family:var(--font-mono);color:var(--navy-900);">${streak} ngày</strong>
         </div>
       </div>
@@ -1185,7 +1185,7 @@
         <div class="panel drill-summary-card">
           <div style="font-size:42px;margin-bottom:8px;">${pct >= 80 ? '🎉' : '💪'}</div>
           <h2 style="margin:0 0 6px;">Hoàn thành phiên ôn sửa câu sai!</h2>
-          <p style="margin:0;color:#64748b;">Bạn đã đi hết <strong>${md.items.length}</strong> câu trong danh sách ôn tập.</p>
+          <p style="margin:0;color:var(--ui-text-muted);">Bạn đã đi hết <strong>${md.items.length}</strong> câu trong danh sách ôn tập.</p>
           <div class="drill-summary-metrics">
             <div class="drill-metric-box">
               <span>Tổng câu ôn</span>
@@ -1593,7 +1593,7 @@
 
       cardHtml = `
         <div class="flashcard-wrap">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#64748b;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--ui-text-muted);">
             <span>Thẻ <strong>${upState.fcIdx + 1} / ${filtered.length}</strong> • Bấm vào thẻ hoặc phím <code>Space</code> để lật</span>
             <div style="display:flex;gap:6px;align-items:center;">
               <input type="number" id="fc-jump-input" class="topic-jump-input" min="1" max="${filtered.length}" value="${upState.fcIdx + 1}" style="width:72px;" />
@@ -1615,11 +1615,11 @@
                   </div>
                 </div>
                 <div>
-                  ${q.passage ? `<p style="font-size:12.8px;color:#64748b;margin:8px 0;"><em>Ngữ liệu: ${esc(q.passage.slice(0, 260))}${q.passage.length > 260 ? '...' : ''}</em></p>` : ''}
+                  ${q.passage ? `<p style="font-size:12.8px;color:var(--ui-text-muted);margin:8px 0;"><em>Ngữ liệu: ${esc(q.passage.slice(0, 260))}${q.passage.length > 260 ? '...' : ''}</em></p>` : ''}
                   <div class="flashcard-prompt">${esc(q.prompt)}</div>
                   ${optionsPreviewHtml}
                 </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:#64748b;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--ui-text-muted);">
                   <div>${anchors.length ? 'Từ khóa neo: ' + anchors.map((a) => `<span class="memory-tag">${esc(a)}</span>`).join(' ') : 'Nhấn để xem đáp án &amp; giải thích pháp lý'}</div>
                   ${
                     q.type !== 'short'
@@ -1637,7 +1637,7 @@
                   <div class="flashcard-answer-box">${esc(coreAns)}</div>
                   <p style="margin:0;font-size:13.8px;line-height:1.6;">${esc(q.explanation || '')}</p>
                 </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#64748b;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--ui-text-muted);">
                   <span>Chọn mức độ nhớ (1–3) để Spaced Repetition tự xếp lịch ôn lại.</span>
                   <button type="button" class="btn btn-outline btn-sm" data-star-q="${esc(q._qKey)}">${isStarredQuestion(q._qKey) ? '★ Đã lưu' : '☆ Lưu thẻ'}</button>
                 </div>
@@ -1922,7 +1922,7 @@
   function buildScoreSvgChart(historyList) {
     const recent = historyList.slice(0, 14).reverse();
     if (!recent.length) {
-      return '<p style="color:#64748b;font-size:13.5px;margin:10px 0;">Hãy hoàn thành ít nhất 1 bài thi (đầy đủ hoặc thi nhanh) để hệ thống vẽ biểu đồ tiến bộ điểm số.</p>';
+      return '<p style="color:var(--ui-text-muted);font-size:13.5px;margin:10px 0;">Hãy hoàn thành ít nhất 1 bài thi (đầy đủ hoặc thi nhanh) để hệ thống vẽ biểu đồ tiến bộ điểm số.</p>';
     }
     const w = 560;
     const h = 210;
@@ -2314,7 +2314,7 @@
         </span>
       </div>
       <div class="analyzer-keywords-line">
-        <strong style="color:#475569;">Từ khóa chuyên ngành &amp; CAND (${res.matchedKws.length}/${res.matchedKws.length + res.missingKws.length}):</strong>
+        <strong style="color:var(--ui-text-secondary);">Từ khóa chuyên ngành &amp; CAND (${res.matchedKws.length}/${res.matchedKws.length + res.missingKws.length}):</strong>
         ${res.matchedKws.slice(0, 6).map((k) => `<span class="ana-chip is-ok">✓ ${esc(k)}</span>`).join('')}
         ${res.missingKws.slice(0, 5).map((k) => `<span class="ana-chip is-miss">+ ${esc(k)}</span>`).join('')}
       </div>
@@ -2373,7 +2373,7 @@
                   <button class="btn btn-primary btn-sm" data-restore-snapshot="${idx}">Khôi phục bản này</button>
                 </div>
               </div>
-              <div style="font-size:12.8px;color:#475569;white-space:pre-wrap;">${esc(s.text.slice(0, 240))}${s.text.length > 240 ? '...' : ''}</div>
+              <div style="font-size:12.8px;color:var(--ui-text-secondary);white-space:pre-wrap;">${esc(s.text.slice(0, 240))}${s.text.length > 240 ? '...' : ''}</div>
             </div>`
             )
             .join('')}
@@ -2470,7 +2470,7 @@
     const esc = B().escapeHtml;
     const locked = Boolean(B().state.essayLocked);
     const html = `
-      <p style="margin-top:0;font-size:13.5px;color:#475569;">Chọn dẫn chứng hoặc văn bản pháp lý chuẩn 2025–2026 để chèn trực tiếp vào vị trí con trỏ trong bài viết Tự luận (hoặc sao chép làm tư liệu ôn tập).</p>
+      <p style="margin-top:0;font-size:13.5px;color:var(--ui-text-secondary);">Chọn dẫn chứng hoặc văn bản pháp lý chuẩn 2025–2026 để chèn trực tiếp vào vị trí con trỏ trong bài viết Tự luận (hoặc sao chép làm tư liệu ôn tập).</p>
       <div style="display:grid;gap:10px;">
         ${CAND_CITATIONS.map(
           (c, i) => `
@@ -3206,27 +3206,27 @@
         <div class="quick-exam-grid">
           <div class="quick-option-card ${upState.quickMode === 'mcq60' ? 'active' : ''}" data-qmode="mcq60">
             <strong>📝 Chỉ thi Phần II (60 câu • 90p)</strong>
-            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Bỏ qua Tự luận, vào thẳng phòng thi 60 câu (mặc định ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + (window.CA4_DISJOINT_EXAMS || []).length} đề 0% trùng).</p>
+            <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Bỏ qua Tự luận, vào thẳng phòng thi 60 câu (mặc định ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + (window.CA4_DISJOINT_EXAMS || []).length} đề 0% trùng).</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'unseen' ? 'active' : ''}" data-qmode="unseen">
             <strong>🆕 Đề mới chưa gặp (${Math.min(30, unseenCnt)}/${unseenCnt} câu)</strong>
-            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Loại bỏ toàn bộ câu đã làm trong lịch sử — 0% lặp lại câu cũ!</p>
+            <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Loại bỏ toàn bộ câu đã làm trong lịch sử — 0% lặp lại câu cũ!</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'short15' ? 'active' : ''}" data-qmode="short15">
             <strong>⚡ Thi nhanh 15 câu (20 phút)</strong>
-            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Luyện phản xạ nhanh mỗi ngày theo 5 chủ đề độc lập.</p>
+            <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Luyện phản xạ nhanh mỗi ngày theo 5 chủ đề độc lập.</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'short30' ? 'active' : ''}" data-qmode="short30">
             <strong>⏱ Thi rút gọn 30 câu (45 phút)</strong>
-            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Đủ cả 3 dạng thức câu hỏi theo tỷ lệ ma trận 20-30-50.</p>
+            <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Đủ cả 3 dạng thức câu hỏi theo tỷ lệ ma trận 20-30-50.</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'mistakes' ? 'active' : ''}" data-qmode="mistakes">
             <strong>🔥 Đề tổng ôn câu sai (${Math.min(30, mistakeCnt)} câu)</strong>
-            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Tạo bài kiểm tra từ những câu bạn từng làm sai.</p>
+            <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Tạo bài kiểm tra từ những câu bạn từng làm sai.</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'starred' ? 'active' : ''}" data-qmode="starred">
             <strong>⭐ Đề ôn câu đã lưu (${Math.min(30, starredCnt)} câu)</strong>
-            <p style="margin:6px 0 0;font-size:12.8px;color:#64748b;">Thi thử lại các câu bạn đã gắn sao trong phòng thi / luyện tập.</p>
+            <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Thi thử lại các câu bạn đã gắn sao trong phòng thi / luyện tập.</p>
           </div>
         </div>
         <div id="quick-exam-extra-options"></div>
@@ -3308,11 +3308,11 @@
           </div>
         `;
       } else if (upState.quickMode === 'unseen') {
-        box.innerHTML = `<p style="margin:0;font-size:13.5px;color:#334155;">Hệ thống tự loại trừ toàn bộ câu hỏi đã xuất hiện trong <strong>${(B().getHistory() || []).length} lượt thi đã nộp</strong> và bốc tối đa <strong>30 câu hoàn toàn mới</strong> (hiện còn <strong>${unseenCnt}/${totalUniq}</strong> câu chưa gặp).</p>`;
+        box.innerHTML = `<p style="margin:0;font-size:13.5px;color:var(--ui-text-body);">Hệ thống tự loại trừ toàn bộ câu hỏi đã xuất hiện trong <strong>${(B().getHistory() || []).length} lượt thi đã nộp</strong> và bốc tối đa <strong>30 câu hoàn toàn mới</strong> (hiện còn <strong>${unseenCnt}/${totalUniq}</strong> câu chưa gặp).</p>`;
       } else if (upState.quickMode === 'starred') {
-        box.innerHTML = `<p style="margin:0;font-size:13.5px;color:#334155;">Hệ thống sẽ tạo đề tối đa 30 câu từ danh sách câu hỏi bạn đã bấm <strong>☆ Lưu thẻ</strong> (trong phòng thi, chuyên đề hoặc Flashcard).</p>`;
+        box.innerHTML = `<p style="margin:0;font-size:13.5px;color:var(--ui-text-body);">Hệ thống sẽ tạo đề tối đa 30 câu từ danh sách câu hỏi bạn đã bấm <strong>☆ Lưu thẻ</strong> (trong phòng thi, chuyên đề hoặc Flashcard).</p>`;
       } else {
-        box.innerHTML = `<p style="margin:0;font-size:13.5px;color:#334155;">Hệ thống sẽ gom tối đa 30 câu sai chưa khắc phục gần nhất để bạn thi thử lại.</p>`;
+        box.innerHTML = `<p style="margin:0;font-size:13.5px;color:var(--ui-text-body);">Hệ thống sẽ gom tối đa 30 câu sai chưa khắc phục gần nhất để bạn thi thử lại.</p>`;
       }
     };
 
@@ -3338,7 +3338,7 @@
     const all = readJsonStorage(STORAGE_SCRATCHPAD_KEY, {});
     const curText = all[examKey] || '';
     const html = `
-      <p style="margin:0 0 8px;font-size:13px;color:#64748b;">Ghi chú nhanh dàn ý Tự luận, từ khóa hoặc nháp phép đếm nhận định (tự động lưu theo mã đề <strong>${B().escapeHtml((active && active.code) || 'CA4')}</strong>).</p>
+      <p style="margin:0 0 8px;font-size:13px;color:var(--ui-text-muted);">Ghi chú nhanh dàn ý Tự luận, từ khóa hoặc nháp phép đếm nhận định (tự động lưu theo mã đề <strong>${B().escapeHtml((active && active.code) || 'CA4')}</strong>).</p>
       <textarea id="ca4-scratchpad-area" rows="9" style="width:100%;padding:12px;border-radius:8px;border:1.5px solid var(--slate-300);font-family:inherit;font-size:14px;" placeholder="Ghi nháp ý tưởng, dẫn chứng hoặc loại trừ phương án...">${B().escapeHtml(curText)}</textarea>
     `;
     let scratchTimer = null;
@@ -4884,7 +4884,7 @@
           }
         });
         if (!rows.length) {
-          return '<div style="padding:18px;text-align:center;color:#64748b;font-size:13.5px;">Không tìm thấy lệnh phù hợp. Thử gõ số mã đề (vd: <code>389</code>, <code>nt-12</code>) hoặc từ khóa.</div>';
+          return '<div style="padding:18px;text-align:center;color:var(--ui-text-muted);font-size:13.5px;">Không tìm thấy lệnh phù hợp. Thử gõ số mã đề (vd: <code>389</code>, <code>nt-12</code>) hoặc từ khóa.</div>';
         }
         return rows
           .slice(0, 12)
