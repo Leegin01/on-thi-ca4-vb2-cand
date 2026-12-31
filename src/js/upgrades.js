@@ -3307,6 +3307,16 @@
         const djList = window.CA4_DISJOINT_EXAMS || [];
         const djPool = (window.CA4_OFFICIAL_REF_2026 ? ['exam-ref-2026'] : []).concat(djList.map((d) => d.id));
         targetId = djPool.length ? djPool[Math.floor(Math.random() * djPool.length)] : 'exam-ref-2026';
+        if (typeof window.generateRandomCA4Exam === 'function') {
+          const dyn = window.generateRandomCA4Exam(targetId);
+          if (dyn) {
+            return Object.assign({}, dyn, {
+              code: `${dyn.code} #${dyn.attemptCode} (Chỉ TN)`,
+              mcqOnly: true,
+              isQuickExam: false
+            });
+          }
+        }
       } else if (targetId === 'random') {
         const total = window.CA4_TOTAL_EXAM_CODES || 800;
         targetId = 'exam-' + (Math.floor(Math.random() * total) + 1);
@@ -3539,7 +3549,7 @@
           <div class="form-field">
             <label for="qe-target-select">Chọn mã đề thi 60 câu:</label>
             <select id="qe-target-select">
-              <option value="random-disjoint">💎 Bốc ngẫu nhiên trong ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + (window.CA4_DISJOINT_EXAMS || []).length} Đề 0% trùng (Đề 6/2026 + CA4-NT-01..${(window.CA4_DISJOINT_EXAMS || []).length})</option>
+              <option value="random-disjoint">🎲 Tạo ngẫu nhiên mới trong ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + (window.CA4_DISJOINT_EXAMS || []).length} đề cố định (từ toàn kho 5.038 câu)</option>
               <option value="exam-ref-2026">Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)</option>
               <option value="random">Lưu trữ: Bốc ngẫu nhiên trong ${totalCodes} mã tổng hợp (có giao câu)</option>
               <option value="custom">Lưu trữ: Nhập số mã đề cụ thể (1 – ${totalCodes})</option>

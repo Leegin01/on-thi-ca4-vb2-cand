@@ -935,6 +935,309 @@
     }
   ];
 
+  // ==================== DYNAMIC PER-LAUNCH RANDOM EXAM GENERATOR (60 FIXED SLOTS) ====================
+  // Combines entire CA4_OFFICIAL_REF_2026 + CA4_MASTER_BANK (deduped) so EVERY click into any of
+  // the 60 fixed exam slots rolls a brand-new 60-Q + 1-essay exam matching exact BCA matrix:
+  // 48 single (10 Nhận biết + 14 Thông hiểu + 24 Vận dụng) + 2x3 groups (6 Qs) + 6 short + 1 essay.
+  // Reproducible deterministically via (slotId, { seed, essayIdx, ignoreUnseen: true }) for history/drafts.
+  const randSingleNb = [];
+  const randSingleTh = [];
+  const randSingleVd = [];
+  const randGroups = [];
+  const randShort = [];
+  const seenRandFullKey = new Set();
+
+  const pushRandItem = (bucket, q, forcedType) => {
+    if (!q || !q.prompt) return false;
+    const item = Object.assign({}, q, { type: forcedType });
+    const fk = normQuestionFullKey(item);
+    if (!fk || seenRandFullKey.has(fk)) return false;
+    seenRandFullKey.add(fk);
+    bucket.push(item);
+    return true;
+  };
+
+  const routeRandSingle = (q) => {
+    const lv = q && q.level;
+    if (lv === 'Nhận biết') return pushRandItem(randSingleNb, q, 'single');
+    if (lv === 'Thông hiểu') return pushRandItem(randSingleTh, q, 'single');
+    return pushRandItem(randSingleVd, q, 'single');
+  };
+
+  // Seed official reference 2026 questions first
+  const ref2026GroupsMap = {};
+  ref2026All.forEach((q) => {
+    if (!q) return;
+    if (q.type === 'group') {
+      const gk = q.groupId || 'G1';
+      if (!ref2026GroupsMap[gk]) {
+        ref2026GroupsMap[gk] = {
+          groupTitle: q.groupTitle || `Nhóm ngữ liệu`,
+          passage: q.passage || '',
+          questions: []
+        };
+      }
+      ref2026GroupsMap[gk].questions.push(q);
+    } else if (q.type === 'short') {
+      pushRandItem(randShort, q, 'short');
+    } else {
+      routeRandSingle(q);
+    }
+  });
+  Object.keys(ref2026GroupsMap).forEach((gk) => {
+    const grp = ref2026GroupsMap[gk];
+    if (grp.questions.length === 3) {
+      grp.questions.forEach((gq) => seenRandFullKey.add(normQuestionFullKey(Object.assign({}, gq, { type: 'group' }))));
+      randGroups.push(grp);
+    }
+  });
+
+  singlePool.forEach(routeRandSingle);
+  groupPool.forEach((g) => {
+    const gQs = (g && g.questions) || [];
+    if (gQs.length !== 3) return;
+    const fks = gQs.map((gq) => normQuestionFullKey(Object.assign({}, gq, { type: 'group' })));
+    if (fks.some((fk) => !fk || seenRandFullKey.has(fk))) return;
+    fks.forEach((fk) => seenRandFullKey.add(fk));
+    randGroups.push({
+      groupTitle: g.groupTitle || 'Nhóm ngữ liệu',
+      passage: g.passage || '',
+      questions: gQs.slice()
+    });
+  });
+  shortPool.forEach((s) => pushRandItem(randShort, s, 'short'));
+
+  function makeFreshAttemptSeed() {
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      const val = (buf[0] ^ (Date.now() & 0x7fffffff)) & 0x7fffffff;
+      return val > 0 ? val : 1;
+    }
+    const val = Math.floor((Date.now() * 1103515245 + Math.random() * 0x7fffffff) % 0x7fffffff);
+    return val > 0 ? val : 1;
+  }
+
+  function formatAttemptCode(seed) {
+    return (Math.abs(Number(seed) || 0) >>> 0).toString(36).toUpperCase().padStart(6, '0').slice(-6);
+  }
+
+  function pickUniqueBatch(pool, count, rng, seenFull, seenPrompt, preferUnseenSet) {
+    const hasUnseen = Boolean(preferUnseenSet && preferUnseenSet.size > 0);
+    const unseen = [];
+    const seen = [];
+    for (let i = 0; i < pool.length; i++) {
+      const q = pool[i];
+      if (!q) continue;
+      if (hasUnseen && preferUnseenSet.has(normPromptKey(q.prompt))) seen.push(q);
+      else unseen.push(q);
+    }
+    const ordered = hasUnseen ? shuffleWithRng(unseen, rng).concat(shuffleWithRng(seen, rng)) : shuffleWithRng(pool, rng);
+    const picked = [];
+    // Pass 1: strictly avoid duplicate full keys AND duplicate long prompts (>= 30 chars)
+    for (let i = 0; i < ordered.length && picked.length < count; i++) {
+      const q = ordered[i];
+      const fk = normQuestionFullKey(q);
+      const pk = normPromptKey(q.prompt);
+      if (!fk || seenFull.has(fk)) continue;
+      if (pk.length >= 30 && seenPrompt.has(pk)) continue;
+      seenFull.add(fk);
+      if (pk.length >= 30) seenPrompt.add(pk);
+      picked.push(q);
+    }
+    // Pass 2 fallback (only if needed): allow same short generic prompt as long as full key is unique
+    if (picked.length < count) {
+      for (let i = 0; i < ordered.length && picked.length < count; i++) {
+        const q = ordered[i];
+        const fk = normQuestionFullKey(q);
+        if (!fk || seenFull.has(fk)) continue;
+        seenFull.add(fk);
+        picked.push(q);
+      }
+    }
+    return picked;
+  }
+
+  function resolveFixedSlotMeta(slotIdOrMeta) {
+    if (slotIdOrMeta && typeof slotIdOrMeta === 'object' && slotIdOrMeta.id) {
+      return {
+        id: slotIdOrMeta.id,
+        code: slotIdOrMeta.code || 'CA4',
+        slotNumber: slotIdOrMeta.slotNumber || (slotIdOrMeta.id === 'exam-ref-2026' ? 1 : (slotIdOrMeta.index || 0) + 1),
+        title: slotIdOrMeta.title || `Mã đề ${slotIdOrMeta.code || 'CA4'}`
+      };
+    }
+    const raw = String(slotIdOrMeta || 'exam-ref-2026');
+    if (raw === 'exam-ref-2026' || raw === 'ref2026') {
+      return {
+        id: 'exam-ref-2026',
+        code: 'ĐỀ 6/2026',
+        slotNumber: 1,
+        title: (ref2026Obj && ref2026Obj.title) || 'Đề Tham Khảo Chính Thức BCA 6/2026'
+      };
+    }
+    const djMatch = raw.match(/^disjoint-(\d+)$/i) || raw.match(/^CA4-NT-(\d+)$/i);
+    if (djMatch) {
+      const num = parseInt(djMatch[1], 10);
+      const found = disjointExamsIndex[num - 1];
+      if (found) {
+        return {
+          id: found.id,
+          code: found.code,
+          slotNumber: num + 1,
+          title: `Bộ đề ${found.code} — 60 câu ngẫu nhiên chuẩn BCA`
+        };
+      }
+    }
+    const exMatch = raw.match(/^exam-(\d+)$/i);
+    if (exMatch) {
+      const num = parseInt(exMatch[1], 10);
+      const found = examIndexList[num - 1];
+      if (found) {
+        return {
+          id: found.id,
+          code: found.code,
+          slotNumber: num,
+          title: found.title
+        };
+      }
+    }
+    return {
+      id: 'disjoint-1',
+      code: 'CA4-NT-01',
+      slotNumber: 2,
+      title: 'Bộ đề CA4-NT-01 — 60 câu ngẫu nhiên chuẩn BCA'
+    };
+  }
+
+  function generateRandomCA4Exam(slotIdOrMeta, opts) {
+    const options = opts && typeof opts === 'object' ? opts : {};
+    const slot = resolveFixedSlotMeta(slotIdOrMeta);
+
+    // Optional verbatim official reference exam 6/2026
+    if (slot.id === 'exam-ref-2026' && options.forceOriginal && ref2026Obj) {
+      return ref2026Obj;
+    }
+
+    const rawSeed = Number(options.seed);
+    const seed = Number.isFinite(rawSeed) && rawSeed > 0 ? Math.floor(rawSeed) & 0x7fffffff : makeFreshAttemptSeed();
+    const attemptCode = formatAttemptCode(seed);
+    const rng = mulberry32(seed);
+
+    const preferUnseenPrompts =
+      !options.ignoreUnseen && options.preferUnseenPrompts instanceof Set ? options.preferUnseenPrompts : null;
+    const preferUnseenEssays =
+      !options.ignoreUnseen && options.preferUnseenEssays instanceof Set ? options.preferUnseenEssays : null;
+
+    // 1) Pick essay from all 800 unique essays using an independent RNG stream
+    // so passing options.essayIdx on replay NEVER shifts the question PRNG sequence!
+    const essayRng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
+    let essayIdx = -1;
+    if (typeof options.essayIdx === 'number' && options.essayIdx >= 0 && options.essayIdx < essayPool.length) {
+      essayIdx = options.essayIdx;
+    } else if (essayPool.length > 0) {
+      if (preferUnseenEssays && preferUnseenEssays.size > 0 && preferUnseenEssays.size < essayPool.length) {
+        const unseenEssays = [];
+        for (let i = 0; i < essayPool.length; i++) {
+          if (!preferUnseenEssays.has(i)) unseenEssays.push(i);
+        }
+        essayIdx = unseenEssays.length
+          ? unseenEssays[Math.floor(essayRng() * unseenEssays.length)]
+          : Math.floor(essayRng() * essayPool.length);
+      } else {
+        essayIdx = Math.floor(essayRng() * essayPool.length);
+      }
+    }
+    const essay = essayPool[essayIdx >= 0 ? essayIdx : 0] || (ref2026Obj && ref2026Obj.essay);
+
+    // 2) Pick 48 single (10 NB + 14 TH + 24 VD) with 0 duplicates
+    const seenFull = new Set();
+    const seenPrompt = new Set();
+    const nbPicked = pickUniqueBatch(randSingleNb, 10, rng, seenFull, seenPrompt, preferUnseenPrompts);
+    const thPicked = pickUniqueBatch(randSingleTh, 14, rng, seenFull, seenPrompt, preferUnseenPrompts);
+    const vdPicked = pickUniqueBatch(randSingleVd, 24, rng, seenFull, seenPrompt, preferUnseenPrompts);
+    const singleCombined = shuffleWithRng([].concat(nbPicked, thPicked, vdPicked), rng);
+
+    // 3) Pick 2 unique 3-Q scenario groups (Q49-54) with 0 duplicates
+    const hasUnseenPrompts = Boolean(preferUnseenPrompts && preferUnseenPrompts.size > 0);
+    const groupOrder = hasUnseenPrompts
+      ? shuffleWithRng(
+          randGroups.filter((g) => g.questions.some((q) => !preferUnseenPrompts.has(normPromptKey(q.prompt)))),
+          rng
+        ).concat(
+          shuffleWithRng(
+            randGroups.filter((g) => g.questions.every((q) => preferUnseenPrompts.has(normPromptKey(q.prompt)))),
+            rng
+          )
+        )
+      : shuffleWithRng(randGroups, rng);
+    const pickedGroups = [];
+    for (let i = 0; i < groupOrder.length && pickedGroups.length < 2; i++) {
+      const grp = groupOrder[i];
+      const fks = grp.questions.map((gq) => normQuestionFullKey(Object.assign({}, gq, { type: 'group' })));
+      const pks = grp.questions.map((gq) => normPromptKey(gq.prompt));
+      if (fks.some((fk) => !fk || seenFull.has(fk))) continue;
+      if (pks.some((pk) => pk.length >= 30 && seenPrompt.has(pk))) continue;
+      fks.forEach((fk) => seenFull.add(fk));
+      pks.forEach((pk) => {
+        if (pk.length >= 30) seenPrompt.add(pk);
+      });
+      pickedGroups.push(grp);
+    }
+
+    // 4) Pick 6 unique short-answer questions (Q55-60)
+    const pickedShort = pickUniqueBatch(randShort, 6, rng, seenFull, seenPrompt, preferUnseenPrompts);
+
+    const questions = [];
+    singleCombined.forEach((sq, idx) => {
+      const cloned = shuffleOptions(sq, rng);
+      cloned.id = idx + 1;
+      cloned.type = 'single';
+      questions.push(cloned);
+    });
+
+    let qCounter = 49;
+    pickedGroups.forEach((grp, gIdx) => {
+      const gTag = 'G' + (gIdx + 1);
+      grp.questions.forEach((gq) => {
+        const cloned = shuffleOptions(gq, rng);
+        cloned.id = qCounter++;
+        cloned.type = 'group';
+        cloned.groupId = gTag;
+        cloned.groupTitle = `Nhóm ngữ liệu ${gIdx + 1} (Câu ${gIdx === 0 ? '49 – 51' : '52 – 54'})`;
+        cloned.passage = grp.passage;
+        questions.push(cloned);
+      });
+    });
+
+    pickedShort.forEach((sh, sIdx) => {
+      const cloned = Object.assign({}, sh);
+      cloned.id = 55 + sIdx;
+      cloned.type = 'short';
+      questions.push(cloned);
+    });
+
+    return {
+      id: slot.id,
+      code: slot.code,
+      slotNumber: slot.slotNumber,
+      isDynamicSlot: true,
+      attemptSeed: seed,
+      attemptCode,
+      essayIdx: essayIdx >= 0 ? essayIdx : 0,
+      title: `${slot.code} — Phiên ngẫu nhiên #${attemptCode}`,
+      subtitle: `Tạo ngẫu nhiên từ ${randSingleNb.length + randSingleTh.length + randSingleVd.length + randGroups.length * 3 + randShort.length} câu TN & ${essayPool.length} đề Tự luận • Phần I: "${essay ? essay.title : ''}"`,
+      totalMinutes: 150,
+      essayMinutes: 60,
+      mcqMinutes: 90,
+      essayMaxScore: 30,
+      mcqMaxScore: 70,
+      difficulty: 'Chuẩn BCA (10 Nhận biết • 14 Thông hiểu • 24 Vận dụng + 2 nhóm + 6 ngắn)',
+      essay,
+      questions
+    };
+  }
+
   window.CA4_TOTAL_EXAM_CODES = TOTAL_EXAM_CODES;
   window.CA4_EXAM_INDEX = examIndexList;
   window.CA4_DISJOINT_EXAMS = disjointExamsIndex;
@@ -942,6 +1245,19 @@
   window.CA4_DISJOINT_MODULES = disjointModulesList;
   window.CA4_DISJOINT_TOPICS = disjointTopicsList;
   window.CA4_FORMAT_TOPICS = formatTopicsList;
+  window.CA4_NORM_PROMPT_KEY = normPromptKey;
+  window.CA4_RANDOM_POOL_STATS = {
+    singleNb: randSingleNb.length,
+    singleTh: randSingleTh.length,
+    singleVd: randSingleVd.length,
+    singleTotal: randSingleNb.length + randSingleTh.length + randSingleVd.length,
+    groupCount: randGroups.length,
+    groupQuestions: randGroups.length * 3,
+    shortTotal: randShort.length,
+    totalMcq: randSingleNb.length + randSingleTh.length + randSingleVd.length + randGroups.length * 3 + randShort.length,
+    essayTotal: essayPool.length
+  };
+  window.generateRandomCA4Exam = generateRandomCA4Exam;
   window.getCA4ExamById = buildExamById;
   window.CA4_ESSAY_BANK = essayPool;
   window.CA4_MASTER_BANK = {

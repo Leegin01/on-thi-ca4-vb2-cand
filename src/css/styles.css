@@ -6657,7 +6657,69 @@ html[data-theme="dark"] {
 
 .official-spotlight-card .spotlight-exam-cta {
   flex: 0 0 auto;
-  min-width: 220px;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.assigned-code-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.assigned-code-top .badge {
+  font-size: 11px;
+  letter-spacing: 0.2px;
+}
+
+.chk-matrix-preview {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.22);
+  font-size: 12px;
+  color: #fde68a;
+  font-weight: 500;
+}
+
+.chk-dynamic-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 11px 13px;
+  border-radius: var(--radius-md);
+  background: var(--ui-card-inner, #f1f5f9);
+  border: 1px solid var(--slate-200);
+}
+
+.chk-random-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ui-text-body);
+  cursor: pointer;
+  line-height: 1.45;
+}
+
+.chk-random-toggle input[type="checkbox"] {
+  margin-top: 2px;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+html[data-theme="dark"] .chk-dynamic-controls {
+  background: #0f1b2d;
+  border-color: #2b3f5e;
+}
+
+html[data-theme="dark"] .chk-random-toggle {
+  color: #e2e8f0;
 }
 
 /* Semantic dark-mode-safe essay / receipt / quiz components */

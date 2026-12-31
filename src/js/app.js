@@ -9,6 +9,7 @@
   const STORAGE_DELETED_EXAMS_KEY = 'ca4_deleted_exams_v1';
   const STORAGE_DELETED_ESSAYS_KEY = 'ca4_deleted_essays_v1';
   const STORAGE_HISTORY_CLEARED_KEY = 'ca4_history_cleared_at_v1';
+  const STORAGE_SEEN_BANK_KEY = 'ca4_seen_bank_v1';
   const EXAMS_PER_PAGE = 12;
 
   function emitCA4Event(name, detail) {
@@ -32,6 +33,8 @@
     historyQuery: '',
     historyFilter: 'all',
     pendingExamId: null,
+    pendingGeneratedExam: null,
+    pendingUseRandom: true,
     candidate: {
       name: 'NGUYỄN VĂN AN',
       sbd: 'BCA260418',
@@ -508,9 +511,15 @@
       return;
     }
     try {
+      const isDyn = Boolean(state.activeExam.isDynamicSlot && state.activeExam.attemptSeed);
       const draftObj = {
         examId: state.activeExam.id,
-        customExam: state.activeExam.isQuickExam ? state.activeExam : undefined,
+        isDynamicSlot: isDyn || undefined,
+        attemptSeed: isDyn ? state.activeExam.attemptSeed : undefined,
+        attemptCode: isDyn ? state.activeExam.attemptCode : undefined,
+        essayIdx: isDyn ? state.activeExam.essayIdx : undefined,
+        mcqOnly: state.activeExam.mcqOnly || undefined,
+        customExam: !isDyn && state.activeExam.isQuickExam ? state.activeExam : undefined,
         examPhase: state.examPhase,
         strictMode: state.strictMode,
         essayText: state.essayText,
@@ -584,10 +593,129 @@
     }
   }
 
+  function resolveDraftExam(d) {
+    if (!d) return null;
+    if (d.customExam) return d.customExam;
+    if (d.isDynamicSlot && d.attemptSeed && typeof window.generateRandomCA4Exam === 'function') {
+      const rebuilt = window.generateRandomCA4Exam(d.examId, {
+        seed: d.attemptSeed,
+        essayIdx: d.essayIdx,
+        ignoreUnseen: true
+      });
+      if (rebuilt && d.mcqOnly) {
+        return Object.assign({}, rebuilt, {
+          code: `${rebuilt.code} #${rebuilt.attemptCode} (Chỉ TN)`,
+          mcqOnly: true
+        });
+      }
+      return rebuilt;
+    }
+    return window.getCA4ExamById ? window.getCA4ExamById(d.examId) : null;
+  }
+
+  function isDynamicSlotId(examId) {
+    if (!examId) return false;
+    return examId === 'exam-ref-2026' || /^disjoint-\d+$/i.test(String(examId));
+  }
+
+  function hashPromptShort(str) {
+    const s = typeof window.CA4_NORM_PROMPT_KEY === 'function' ? window.CA4_NORM_PROMPT_KEY(str) : String(str || '').toLowerCase().trim();
+    let h = 5381;
+    for (let i = 0; i < s.length; i++) {
+      h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+    }
+    return h.toString(36);
+  }
+
+  function getSeenBankStats() {
+    let raw = null;
+    try {
+      const txt = localStorage.getItem(STORAGE_SEEN_BANK_KEY);
+      raw = txt ? JSON.parse(txt) : null;
+    } catch (e) {
+      raw = null;
+    }
+    if (raw && typeof raw === 'object' && Array.isArray(raw.mcqHashes) && Array.isArray(raw.essayIds)) {
+      return { mcqHashes: raw.mcqHashes, essayIds: raw.essayIds };
+    }
+    // One-time lightweight bootstrap from existing submitted history
+    const mcqSet = new Set();
+    const essaySet = new Set();
+    const hist = getHistory();
+    hist.slice(0, 60).forEach((h) => {
+      if (!h) return;
+      if (typeof h.essayIdx === 'number') essaySet.add(h.essayIdx);
+      if (h.isDynamicSlot && h.attemptSeed && typeof window.generateRandomCA4Exam === 'function') {
+        const ex = window.generateRandomCA4Exam(h.examId, { seed: h.attemptSeed, essayIdx: h.essayIdx, ignoreUnseen: true });
+        if (ex && Array.isArray(ex.questions)) {
+          ex.questions.forEach((q) => {
+            if (q && q.prompt) mcqSet.add(hashPromptShort(q.prompt));
+          });
+        }
+      }
+    });
+    const out = { mcqHashes: Array.from(mcqSet).slice(-5500), essayIds: Array.from(essaySet).slice(-850) };
+    try {
+      localStorage.setItem(STORAGE_SEEN_BANK_KEY, JSON.stringify(out));
+    } catch (e) {
+      // Ignore
+    }
+    return out;
+  }
+
+  function recordSeenExam(exam) {
+    if (!exam || !Array.isArray(exam.questions)) return;
+    try {
+      const cur = getSeenBankStats();
+      const mcqSet = new Set(cur.mcqHashes);
+      const essaySet = new Set(cur.essayIds);
+      exam.questions.forEach((q) => {
+        if (q && q.prompt) mcqSet.add(hashPromptShort(q.prompt));
+      });
+      if (typeof exam.essayIdx === 'number' && exam.essayIdx >= 0) {
+        essaySet.add(exam.essayIdx);
+      }
+      const next = {
+        mcqHashes: Array.from(mcqSet).slice(-5500),
+        essayIds: Array.from(essaySet).slice(-850)
+      };
+      localStorage.setItem(STORAGE_SEEN_BANK_KEY, JSON.stringify(next));
+    } catch (e) {
+      // Ignore quota errors
+    }
+  }
+
+  function getRecentUnseenSets() {
+    const promptSet = new Set();
+    const essaySet = new Set();
+    const normFn = typeof window.CA4_NORM_PROMPT_KEY === 'function' ? window.CA4_NORM_PROMPT_KEY : (x) => String(x || '').toLowerCase().trim();
+    const hist = getHistory();
+    // Collect essay indices from all submitted history so essays rarely repeat
+    hist.forEach((h) => {
+      if (h && typeof h.essayIdx === 'number' && h.essayIdx >= 0) essaySet.add(h.essayIdx);
+    });
+    // Collect prompts from the most recent 25 dynamic attempts (~1,500 questions) for fast rolling
+    if (typeof window.generateRandomCA4Exam === 'function') {
+      let counted = 0;
+      for (let i = 0; i < hist.length && counted < 25; i++) {
+        const h = hist[i];
+        if (!h || !h.isDynamicSlot || !h.attemptSeed) continue;
+        const ex = window.generateRandomCA4Exam(h.examId, { seed: h.attemptSeed, essayIdx: h.essayIdx, ignoreUnseen: true });
+        if (ex && Array.isArray(ex.questions)) {
+          ex.questions.forEach((q) => {
+            if (q && q.prompt) promptSet.add(normFn(q.prompt));
+          });
+        }
+        counted++;
+      }
+    }
+    return { preferUnseenPrompts: promptSet, preferUnseenEssays: essaySet };
+  }
+
   function resumeDraftExam() {
     const d = getActiveDraft();
     if (!d) return;
-    const exam = d.customExam || (window.getCA4ExamById && window.getCA4ExamById(d.examId));
+    const exam = resolveDraftExam(d);
     if (!exam) return;
 
     stopTimer();
@@ -898,7 +1026,10 @@
 
     const history = getHistory();
     const bestByExam = {};
+    const attemptsByExam = {};
     history.forEach((h) => {
+      if (!h || !h.examId) return;
+      attemptsByExam[h.examId] = (attemptsByExam[h.examId] || 0) + 1;
       if (!bestByExam[h.examId] || h.mcqScore > bestByExam[h.examId].mcqScore) {
         bestByExam[h.examId] = h;
       }
@@ -941,7 +1072,7 @@
     const draftBanner = $('resume-draft-banner');
     if (draftBanner) {
       const draft = getActiveDraft();
-      const draftExam = draft && (draft.customExam || (window.getCA4ExamById ? window.getCA4ExamById(draft.examId) : null));
+      const draftExam = resolveDraftExam(draft);
       if (draft && draftExam) {
         draftBanner.classList.remove('hidden');
         const ansCount = Object.keys(draft.answers || {}).length;
@@ -983,11 +1114,14 @@
         (s, p) => s + ((p.mistakePrompts && p.mistakePrompts.length) || 0),
         0
       );
+      const seenStats = getSeenBankStats();
+      const poolStats = window.CA4_RANDOM_POOL_STATS || { totalMcq: 5038, essayTotal: 800 };
+      const seenMcqPct = poolStats.totalMcq ? Math.min(100, Math.round((seenStats.mcqHashes.length / poolStats.totalMcq) * 100)) : 0;
       statsStrip.innerHTML = `
         <div class="study-stat-card">
           <span>Lượt thi tổ hợp đã nộp</span>
           <strong>${history.length} lượt</strong>
-          <small>${Object.keys(bestByExam).length} mã đề đã trải nghiệm</small>
+          <small>${Object.keys(bestByExam).length}/60 đề cố định đã thử sức</small>
         </div>
         <div class="study-stat-card is-gold">
           <span>Điểm Trắc nghiệm (thang 70đ)</span>
@@ -997,12 +1131,12 @@
         <div class="study-stat-card is-crimson">
           <span>Bài Tự luận đã lưu</span>
           <strong>${savedEssays.length} bài</strong>
-          <small>${qualifiedEssays} bài đạt chuẩn ≥500 chữ</small>
+          <small>${qualifiedEssays} bài đạt chuẩn ≥500 chữ • ${seenStats.essayIds.length}/${poolStats.essayTotal} đề TL đã gặp</small>
         </div>
         <div class="study-stat-card is-emerald">
-          <span>Chuyên đề đã thuộc</span>
-          <strong>${topicLearned} câu</strong>
-          <small>${topicMistakes > 0 ? topicMistakes + ' câu đang chờ ôn lại' : 'Sẵn sàng chinh phục CA4'}</small>
+          <span>Phủ kho đề TN &amp; Chuyên đề</span>
+          <strong>${seenStats.mcqHashes.length.toLocaleString('vi-VN')}/${poolStats.totalMcq.toLocaleString('vi-VN')}</strong>
+          <small>${seenMcqPct}% kho TN đã gặp • ${topicLearned} câu chuyên đề${topicMistakes > 0 ? ' (' + topicMistakes + ' chờ ôn)' : ''}</small>
         </div>
       `;
     }
@@ -1014,7 +1148,7 @@
         (refExam && refDone ? 1 : 0) + disjointIndexed.filter((e) => Boolean(bestByExam[e.item.id])).length;
       const djTodoCount = totalDisjointWithRef - djDoneCount;
       statusTabsEl.innerHTML = `
-        <button class="filter-tab ${!archiveMode && (state.examStatusFilter === 'disjoint' || state.examStatusFilter === 'all') ? 'active' : ''}" data-exam-status="disjoint">💎 Tất cả ${totalDisjointWithRef} đề (0% trùng)</button>
+        <button class="filter-tab ${!archiveMode && (state.examStatusFilter === 'disjoint' || state.examStatusFilter === 'all') ? 'active' : ''}" data-exam-status="disjoint">🎲 Tất cả ${totalDisjointWithRef} đề cố định</button>
         <button class="filter-tab ${state.examStatusFilter === 'todo' ? 'active' : ''}" data-exam-status="todo">Chưa thi (${djTodoCount})</button>
         <button class="filter-tab ${state.examStatusFilter === 'done' ? 'active' : ''}" data-exam-status="done">Đã hoàn thành (${djDoneCount})</button>
         <button class="filter-tab ${archiveMode ? 'active' : ''}" data-exam-status="archive">Lưu trữ ${indexed.length} mã tổng hợp</button>
@@ -1036,19 +1170,19 @@
     const statsSub = $('bank-stats-subtitle');
     if (statsSub && rep.singleByLevel) {
       const updateBadge = rep.updated2025Count ? ` • <strong>+${rep.updated2025Count} câu cập nhật pháp luật 2025–2026</strong>` : '';
-      statsSub.innerHTML = `Chuẩn tuyệt đối <strong>${totalDisjointWithRef} đề 60 câu = ${totalDisjointWithRef * 60} câu 0% trùng lặp</strong> (Đề 6/2026 + ${disjointIndexed.length} đề CA4-NT) • Ngân hàng: <strong>${totalUniqueMcq.toLocaleString('vi-VN')} câu TN duy nhất</strong> &amp; <strong>${rep.essayCount} đề Tự luận riêng biệt</strong>${updateBadge}.`;
+      statsSub.innerHTML = `Giữ cố định <strong>${totalDisjointWithRef} đề thi (Đề 6/2026 + ${disjointIndexed.length} đề CA4-NT)</strong> • <strong>Mỗi lần bấm vào thi tạo ngẫu nhiên mới</strong> 60 câu TN &amp; 1 đề Tự luận từ kho <strong>${totalUniqueMcq.toLocaleString('vi-VN')} câu TN duy nhất</strong> &amp; <strong>${rep.essayCount} đề Tự luận</strong>${updateBadge}.`;
     }
     const summaryEl = $('exam-count-summary');
     if (summaryEl) {
       if (archiveMode) {
         summaryEl.textContent = filtered.length
-          ? `Lưu trữ tổng hợp ${filtered.length}/${rep.totalCodes} mã đề (ghép từ ${totalUniqueMcq.toLocaleString('vi-VN')} câu — có giao câu giữa các mã) • Trang ${state.currentPage}/${totalPages}`
+          ? `Lưu trữ tổng hợp ${filtered.length}/${rep.totalCodes} mã đề (ghép cố định từ ${totalUniqueMcq.toLocaleString('vi-VN')} câu) • Trang ${state.currentPage}/${totalPages}`
           : 'Không tìm thấy mã đề lưu trữ phù hợp';
       } else {
         const shownTotal = filtered.length + (showRefInDisjoint ? 1 : 0);
         summaryEl.textContent = shownTotal
-          ? `Hiển thị ${shownTotal}/${totalDisjointWithRef} đề 0% trùng (Đề 6/2026 + CA4-NT-01 → CA4-NT-${disjointIndexed.length} • ${totalDisjointWithRef * 60} câu độc lập) • Trang ${state.currentPage}/${totalPages}`
-          : 'Không tìm thấy đề 0% trùng phù hợp';
+          ? `Hiển thị ${shownTotal}/${totalDisjointWithRef} đề cố định (mỗi lần vào thi tạo ngẫu nhiên mới • ưu tiên câu chưa gặp) • Trang ${state.currentPage}/${totalPages}`
+          : 'Không tìm thấy đề cố định phù hợp';
       }
     }
 
@@ -1058,26 +1192,29 @@
       spotlight.classList.toggle('hidden', !showSpotlight);
       if (showSpotlight) {
         const doneRef = bestByExam[refExam.id];
+        const refCount = attemptsByExam[refExam.id] || 0;
         const refBadge = doneRef
-          ? `<span class="badge badge-emerald">Đã hoàn thành (${doneRef.mcqScore.toFixed(1)}/70đ TN)</span>`
+          ? `<span class="badge badge-emerald">Đã thi ${refCount} lần • Cao nhất ${doneRef.mcqScore.toFixed(1)}/70đ</span>`
           : '<span class="badge badge-crimson">ĐỀ SỐ 01 / ' + totalDisjointWithRef + ' • ĐỀ CHÍNH THỨC BCA 6/2026</span>';
         spotlight.innerHTML = `
           <article class="exam-card official-spotlight-card">
             <div class="spotlight-exam-copy">
               <div class="exam-card-top" style="margin-bottom:8px;">
                 ${refBadge}
-                <span class="badge badge-gold">💎 0% TRÙNG • MÃ BÀI THI CA4</span>
+                <span class="badge badge-gold">🎲 TẠO NGẪU NHIÊN MỖI LƯỢT THI</span>
                 <span class="time-hint">150 phút (60p + 90p) • 100 điểm</span>
               </div>
               <h3 class="spotlight-exam-title">${escapeHtml(refExam.title)}</h3>
               <p class="spotlight-exam-desc">
-                <strong>Phần I Tự luận (30đ):</strong> ${escapeHtml(refExam.essay.title)}<br />
-                <strong>Phần II Trắc nghiệm (70đ):</strong> Nguyên văn Câu 1–48 (gồm Hiến pháp 2013 sửa đổi 2025 &amp; NQ 66-NQ/TW 30/4/2025), 2 tình huống Câu 49–54, và Câu 55–60 trả lời ngắn (gồm dạng đếm số nhận định đúng) kèm giải thích chi tiết từng câu.
+                Bấm <strong>Vào thi (Tạo ngẫu nhiên)</strong> để hệ thống bốc mới hoàn toàn 60 câu TN (48 đơn + 2 nhóm + 6 ngắn) &amp; 1 đề Tự luận từ toàn kho <strong>${totalUniqueMcq.toLocaleString('vi-VN')} câu &amp; ${rep.essayCount} Tự luận</strong> — hoặc bấm <strong>Đề gốc 6/2026</strong> nếu muốn luyện đúng nguyên văn đề tham khảo BCA.
               </p>
             </div>
             <div class="spotlight-exam-cta">
-              <button class="btn btn-primary btn-lg full-width" data-start-exam="exam-ref-2026">
-                🎯 Thi Đề Tham Khảo 6/2026 →
+              <button type="button" class="btn btn-primary btn-lg full-width" data-start-exam="exam-ref-2026">
+                🎲 Vào thi (Tạo ngẫu nhiên) →
+              </button>
+              <button type="button" class="btn btn-outline full-width" data-start-original="exam-ref-2026">
+                🎯 Thi nguyên văn Đề gốc 6/2026
               </button>
             </div>
           </article>
@@ -1095,21 +1232,28 @@
           <p style="margin:0;">${
             archiveMode
               ? 'Không có mã đề lưu trữ nào khớp từ khóa. Hãy thử nhập số từ 001 đến 800 (ví dụ: <code>CA4-650</code>).'
-              : 'Không có đề 0% trùng nào khớp bộ lọc. Hãy thử chuyển sang tab <strong>Tất cả ' + totalDisjointWithRef + ' đề (0% trùng)</strong> hoặc gõ <code>NT-12</code>.'
+              : 'Không có đề cố định nào khớp bộ lọc. Hãy thử chuyển sang tab <strong>Tất cả ' + totalDisjointWithRef + ' đề cố định</strong> hoặc gõ <code>NT-12</code>.'
           }</p>
           <div class="empty-state-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-reset-home-filter="1">↺ Hiện tất cả ${totalDisjointWithRef} đề 0% trùng</button>
+            <button type="button" class="btn btn-primary btn-sm" data-reset-home-filter="1">↺ Hiện tất cả ${totalDisjointWithRef} đề cố định</button>
           </div>
         </div>`;
     } else {
       grid.innerHTML = pageItems
         .map((item) => {
           const done = bestByExam[item.id];
+          const count = attemptsByExam[item.id] || 0;
           const statusBadge = done
-            ? `<span class="badge badge-emerald">Đã làm (${done.mcqScore.toFixed(1)}/70đ TN)</span>`
+            ? `<span class="badge badge-emerald">Đã thi ${count} lần • Cao nhất ${done.mcqScore.toFixed(1)}/70đ</span>`
             : item.isDisjoint
-            ? `<span class="badge badge-gold">💎 0% TRÙNG • ${escapeHtml(item.code)}</span>`
+            ? `<span class="badge badge-gold">🎲 ${escapeHtml(item.code)} • MỚI MỖI LƯỢT</span>`
             : `<span class="badge badge-navy">${escapeHtml(item.code)}</span>`;
+          const cardTitle = item.isDisjoint
+            ? `Đề cố định ${escapeHtml(item.code)} (Số ${String(item.index + 1).padStart(2, '0')}/${totalDisjointWithRef})`
+            : escapeHtml(item.title);
+          const cardBody = item.isDisjoint
+            ? `<p><strong>Cơ chế ngẫu nhiên:</strong> Mỗi lần bấm vào thi sẽ tạo mới <strong>60 câu TN</strong> (10 NB • 14 TH • 24 VD + 2 nhóm + 6 ngắn) &amp; <strong>1 đề Tự luận</strong> từ toàn kho, ưu tiên câu chưa gặp.</p>`
+            : `<p><strong>Tự luận (30đ):</strong> ${escapeHtml(item.essayTitle)}</p>`;
           return `
             <article class="exam-card">
               <div>
@@ -1117,15 +1261,15 @@
                   ${statusBadge}
                   <span class="time-hint">60p + 90p • 100đ</span>
                 </div>
-                <h3>${escapeHtml(item.title)}</h3>
-                <p><strong>Tự luận (30đ):</strong> ${escapeHtml(item.essayTitle)}</p>
+                <h3>${cardTitle}</h3>
+                ${cardBody}
                 <div class="exam-meta-pills">
-                  <span class="meta-pill">P1: Tự luận 60p (≥500 từ)</span>
+                  <span class="meta-pill">${item.isDisjoint ? '🎲 Tự động đảo câu & đáp án' : 'P1: Tự luận 60p (≥500 từ)'}</span>
                   <span class="meta-pill">P2: Trắc nghiệm 90p (60 câu)</span>
                 </div>
               </div>
-              <button class="btn btn-primary full-width" data-start-exam="${escapeHtml(item.id)}">
-                Vào phòng thi ${escapeHtml(item.code)} →
+              <button type="button" class="btn btn-primary full-width" data-start-exam="${escapeHtml(item.id)}">
+                ${item.isDisjoint ? `🎲 Vào thi ${escapeHtml(item.code)} (Tạo mới) →` : `Vào phòng thi ${escapeHtml(item.code)} →`}
               </button>
             </article>
           `;
@@ -1137,22 +1281,91 @@
   }
 
   // ==================== PRE-EXAM CHECKIN (BCA SOFTWARE FLOW) ====================
-  function openExamCheckin(examId) {
-    const exam = window.getCA4ExamById(examId);
+  function updateCheckinExamPreview(exam) {
     if (!exam) return;
+    $('chk-exam-code').textContent = exam.code;
+    $('chk-exam-essay-title').textContent = 'Phần I Tự luận: ' + ((exam.essay && exam.essay.title) || '');
+    const badge = $('chk-attempt-badge');
+    const matrix = $('chk-matrix-preview');
+    const dynCtrl = $('chk-dynamic-controls');
+    const randWrap = $('chk-random-mode-wrap');
+    const randToggle = $('chk-random-toggle');
+    const rerollBtn = $('btn-reroll-checkin');
+    const isDynSlot = isDynamicSlotId(exam.id);
+    if (dynCtrl) dynCtrl.classList.toggle('hidden', !isDynSlot);
+    if (randWrap) randWrap.classList.toggle('hidden', exam.id !== 'exam-ref-2026');
+    if (randToggle) randToggle.checked = Boolean(state.pendingUseRandom);
+    if (rerollBtn) rerollBtn.classList.toggle('hidden', !state.pendingUseRandom || !isDynSlot);
+    if (badge) {
+      if (exam.isDynamicSlot && exam.attemptCode) {
+        badge.textContent = `🎲 Phiên #${exam.attemptCode}`;
+        badge.classList.remove('hidden');
+      } else if (exam.id === 'exam-ref-2026') {
+        badge.textContent = '🎯 Nguyên văn BCA 6/2026';
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+    if (matrix) {
+      const qs = exam.questions || [];
+      const nb = qs.filter((q) => q.type === 'single' && q.level === 'Nhận biết').length;
+      const th = qs.filter((q) => q.type === 'single' && q.level === 'Thông hiểu').length;
+      const vd = qs.filter((q) => q.type === 'single' && q.level === 'Vận dụng').length;
+      const grp = qs.filter((q) => q.type === 'group').length;
+      const sh = qs.filter((q) => q.type === 'short').length;
+      matrix.textContent = `Cấu trúc: ${nb} NB • ${th} TH • ${vd} VD (48 đơn) + ${grp} câu nhóm ngữ liệu + ${sh} trả lời ngắn`;
+      matrix.classList.remove('hidden');
+    }
+  }
 
-    state.pendingExamId = exam.id;
+  function rollPendingExam(examId, useRandom) {
+    if (isDynamicSlotId(examId) && typeof window.generateRandomCA4Exam === 'function') {
+      if (useRandom) {
+        const unseen = getRecentUnseenSets();
+        return window.generateRandomCA4Exam(examId, {
+          preferUnseenPrompts: unseen.preferUnseenPrompts,
+          preferUnseenEssays: unseen.preferUnseenEssays
+        });
+      }
+      if (examId === 'exam-ref-2026') {
+        return window.generateRandomCA4Exam(examId, { forceOriginal: true });
+      }
+    }
+    return window.getCA4ExamById(examId);
+  }
+
+  function openExamCheckin(examId, opts) {
+    const options = opts && typeof opts === 'object' ? opts : {};
+    const isDyn = isDynamicSlotId(examId);
+    const useRandom = isDyn ? !options.forceOriginal : false;
+    state.pendingExamId = examId;
+    state.pendingUseRandom = useRandom;
+
+    const exam = rollPendingExam(examId, useRandom);
+    if (!exam) return;
+    state.pendingGeneratedExam = exam;
     loadCandidateProfile();
 
     $('chk-name').value = state.candidate.name;
     $('chk-sbd').value = state.candidate.sbd;
     $('chk-room').value = state.candidate.room;
     $('chk-school').value = state.candidate.school;
-    $('chk-exam-code').textContent = exam.code;
-    $('chk-exam-essay-title').textContent = 'Phần I Tự luận: ' + exam.essay.title;
+    updateCheckinExamPreview(exam);
     $('chk-agree-box').checked = true;
 
     switchView('exam-checkin');
+  }
+
+  function rerollPendingCheckinExam() {
+    if (!state.pendingExamId) return;
+    const exam = rollPendingExam(state.pendingExamId, state.pendingUseRandom);
+    if (!exam) return;
+    state.pendingGeneratedExam = exam;
+    updateCheckinExamPreview(exam);
+    if (exam.isDynamicSlot && exam.attemptCode) {
+      showToast(`Đã tạo tổ hợp mới #${exam.attemptCode} — Tự luận: "${(exam.essay && exam.essay.title) || ''}"`);
+    }
   }
 
   function launchExamFromCheckin() {
@@ -1171,12 +1384,13 @@
     };
     saveCandidateProfile();
 
-    startExam(state.pendingExamId || 'exam-1');
+    startExam(state.pendingGeneratedExam || state.pendingExamId || 'exam-1');
   }
 
   // ==================== EXAM LIFECYCLE ====================
   function syncTopbarCandidate() {
-    $('exam-code-bar').textContent = 'MÃ ĐỀ: ' + state.activeExam.code;
+    const attemptSuffix = state.activeExam && state.activeExam.isDynamicSlot && state.activeExam.attemptCode ? ` • #${state.activeExam.attemptCode}` : '';
+    $('exam-code-bar').textContent = 'MÃ ĐỀ: ' + state.activeExam.code + attemptSuffix;
     $('topbar-candidate-name').textContent = state.candidate.name;
     $('topbar-candidate-sbd').textContent = state.candidate.sbd;
     $('topbar-candidate-school').textContent = state.candidate.school;
@@ -2076,14 +2290,19 @@
     const totalElapsedMin = Math.max(1, Math.round((state.essayElapsedSeconds + state.mcqElapsedSeconds) / 60));
 
     const isCustom = String(state.activeExam.id || '').startsWith('custom-');
+    const isDyn = Boolean(state.activeExam.isDynamicSlot && state.activeExam.attemptSeed);
     const histRecord = {
       id: Date.now(),
       examId: state.activeExam.id,
       examCode: state.activeExam.code,
+      isDynamicSlot: isDyn || undefined,
+      attemptSeed: isDyn ? state.activeExam.attemptSeed : undefined,
+      attemptCode: isDyn ? state.activeExam.attemptCode : undefined,
+      essayIdx: isDyn ? state.activeExam.essayIdx : undefined,
       isQuickExam: Boolean(state.activeExam.isQuickExam),
       mcqOnly: Boolean(state.activeExam.mcqOnly),
-      customQuestions: state.activeExam.isQuickExam || isCustom ? state.activeExam.questions : undefined,
-      customEssay: isCustom ? state.activeExam.essay : undefined,
+      customQuestions: !isDyn && (state.activeExam.isQuickExam || isCustom) ? state.activeExam.questions : undefined,
+      customEssay: !isDyn && isCustom ? state.activeExam.essay : undefined,
       candidateName: state.candidate.name,
       candidateSbd: state.candidate.sbd,
       candidateSchool: state.candidate.school,
@@ -2102,6 +2321,7 @@
       completedAt: new Date().toISOString()
     };
     saveHistoryItem(histRecord);
+    recordSeenExam(state.activeExam);
     emitCA4Event('ca4:exam-submitted', { record: histRecord, evalRes: evalRes });
 
     renderResultView(evalRes, autoFormScore, { historyId: histRecord.id });
@@ -2220,7 +2440,7 @@
 
       <div class="result-hero">
         <div>
-          <span class="badge badge-gold">${escapeHtml(exam.code)} • ${isHistoryReview ? 'XEM LẠI LỊCH SỬ' : isPracticeMode ? 'HOÀN THÀNH LUYỆN TẬP' : 'ĐÃ NỘP BÀI'}</span>
+          <span class="badge badge-gold">${escapeHtml(exam.code)}${exam.isDynamicSlot && exam.attemptCode ? ` • PHIÊN #${escapeHtml(exam.attemptCode)}` : ''} • ${isHistoryReview ? 'XEM LẠI LỊCH SỬ' : isPracticeMode ? 'HOÀN THÀNH LUYỆN TẬP' : 'ĐÃ NỘP BÀI'}</span>
           <h1 style="margin:10px 0 6px;font-size:24px;">${isMcqOnly ? 'Kết quả luyện Trắc nghiệm' : 'Kết quả bài thi Tổ hợp CA4'}</h1>
           <p style="margin:0;color:#cbd5e1;font-size:14px;">
             ${
@@ -2364,7 +2584,7 @@
     if (copyResBtn) {
       copyResBtn.addEventListener('click', () => {
         const lines = [
-          `📊 Kết quả ôn thi CA4 — ${exam.code}`,
+          `📊 Kết quả ôn thi CA4 — ${exam.code}${exam.isDynamicSlot && exam.attemptCode ? ` (Phiên #${exam.attemptCode})` : ''}`,
           `✅ Trắc nghiệm: ${displayCorrect}/${displayTotal} câu (${accPct}%) • ${Number(displayMcqScore).toFixed(2)}/70đ`
         ];
         if (!isMcqOnly) {
@@ -2427,6 +2647,13 @@
     const retakeBtn = $('btn-retake-history-exam');
     if (retakeBtn) {
       retakeBtn.addEventListener('click', () => {
+        if (exam.isDynamicSlot && isMcqOnly && typeof window.generateRandomCA4Exam === 'function') {
+          const fresh = window.generateRandomCA4Exam(exam.id, getRecentUnseenSets());
+          if (fresh) {
+            startExam(Object.assign({}, fresh, { code: `${fresh.code} #${fresh.attemptCode} (Chỉ TN)`, mcqOnly: true }));
+            return;
+          }
+        }
         if (isMcqOnly || exam.isQuickExam) startExam(exam);
         else openExamCheckin(exam.id);
       });
@@ -2617,7 +2844,16 @@
     if (typeof window.getCA4ExamById !== 'function') return;
 
     let exam = null;
-    if (hist.isQuickExam && Array.isArray(hist.customQuestions)) {
+    if (hist.isDynamicSlot && hist.attemptSeed && typeof window.generateRandomCA4Exam === 'function') {
+      const rebuilt = window.generateRandomCA4Exam(hist.examId, {
+        seed: hist.attemptSeed,
+        essayIdx: hist.essayIdx,
+        ignoreUnseen: true
+      });
+      if (rebuilt) {
+        exam = hist.mcqOnly ? Object.assign({}, rebuilt, { code: `${rebuilt.code} #${rebuilt.attemptCode} (Chỉ TN)`, mcqOnly: true }) : rebuilt;
+      }
+    } else if (hist.isQuickExam && Array.isArray(hist.customQuestions)) {
       exam = {
         id: hist.examId,
         code: hist.examCode,
@@ -3437,10 +3673,11 @@
             const rubricBadge = h.essayRubric && typeof h.essayRubric.total === 'number'
               ? ` <span class="badge badge-gold">TL tự chấm: ${Number(h.essayRubric.total).toFixed(1)}/30đ</span>`
               : '';
+            const sessionTag = h.isDynamicSlot && h.attemptCode ? ` <span class="badge badge-navy" style="font-size:11px;">🎲 #${escapeHtml(h.attemptCode)}</span>` : '';
             return `
               <div class="review-question-item is-correct">
                 <div class="question-meta-row">
-                  <strong>${escapeHtml(h.examCode)} — ${escapeHtml(h.essayTitle)}</strong>
+                  <strong>${escapeHtml(h.examCode)}${sessionTag} — ${escapeHtml(h.essayTitle)}</strong>
                   <span class="time-hint">${escapeHtml(dateStr)} • ${h.elapsedMinutes} phút</span>
                 </div>
                 <p style="margin:4px 0 10px;font-size:14px;">
@@ -3451,7 +3688,7 @@
                 <div class="history-card-actions">
                   <button class="btn btn-primary btn-sm" data-view-history-full="${origIdx}">Xem lại Trắc nghiệm &amp; Tự luận (Đầy đủ đáp án)</button>
                   <button class="btn btn-outline btn-sm" data-view-history-essay="${origIdx}">Mở nhanh Đáp án Tự luận</button>
-                  ${h.examId ? `<button class="btn btn-outline btn-sm" data-start-exam="${escapeHtml(h.examId)}">Thi lại mã đề này</button>` : ''}
+                  ${h.examId ? `<button class="btn btn-outline btn-sm" data-start-exam="${escapeHtml(h.examId)}">${h.isDynamicSlot ? '🎲 Thi lượt mới' : 'Thi lại mã đề này'}</button>` : ''}
                   <button class="btn btn-outline-danger btn-sm" data-delete-history="${origIdx}" data-delete-history-key="${escapeHtml(getExamRecordKey(h))}">Xóa</button>
                 </div>
               </div>
@@ -3495,6 +3732,12 @@
         if (jumpHlu && targetView === 'topic-practice') {
           startTopicQuiz(jumpHlu);
         }
+        return;
+      }
+
+      const startOrigBtn = e.target.closest('[data-start-original]');
+      if (startOrigBtn) {
+        openExamCheckin(startOrigBtn.dataset.startOriginal, { forceOriginal: true });
         return;
       }
 
@@ -3596,7 +3839,7 @@
         const hist = getHistory()[idx];
         if (!hist) return;
         const bank = window.CA4_ESSAY_BANK || [];
-        let essayIdx = bank.findIndex((es) => es.title === hist.essayTitle);
+        let essayIdx = typeof hist.essayIdx === 'number' && hist.essayIdx >= 0 && hist.essayIdx < bank.length ? hist.essayIdx : bank.findIndex((es) => es.title === hist.essayTitle);
         if (essayIdx < 0 && hist.examId && typeof window.getCA4ExamById === 'function') {
           const ex = window.getCA4ExamById(hist.examId);
           if (ex && ex.essay) {
@@ -3795,6 +4038,17 @@
     });
 
     $('btn-confirm-start-exam').addEventListener('click', launchExamFromCheckin);
+
+    const rerollBtn = $('btn-reroll-checkin');
+    if (rerollBtn) rerollBtn.addEventListener('click', rerollPendingCheckinExam);
+
+    const randToggle = $('chk-random-toggle');
+    if (randToggle) {
+      randToggle.addEventListener('change', (e) => {
+        state.pendingUseRandom = Boolean(e.target.checked);
+        rerollPendingCheckinExam();
+      });
+    }
 
     // Topbar tools
     $('btn-font-dec').addEventListener('click', () => {
