@@ -757,7 +757,7 @@
         <div class="streak-flame" title="Chuỗi ngày ôn luyện liên tục">🔥</div>
         <div>
           <div style="font-size:12px;color:var(--ui-text-muted);font-weight:600;">Chuỗi ôn tập</div>
-          <strong style="font-size:18px;font-family:var(--font-mono);color:var(--navy-900);">${streak} ngày</strong>
+          <strong style="font-size:18px;font-family:var(--font-mono);color:var(--ui-text-strong);">${streak} ngày</strong>
         </div>
       </div>
       ${countdownHtml}
@@ -1607,7 +1607,7 @@
                 <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;">
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
                     <span class="badge badge-navy">${esc(q.topic || 'CA4')} • ${esc(q.level || '')}</span>
-                    <span class="badge" style="background:var(--slate-100);color:var(--slate-700);">${esc(typeLabel)}</span>
+                    <span class="badge badge-muted">${esc(typeLabel)}</span>
                   </div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
                     ${q._isRef2026 ? '<span class="badge badge-crimson">Đề 6/2026 BCA</span>' : ''}
@@ -1630,7 +1630,7 @@
               </div>
               <div class="flashcard-face is-back">
                 <div style="display:flex;justify-content:space-between;align-items:center;">
-                  <strong style="color:var(--emerald-700);">ĐÁP ÁN &amp; CƠ SỞ PHÁP LÝ</strong>
+                  <strong class="ui-emerald-ink">ĐÁP ÁN &amp; CƠ SỞ PHÁP LÝ</strong>
                   <span class="time-hint">Nhấn để lật lại</span>
                 </div>
                 <div style="margin:10px 0;">
@@ -2170,7 +2170,7 @@
           <h3 style="margin:0;">🧭 Đề xuất lộ trình ôn tập ưu tiên</h3>
           <button type="button" class="btn btn-outline btn-sm no-print" id="btn-ana-print">🖨 In báo cáo phân tích</button>
         </div>
-        <p style="margin:0 0 10px;font-size:13px;color:var(--slate-600);">
+        <p style="margin:0 0 10px;font-size:13px;color:var(--ui-text-secondary);">
           <strong>Điểm TN cao nhất:</strong> ${history.length ? bestMcqScore.toFixed(2) + '/70' : '—'} •
           <strong>TB toàn bộ:</strong> ${history.length ? avgAllMcq.toFixed(2) + '/70' : '—'} •
           <strong>Tổng thời gian thi:</strong> ${totalStudyMin} phút •
@@ -4826,7 +4826,11 @@
 
   function bootUpgrades() {
     if (!B()) return;
-    applyTheme(readJsonStorage(STORAGE_THEME_KEY, 'light'));
+    const savedThemePref = readJsonStorage(STORAGE_THEME_KEY, null);
+    const initialTheme = savedThemePref
+      ? savedThemePref
+      : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    applyTheme(initialTheme);
     applySoundPref(readJsonStorage(STORAGE_SOUND_KEY, true));
     const savedRate = parseFloat(readJsonStorage(STORAGE_TTS_RATE_KEY, 1));
     ttsState.rate = [0.9, 1, 1.15, 1.3].includes(savedRate) ? savedRate : 1;

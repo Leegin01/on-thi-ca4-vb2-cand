@@ -1338,8 +1338,8 @@ html, body {
 }
 
 .option-item.correct .option-letter {
-  background: var(--emerald-600);
-  border-color: var(--emerald-600);
+  background: var(--emerald-700);
+  border-color: var(--emerald-700);
   color: var(--white);
 }
 
@@ -2579,7 +2579,7 @@ html, body {
 .ana-chip.is-miss {
   background: var(--slate-100);
   border-color: var(--slate-300);
-  color: var(--slate-500);
+  color: var(--slate-600);
 }
 
 .analyzer-keywords-line {
@@ -3162,8 +3162,8 @@ html[data-theme="dark"] .heat-cell {
 }
 
 html[data-theme="dark"] .ca4-highlight {
-  background: #ca8a04;
-  color: #fff;
+  background: #facc15;
+  color: #0f172a;
 }
 
 .sw-update-banner {
@@ -7138,4 +7138,363 @@ summary,
     animation: none !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ==================== v20261231-1: COMPREHENSIVE TEXT CONTRAST & UX/UI FIX ==================== */
+:root {
+  --ui-link-ink: #1d4e89;
+  --ui-muted-bg: #f1f5f9;
+  --ui-muted-ink: #334155;
+  --ui-code-bg: rgba(15, 41, 66, 0.07);
+  --ui-code-ink: #0c2340;
+}
+
+html[data-theme="dark"] {
+  --ui-link-ink: #7dd3fc;
+  --ui-muted-bg: #1e2d47;
+  --ui-muted-ink: #e2e8f0;
+  --ui-code-bg: rgba(148, 163, 184, 0.16);
+  --ui-code-ink: #f8fafc;
+}
+
+.ui-link-ink {
+  color: var(--ui-link-ink);
+}
+
+.badge-muted {
+  background: var(--ui-muted-bg);
+  color: var(--ui-muted-ink);
+  border: 1px solid rgba(100, 116, 139, 0.25);
+}
+
+/* Crisp inline code pills in both light and dark modes */
+p code,
+li code,
+td code,
+.info-notice-box code,
+.rubric-hint-note code,
+.receipt-meta code,
+.retry-reveal-box code {
+  background: var(--ui-code-bg);
+  color: var(--ui-code-ink);
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+/* Hero secondary outline buttons — crisp glass styling */
+.hero-actions .btn-hero-glass {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+.hero-actions .btn-hero-glass:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.65);
+  color: #ffffff;
+}
+
+/* Light-mode WCAG contrast hardening for muted metadata labels */
+.time-hint,
+.autosave-indicator,
+.short-answer-hint,
+.submit-note {
+  color: #475569;
+}
+
+.spot-enter {
+  color: #64748b;
+}
+
+/* Complete Dark Mode surface & text contrast fixes for ALL 26+ previously uncovered elements */
+html[data-theme="dark"] .hero-card {
+  background: #111b2e !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] .flow-checklist strong,
+html[data-theme="dark"] .section-heading h1,
+html[data-theme="dark"] .section-heading h2,
+html[data-theme="dark"] .formula-math,
+html[data-theme="dark"] .mcq-section-banner h2,
+html[data-theme="dark"] .q-number,
+html[data-theme="dark"] .sidebar-header h3,
+html[data-theme="dark"] .rubric-item label,
+html[data-theme="dark"] .checkin-form-pane h3,
+html[data-theme="dark"] .checkin-exam-pane h3,
+html[data-theme="dark"] .resume-draft-info h3,
+html[data-theme="dark"] .gcal-preview-main,
+html[data-theme="dark"] .group-passage-card p {
+  color: #f8fafc !important;
+}
+
+html[data-theme="dark"] .flow-checklist p,
+html[data-theme="dark"] .section-heading p,
+html[data-theme="dark"] .lead,
+html[data-theme="dark"] .calc-field label,
+html[data-theme="dark"] .mcq-progress-text,
+html[data-theme="dark"] .nav-legend,
+html[data-theme="dark"] .nav-group-label,
+html[data-theme="dark"] .modal-body,
+html[data-theme="dark"] .checkin-rules,
+html[data-theme="dark"] .resume-draft-info p,
+html[data-theme="dark"] .topic-jump-box,
+html[data-theme="dark"] .autosave-indicator,
+html[data-theme="dark"] .short-answer-hint,
+html[data-theme="dark"] .submit-note,
+html[data-theme="dark"] .gcal-preview-meta,
+html[data-theme="dark"] .gcal-examdate-row,
+html[data-theme="dark"] .spot-enter,
+html[data-theme="dark"] .mtd-caret,
+html[data-theme="dark"] label {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .link-btn {
+  color: #7dd3fc !important;
+}
+
+html[data-theme="dark"] .link-btn:hover {
+  color: #bae6fd !important;
+}
+
+html[data-theme="dark"] .stimulus-label,
+html[data-theme="dark"] .gcal-preview-title {
+  color: #93c5fd !important;
+}
+
+html[data-theme="dark"] .group-passage-card h4 {
+  color: #fca5a5 !important;
+}
+
+/* Fix invisible white-on-white A/B/C/D option circles in Dark Mode */
+html[data-theme="dark"] .option-letter {
+  background: #1e2d47;
+  border-color: #475569;
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .option-item.selected .option-letter {
+  background: #2563eb;
+  border-color: #60a5fa;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .option-item.correct .option-letter {
+  background: #047857;
+  border-color: #34d399;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .option-item.wrong .option-letter,
+html[data-theme="dark"] .option-item.wrong-eliminated .option-letter {
+  background: #dc2626;
+  border-color: #fca5a5;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .option-item.wrong-eliminated {
+  background: #35161b;
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+html[data-theme="dark"] .option-item.is-eliminated .opt-text {
+  color: #94a3b8;
+}
+
+/* Fix bright white cards/bars/modals/toolbars in Dark Mode */
+html[data-theme="dark"] .mode-toggle,
+html[data-theme="dark"] .outline-content,
+html[data-theme="dark"] .topic-quiz-toolbar,
+html[data-theme="dark"] .modal-footer,
+html[data-theme="dark"] .gcal-examdate-row {
+  background: #111b2e !important;
+  border-color: #2c3e5a !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] .essay-solution-section.is-user {
+  background: #0f251e !important;
+  border-color: #10b981 !important;
+  color: #d1fae5 !important;
+}
+
+html[data-theme="dark"] .checkin-agree {
+  background: #2a2010 !important;
+  border-color: #b45309 !important;
+  color: #fde68a !important;
+}
+
+html[data-theme="dark"] .info-notice-box {
+  background: #10203a !important;
+  border-color: #1e40af !important;
+  border-left-color: #60a5fa !important;
+  color: #dbeafe !important;
+}
+
+html[data-theme="dark"] .retry-banner {
+  background: #32151d !important;
+  border-color: #9f1239 !important;
+  border-left-color: #fb7185 !important;
+  color: #ffe4e6 !important;
+}
+
+html[data-theme="dark"] .gcal-preview-box {
+  background: linear-gradient(135deg, #10223d 0%, #0f2620 100%) !important;
+  border-color: #1e40af !important;
+}
+
+/* Pills, tags, badges & chips in Dark Mode */
+html[data-theme="dark"] .meta-pill,
+html[data-theme="dark"] .stat-pill:not(.stat-primary),
+html[data-theme="dark"] .q-level {
+  background: #1e2d47 !important;
+  border-color: #334a6e !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] .badge-navy {
+  background: #1e3a5f;
+  border: 1px solid #3b6ea5;
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .memory-tag,
+html[data-theme="dark"] .word-status-badge.status-warn,
+html[data-theme="dark"] .ana-chip.is-warn {
+  background: #30230c !important;
+  border-color: #d97706 !important;
+  color: #fde68a !important;
+}
+
+html[data-theme="dark"] .essay-locked-pill,
+html[data-theme="dark"] .word-status-badge.status-ok,
+html[data-theme="dark"] .ana-chip.is-ok,
+html[data-theme="dark"] .flashcard-answer-box {
+  background: #0d2b22 !important;
+  border-color: #10b981 !important;
+  color: #a7f3d0 !important;
+}
+
+html[data-theme="dark"] .ana-chip.is-miss {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+  color: #cbd5e1 !important;
+}
+
+/* Outline buttons in Dark Mode */
+html[data-theme="dark"] .btn-outline-warning {
+  background: #1b2232;
+  border-color: #f59e0b;
+  color: #fcd34d;
+}
+
+html[data-theme="dark"] .btn-outline-warning.flagged {
+  background: #3b2a0f;
+  color: #fef3c7;
+}
+
+html[data-theme="dark"] .btn-outline-danger {
+  background: #1b2232;
+  border-color: #f87171;
+  color: #fca5a5;
+}
+
+html[data-theme="dark"] .btn-outline-danger:hover {
+  background: #3b171d;
+}
+
+html[data-theme="dark"] .btn-outline:hover:not(:disabled) {
+  background: #1e2e4a;
+  border-color: #4b658f;
+  color: #f8fafc;
+}
+
+/* Progress tracks & navigator buttons in Dark Mode */
+html[data-theme="dark"] .word-progress-track,
+html[data-theme="dark"] .progress-mini-track,
+html[data-theme="dark"] .daily-mini-bar,
+html[data-theme="dark"] .mastery-track,
+html[data-theme="dark"] .fc-progress-wrap {
+  background: #1e293b !important;
+}
+
+html[data-theme="dark"] .q-nav-btn.done {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .q-nav-btn.current {
+  background: #f59e0b;
+  border-color: #fbbf24;
+  color: #061326;
+}
+
+html[data-theme="dark"] .toggle-track {
+  background: #334155;
+}
+
+html[data-theme="dark"] .toggle-track::after {
+  background: #f8fafc;
+}
+
+/* Fix ALL input types (email, password, search, date, time, tel, url) + placeholder + focus in Dark Mode */
+html[data-theme="dark"] input[type="email"],
+html[data-theme="dark"] input[type="password"],
+html[data-theme="dark"] input[type="search"],
+html[data-theme="dark"] input[type="date"],
+html[data-theme="dark"] input[type="time"],
+html[data-theme="dark"] input[type="tel"],
+html[data-theme="dark"] input[type="url"],
+html[data-theme="dark"] .rubric-item input:focus,
+html[data-theme="dark"] .topic-jump-input {
+  background: #0b1322 !important;
+  border-color: #334663 !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder {
+  color: #94a3b8 !important;
+  opacity: 1;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #64748b;
+  opacity: 1;
+}
+
+/* Ensure form labels and headings inside modals & panels stay razor sharp */
+html[data-theme="dark"] .form-field label,
+html[data-theme="dark"] .modal-header h3,
+html[data-theme="dark"] .essay-review-box h3,
+html[data-theme="dark"] .essay-solution-section h4,
+html[data-theme="dark"] .result-hero h1 {
+  color: #f8fafc !important;
+}
+
+html[data-theme="dark"] .toast-item {
+  background: #0f1d35;
+  color: #f8fafc;
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+/* Keep sticky header readable when hovering/focusing nav buttons */
+.site-header .nav-btn:focus-visible,
+.exam-topbar .btn-tool-mini:focus-visible {
+  outline: 2px solid #fbbf24;
+  outline-offset: 2px;
+}
+
+/* Prevent low-contrast disabled buttons */
+.btn:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
 }

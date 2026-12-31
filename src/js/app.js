@@ -3401,7 +3401,7 @@
 
     const savedSectionHtml = savedEssays.length
       ? `
-        <h2 style="margin:0 0 12px;font-size:18px;color:var(--navy-900);">Bài viết Tự luận đã lưu (${savedEssays.length} bài)</h2>
+        <h2 style="margin:0 0 12px;font-size:18px;color:var(--ui-text-strong);">Bài viết Tự luận đã lưu (${savedEssays.length} bài)</h2>
         ${savedEssays
           .map((s) => {
             const dtStr = new Date(s.updatedAt).toLocaleString('vi-VN');
@@ -3429,7 +3429,7 @@
 
     const fullExamHtml = history.length
       ? `
-        <h2 style="margin:${savedEssays.length ? '24px' : '0'} 0 12px;font-size:18px;color:var(--navy-900);">Lịch sử Bài thi đã nộp (${history.length} lượt)</h2>
+        <h2 style="margin:${savedEssays.length ? '24px' : '0'} 0 12px;font-size:18px;color:var(--ui-text-strong);">Lịch sử Bài thi đã nộp (${history.length} lượt)</h2>
         ${history
           .map(({ h, origIdx }) => {
             const dt = new Date(h.completedAt);

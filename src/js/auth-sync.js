@@ -917,7 +917,7 @@
                   <td><strong>${esc(r.displayName)}</strong></td>
                   <td><code>${esc(r.sbd || '—')}</code></td>
                   <td>${esc(r.school || '—')}</td>
-                  <td><strong style="color:var(--emerald-700);">${Number(r.bestMcq).toFixed(2)}/70đ</strong></td>
+                  <td><strong class="ui-emerald-ink">${Number(r.bestMcq).toFixed(2)}/70đ</strong></td>
                   <td>${Number(r.avgMcq).toFixed(1)}đ • ${r.examCount} đề</td>
                 </tr>`
                 )
@@ -1707,7 +1707,7 @@
                         .map(
                           (ex) => `<div style="padding:8px 0;border-bottom:1px dashed var(--slate-200);font-size:13px;">
                             <div><strong>${esc(ex.examCode)}</strong> — ${Number(ex.mcqScore).toFixed(2)}/70đ (${ex.mcqCorrect}/${ex.mcqTotal}) • Tự luận: ${ex.essayWordCount} từ • <span class="time-hint">${new Date(ex.completedAt).toLocaleString('vi-VN')}</span></div>
-                            ${ex.essayText ? `<details style="margin-top:4px;"><summary style="cursor:pointer;color:var(--navy-700);font-weight:600;">Xem bài tự luận trong đề (${ex.essayWordCount} từ)</summary><div class="essay-submitted-text" style="margin-top:6px;max-height:180px;">${esc(ex.essayText)}</div></details>` : ''}
+                            ${ex.essayText ? `<details style="margin-top:4px;"><summary style="cursor:pointer;color:var(--ui-link-ink);font-weight:600;">Xem bài tự luận trong đề (${ex.essayWordCount} từ)</summary><div class="essay-submitted-text" style="margin-top:6px;max-height:180px;">${esc(ex.essayText)}</div></details>` : ''}
                           </div>`
                         )
                         .join('')
@@ -1723,7 +1723,7 @@
                         .map(
                           (es) => `<div style="padding:8px 0;border-bottom:1px dashed var(--slate-200);font-size:13px;">
                             <div><strong>${esc(es.title || `Đề tự luận #${(es.essayIdx || 0) + 1}`)}</strong> — ${es.wordCount || 0} từ • <span class="time-hint">${es.updatedAt ? new Date(es.updatedAt).toLocaleString('vi-VN') : ''}</span></div>
-                            ${es.text ? `<details style="margin-top:4px;"><summary style="cursor:pointer;color:var(--navy-700);font-weight:600;">Đọc nội dung bài viết</summary><div class="essay-submitted-text" style="margin-top:6px;max-height:180px;">${esc(es.text)}</div></details>` : ''}
+                            ${es.text ? `<details style="margin-top:4px;"><summary style="cursor:pointer;color:var(--ui-link-ink);font-weight:600;">Đọc nội dung bài viết</summary><div class="essay-submitted-text" style="margin-top:6px;max-height:180px;">${esc(es.text)}</div></details>` : ''}
                           </div>`
                         )
                         .join('')
