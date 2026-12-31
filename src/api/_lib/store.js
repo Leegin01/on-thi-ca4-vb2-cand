@@ -27,11 +27,12 @@ export const KEYS = {
 
 export const DEFAULT_CONFIG = {
   announcement:
-    'Hệ thống Ôn thi Tổ hợp CA4 — Chuẩn cấu trúc BCA 6/2026 đã mở đồng bộ tài khoản. Đăng nhập để lưu và đồng bộ bài làm giữa nhiều thiết bị.',
+    'Hệ thống Ôn thi Tổ hợp CA4 — Chuẩn cấu trúc BCA 6/2026 hỗ trợ đồng bộ trực tiếp bằng Tài khoản Google (Google Drive nhẹ hệ thống, không tốn tải máy chủ).',
   announcementType: 'info',
   allowRegistration: false,
   defaultStrictMode: true,
   maintenanceMode: false,
+  googleClientId: '',
   updatedAt: null,
   updatedBy: 'system'
 };
@@ -76,7 +77,10 @@ export async function ensureSeeded(redis) {
 export async function getSystemConfig(redis) {
   await ensureSeeded(redis);
   const cfg = await redis.get(KEYS.config);
-  return { ...DEFAULT_CONFIG, ...(cfg || {}) };
+  const envGoogleId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+  const merged = { ...DEFAULT_CONFIG, ...(cfg || {}) };
+  if (!merged.googleClientId && envGoogleId) merged.googleClientId = envGoogleId;
+  return merged;
 }
 
 export async function getCustomExams(redis) {

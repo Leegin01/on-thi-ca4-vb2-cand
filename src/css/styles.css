@@ -7785,3 +7785,121 @@ html[data-theme="dark"] .cs-blind-overlay {
     padding: 13px 14px;
   }
 }
+
+/* ==================== GOOGLE DRIVE LIGHTWEIGHT SYNC UI ==================== */
+.g-dot-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #1a73e8;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 11px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.btn-google-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #ffffff;
+  color: #1e293b;
+  border: 1.5px solid #cbd5e1;
+  font-weight: 600;
+}
+
+.btn-google-sync:hover {
+  background: #f8fafc;
+  border-color: #1a73e8;
+  color: #0c2340;
+}
+
+.account-nav-pill.is-google {
+  border-color: #10b981;
+}
+
+.account-role-tag.is-google-tag {
+  background: #047857;
+  color: #ffffff;
+}
+
+.gdrive-or-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ui-text-muted);
+}
+
+.gdrive-or-divider::before,
+.gdrive-or-divider::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--slate-200);
+}
+
+.gdrive-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--ui-card-inner, #f1f5f9);
+  border: 1px solid var(--slate-200);
+}
+
+.gdrive-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #1a73e8;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 19px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.gdrive-setup-details {
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  background: var(--ui-card-inner, #f8fafc);
+}
+
+.gdrive-setup-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--ui-text-strong);
+}
+
+html[data-theme="dark"] .btn-google-sync {
+  background: #162338;
+  color: #f1f5f9;
+  border-color: #3b537a;
+}
+
+html[data-theme="dark"] .btn-google-sync:hover {
+  background: #1e2f4a;
+  border-color: #60a5fa;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .gdrive-profile-card,
+html[data-theme="dark"] .gdrive-setup-details {
+  background: #0f1b2d;
+  border-color: #2b3f5e;
+}
+
+html[data-theme="dark"] .gdrive-or-divider::before,
+html[data-theme="dark"] .gdrive-or-divider::after {
+  background: #2b3f5e;
+}

@@ -773,8 +773,10 @@
       const res = await apiFetch('/api/bootstrap', { method: 'GET' });
       if (res && res.ok) {
         authState.systemConfig = res.config || null;
+        window.CA4_BOOTSTRAP_CONFIG = authState.systemConfig;
         authState.customExams = Array.isArray(res.customExams) ? res.customExams : [];
         authState.leaderboard = Array.isArray(res.leaderboard) ? res.leaderboard : [];
+        document.dispatchEvent(new CustomEvent('ca4:bootstrap-loaded', { detail: { config: authState.systemConfig } }));
         if (authState.systemConfig && typeof authState.systemConfig.defaultStrictMode === 'boolean') {
           const tog = $('strict-mode-toggle');
           if (tog && B().state.examPhase === 'idle') {
@@ -802,13 +804,19 @@
     }
 
     if (btn) {
+      const gs = window.CA4_GOOGLE_SYNC && window.CA4_GOOGLE_SYNC.getState ? window.CA4_GOOGLE_SYNC.getState() : null;
+      btn.classList.remove('is-google');
       if (authState.user) {
         const roleTag = isAdmin()
           ? '<span class="account-role-tag is-admin">ADMIN</span>'
           : '<span class="account-role-tag">THÍ SINH</span>';
         btn.innerHTML = `${isAdmin() ? '🛡' : '👤'} ${esc(authState.user.displayName || authState.user.username)} ${roleTag}`;
+      } else if (gs && gs.connected && gs.profile) {
+        btn.classList.add('is-google');
+        const shortName = String(gs.profile.name || gs.profile.email || 'Google').trim().split(/\s+/).slice(-1)[0];
+        btn.innerHTML = `<span class="g-dot-logo" aria-hidden="true">G</span> ${esc(shortName)} <span class="account-role-tag is-google-tag">DRIVE</span>`;
       } else {
-        btn.innerHTML = '👤 Đăng nhập / Đồng bộ';
+        btn.innerHTML = '<span class="g-dot-logo" aria-hidden="true">G</span> Đồng bộ Google';
       }
     }
     renderSyncStatusBar();
@@ -969,13 +977,52 @@
     if (!bar) return;
     const esc = B().escapeHtml;
     if (!authState.user) {
+      const gs = window.CA4_GOOGLE_SYNC && window.CA4_GOOGLE_SYNC.getState ? window.CA4_GOOGLE_SYNC.getState() : null;
+      if (gs && gs.connected && gs.profile) {
+        const dotCls =
+          gs.status === 'syncing'
+            ? 'is-syncing'
+            : gs.status === 'offline' || gs.status === 'error' || gs.status === 'needs_reconnect'
+            ? 'is-offline'
+            : '';
+        bar.classList.toggle('is-error', gs.status === 'error');
+        bar.classList.toggle('is-offline', gs.status === 'offline' || gs.status === 'needs_reconnect');
+        const lastStr = gs.lastSyncAt ? new Date(gs.lastSyncAt).toLocaleTimeString('vi-VN') : 'Chưa đồng bộ';
+        const statusTxt =
+          gs.status === 'syncing'
+            ? 'Đang đồng bộ Google Drive...'
+            : gs.status === 'needs_reconnect'
+            ? 'Cần làm mới quyền Google (1 chạm)'
+            : gs.status === 'offline'
+            ? 'Ngoại tuyến (lưu tạm cục bộ)'
+            : gs.status === 'error'
+            ? `Lỗi đồng bộ (${gs.lastError || 'thử lại'})`
+            : gs.dirty
+            ? 'Sẽ tự đẩy lên Google Drive...'
+            : `Đồng bộ Google Drive: ${lastStr}`;
+        bar.innerHTML = `
+          <div>
+            <span class="sync-dot ${dotCls}"></span>
+            <strong>${esc(gs.profile.name)}</strong> (${esc(gs.profile.email)}) •
+            <span class="badge badge-emerald" style="font-size:11px;">⚡ Nhẹ hệ thống</span> •
+            <strong>${esc(statusTxt)}</strong>
+          </div>
+          <div class="sync-bar-actions">
+            <button type="button" class="btn ${gs.status === 'needs_reconnect' || gs.status === 'error' ? 'btn-primary' : 'btn-outline'} btn-sm" id="btn-bar-google-sync-now">${gs.status === 'needs_reconnect' ? '🔗 Kết nối lại & Đồng bộ' : '🔄 Đồng bộ Google'}</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-bar-google-manage">⚙ Tài khoản Google</button>
+          </div>
+        `;
+        return;
+      }
+      bar.classList.remove('is-error', 'is-offline');
       bar.innerHTML = `
         <div>
           <span class="sync-dot is-offline"></span>
-          <strong>Chế độ Khách (Lưu cục bộ trên trình duyệt)</strong> — Đăng nhập tài khoản để đồng bộ bài làm giữa nhiều máy và nhận đề thi từ Quản trị viên.
+          <strong>Chế độ Khách (Lưu cục bộ)</strong> — Đồng bộ bằng <strong>Tài khoản Google</strong> (lưu trực tiếp Google Drive riêng, siêu nhẹ hệ thống).
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary btn-sm" id="btn-bar-login">🔐 Đăng nhập tài khoản</button>
+        <div class="sync-bar-actions">
+          <button type="button" class="btn btn-google-sync btn-sm" id="btn-bar-google-sync"><span class="g-dot-logo" aria-hidden="true">G</span> Đồng bộ bằng Google</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-bar-login">🔐 Tài khoản cũ</button>
         </div>
       `;
       return;
@@ -1032,6 +1079,10 @@
 
     const body = `
       <div style="display:grid;gap:12px;">
+        <button type="button" id="btn-modal-google-sync" class="btn btn-google-sync full-width" style="justify-content:center;padding:11px 14px;font-size:14.5px;">
+          <span class="g-dot-logo" aria-hidden="true">G</span> Đồng bộ bằng Tài khoản Google (Khuyên dùng • Nhẹ hệ thống)
+        </button>
+        <div class="gdrive-or-divider"><span>hoặc đăng nhập tài khoản hệ thống / Admin</span></div>
         <div class="form-field">
           <label for="auth-login-user">Tên đăng nhập</label>
           <input type="text" id="auth-login-user" placeholder="Nhập tên đăng nhập..." autocomplete="username" />
@@ -1042,7 +1093,7 @@
         </div>
         <div id="auth-error-box" class="hidden" style="color:var(--ui-crimson-ink);font-size:13px;font-weight:600;"></div>
         <div class="info-notice-box" style="margin:0;font-size:12.5px;">
-          Tài khoản thí sinh được cấp phát và quản lý tập trung bởi <strong>Quản trị viên (Admin)</strong>.
+          Tài khoản Google lưu trực tiếp vào <strong>Google Drive riêng của bạn</strong> (không nặng máy chủ). Tài khoản quản trị/cũ do Admin cấp phát.
         </div>
       </div>
     `;
@@ -1516,6 +1567,11 @@
                 </select>
               </div>
             </div>
+            <div class="form-field">
+              <label for="adm-cfg-google-cid">Google OAuth Client ID (bật Đồng bộ Google Drive cho toàn bộ thí sinh)</label>
+              <input type="text" id="adm-cfg-google-cid" value="${esc(cfg.googleClientId || '')}" placeholder="1234567890-abcdef.apps.googleusercontent.com" />
+              <small style="color:var(--ui-text-muted);font-size:12px;">Để trống nếu chưa cấu hình. Thí sinh vẫn có thể tự nhập Client ID cá nhân trong mục Đồng bộ Google.</small>
+            </div>
             <div class="info-notice-box" style="margin:0;font-size:13px;">
               <strong>Chính sách cấp tài khoản:</strong> Hệ thống đã khóa tự đăng ký. Tài khoản thí sinh mới chỉ được tạo trực tiếp từ tài khoản Quản trị viên (tab <em>Tài khoản &amp; Phân quyền</em>).
             </div>
@@ -1539,7 +1595,28 @@
   // ==================== EVENT BINDINGS ====================
   function bindAuthSyncEvents() {
     document.addEventListener('click', async (e) => {
-      if (e.target.closest('#btn-account-portal') || e.target.closest('#btn-bar-login') || e.target.closest('#btn-manage-sessions')) {
+      if (e.target.closest('#btn-bar-google-sync') || e.target.closest('#btn-modal-google-sync') || e.target.closest('#btn-bar-google-manage')) {
+        if (window.CA4_GOOGLE_SYNC) {
+          if (e.target.closest('#btn-modal-google-sync')) B().hideModal();
+          window.CA4_GOOGLE_SYNC.openModal();
+        }
+        return;
+      }
+      if (e.target.closest('#btn-bar-google-sync-now')) {
+        if (window.CA4_GOOGLE_SYNC) {
+          window.CA4_GOOGLE_SYNC.syncNow({ silent: false, interactive: true });
+        }
+        return;
+      }
+      if (e.target.closest('#btn-account-portal')) {
+        if (!authState.user && window.CA4_GOOGLE_SYNC && window.CA4_GOOGLE_SYNC.isConnected()) {
+          window.CA4_GOOGLE_SYNC.openModal();
+          return;
+        }
+        openAccountPortalModal();
+        return;
+      }
+      if (e.target.closest('#btn-bar-login') || e.target.closest('#btn-manage-sessions')) {
         openAccountPortalModal();
         return;
       }
@@ -1792,10 +1869,12 @@
               announcementType: $('adm-cfg-type').value,
               allowRegistration: false,
               defaultStrictMode: $('adm-cfg-strict').checked,
-              maintenanceMode: $('adm-cfg-maint').checked
+              maintenanceMode: $('adm-cfg-maint').checked,
+              googleClientId: $('adm-cfg-google-cid') ? $('adm-cfg-google-cid').value.trim() : undefined
             })
           });
           authState.systemConfig = res.config;
+          window.CA4_BOOTSTRAP_CONFIG = authState.systemConfig;
           renderAnnouncementBanner();
           B().showToast('Đã lưu & phát hành cấu hình hệ thống!');
           await loadAndRenderAdmin(true);
@@ -1895,14 +1974,32 @@
       }
     });
 
+    let lastLegacyPullAt = 0;
+    const throttledLegacyPull = () => {
+      if (!authState.token) return;
+      if (Date.now() - lastLegacyPullAt < 20000) return;
+      lastLegacyPullAt = Date.now();
+      pullCloudSync(true);
+    };
+
+    document.addEventListener('ca4:google-sync-changed', () => {
+      renderAuthUI();
+    });
+
+    document.addEventListener('ca4:data-synced', (e) => {
+      if (e.detail && e.detail.source === 'google-drive') {
+        refreshVisibleViews();
+      }
+    });
+
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && authState.token) {
-        pullCloudSync(true);
+        throttledLegacyPull();
       }
     });
 
     window.addEventListener('focus', () => {
-      if (authState.token) pullCloudSync(true);
+      if (authState.token) throttledLegacyPull();
     });
 
     const updateNetworkBanner = () => {
@@ -1960,7 +2057,7 @@
       if (document.visibilityState === 'visible' && navigator.onLine !== false && authState.token) {
         pullCloudSync(true);
       }
-    }, 15000);
+    }, 60000);
   }
 
   if (window.CA4_BRIDGE) {

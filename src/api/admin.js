@@ -269,6 +269,14 @@ export async function POST(request) {
 
     if (action === 'update_config') {
       const cur = await getSystemConfig(redis);
+      let nextGoogleClientId = cur.googleClientId || '';
+      if (body.googleClientId !== undefined) {
+        const cleaned = String(body.googleClientId || '').trim().slice(0, 200);
+        if (cleaned && !/^[a-zA-Z0-9._-]+\.apps\.googleusercontent\.com$/.test(cleaned)) {
+          return jsonResponse({ ok: false, error: 'Google OAuth Client ID phải có dạng "...apps.googleusercontent.com".' }, 400);
+        }
+        nextGoogleClientId = cleaned;
+      }
       const next = {
         ...cur,
         announcement: body.announcement !== undefined ? String(body.announcement).trim() : cur.announcement,
@@ -276,11 +284,12 @@ export async function POST(request) {
         allowRegistration: false,
         defaultStrictMode: body.defaultStrictMode !== undefined ? Boolean(body.defaultStrictMode) : cur.defaultStrictMode,
         maintenanceMode: body.maintenanceMode !== undefined ? Boolean(body.maintenanceMode) : cur.maintenanceMode,
+        googleClientId: nextGoogleClientId,
         updatedAt: new Date().toISOString(),
         updatedBy: actor
       };
       await redis.set(KEYS.config, next);
-      await appendAuditLog(redis, actor, 'UPDATE_CONFIG', 'system', `Thi chuẩn=${next.defaultStrictMode}, Bảo trì=${next.maintenanceMode}`);
+      await appendAuditLog(redis, actor, 'UPDATE_CONFIG', 'system', `Thi chuẩn=${next.defaultStrictMode}, Bảo trì=${next.maintenanceMode}, GoogleSync=${Boolean(next.googleClientId)}`);
       metric('ca4.admin.action', 1, { action: 'update_config' });
       return jsonResponse({ ok: true, config: next });
     }
