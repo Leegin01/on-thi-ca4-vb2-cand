@@ -1054,6 +1054,12 @@
         ? 'Đang chờ đồng bộ...'
         : `Tự động đồng bộ: ${lastStr}`;
 
+    const gsLogged = window.CA4_GOOGLE_SYNC && window.CA4_GOOGLE_SYNC.getState ? window.CA4_GOOGLE_SYNC.getState() : null;
+    const googleBarBtnHtml =
+      gsLogged && gsLogged.connected && gsLogged.profile
+        ? `<button type="button" class="btn btn-google-sync btn-sm" id="btn-bar-google-manage" title="${esc(gsLogged.profile.email)}"><span class="g-dot-logo" aria-hidden="true">G</span> Drive (${gsLogged.status === 'needs_reconnect' ? 'Kết nối lại' : 'Đã liên kết'})</button>`
+        : `<button type="button" class="btn btn-google-sync btn-sm" id="btn-bar-google-sync"><span class="g-dot-logo" aria-hidden="true">G</span> Đăng nhập Google</button>`;
+
     bar.innerHTML = `
       <div>
         <span class="sync-dot ${dotCls}"></span>
@@ -1063,6 +1069,7 @@
         Phiên thiết bị: <strong>${Math.max(1, activeSessCount)}</strong>
       </div>
       <div class="sync-bar-actions">
+        ${googleBarBtnHtml}
         <button type="button" class="btn ${authState.syncStatus === 'error' || authState.syncStatus === 'offline' ? 'btn-danger' : 'btn-outline'} btn-sm" id="btn-sync-now">${authState.syncStatus === 'error' || authState.syncStatus === 'offline' ? '🔁 Thử đồng bộ lại' : '🔄 Đồng bộ ngay'}</button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-manage-sessions">📱 Phiên &amp; Tài khoản</button>
         ${isAdmin() ? '<button type="button" class="btn btn-secondary btn-sm" data-view="admin">🛡 Mở trang Quản trị</button>' : ''}
@@ -1180,6 +1187,29 @@
           .join('')
       : '<p style="margin:0;font-size:13px;color:var(--ui-text-muted);">Chưa có phiên nào khác.</p>';
 
+    const gsPortal = window.CA4_GOOGLE_SYNC && window.CA4_GOOGLE_SYNC.getState ? window.CA4_GOOGLE_SYNC.getState() : null;
+    const googlePortalSectionHtml =
+      gsPortal && gsPortal.connected && gsPortal.profile
+        ? `<div class="essay-solution-section" style="margin:0;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div style="font-size:13px;">
+                <h4 style="margin:0 0 4px;">⚡ Đồng bộ Google Drive (Siêu nhẹ)</h4>
+                <div>Đã liên kết: <strong>${esc(gsPortal.profile.email)}</strong> ${gsPortal.status === 'needs_reconnect' ? '<span class="badge badge-gold">Cần làm mới quyền</span>' : '<span class="badge badge-emerald">Sẵn sàng</span>'}</div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-portal-google-now">${gsPortal.status === 'needs_reconnect' ? '🔗 Kết nối lại & Đồng bộ' : '🔄 Đồng bộ Google'}</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-portal-google-manage">⚙ Quản lý</button>
+              </div>
+            </div>
+          </div>`
+        : `<div class="essay-solution-section" style="margin:0;">
+            <h4 style="margin:0 0 6px;">⚡ Đồng bộ Google Drive (Siêu nhẹ hệ thống)</h4>
+            <p style="margin:0 0 10px;font-size:13px;color:var(--ui-text-secondary);">Đăng nhập Google để lưu và đồng bộ trực tiếp toàn bộ bài làm vào Google Drive cá nhân của bạn.</p>
+            <button type="button" class="btn btn-google-sync full-width" id="btn-portal-google-sync" style="justify-content:center;padding:10px 14px;">
+              <span class="g-dot-logo" aria-hidden="true">G</span> Đăng nhập &amp; Đồng bộ bằng Google
+            </button>
+          </div>`;
+
     const body = `
       <div style="display:grid;gap:14px;">
         <div class="essay-solution-section" style="margin:0;">
@@ -1191,6 +1221,8 @@
             <span class="badge ${isAdmin() ? 'badge-crimson' : 'badge-navy'}">${isAdmin() ? 'QUẢN TRỊ VIÊN (ADMIN)' : 'THÍ SINH (USER)'}</span>
           </div>
         </div>
+
+        ${googlePortalSectionHtml}
 
         <div class="essay-solution-section" style="margin:0;">
           <h4 style="margin:0 0 8px;">📱 Phiên làm việc đang đồng bộ</h4>
@@ -1595,15 +1627,24 @@
   // ==================== EVENT BINDINGS ====================
   function bindAuthSyncEvents() {
     document.addEventListener('click', async (e) => {
-      if (e.target.closest('#btn-bar-google-sync') || e.target.closest('#btn-modal-google-sync') || e.target.closest('#btn-bar-google-manage')) {
+      if (
+        e.target.closest('#btn-bar-google-sync') ||
+        e.target.closest('#btn-modal-google-sync') ||
+        e.target.closest('#btn-portal-google-sync') ||
+        e.target.closest('#btn-bar-google-manage') ||
+        e.target.closest('#btn-portal-google-manage')
+      ) {
         if (window.CA4_GOOGLE_SYNC) {
-          if (e.target.closest('#btn-modal-google-sync')) B().hideModal();
+          if (e.target.closest('#btn-modal-google-sync') || e.target.closest('#btn-portal-google-sync') || e.target.closest('#btn-portal-google-manage')) {
+            B().hideModal();
+          }
           window.CA4_GOOGLE_SYNC.openModal();
         }
         return;
       }
-      if (e.target.closest('#btn-bar-google-sync-now')) {
+      if (e.target.closest('#btn-bar-google-sync-now') || e.target.closest('#btn-portal-google-now')) {
         if (window.CA4_GOOGLE_SYNC) {
+          if (e.target.closest('#btn-portal-google-now')) B().hideModal();
           window.CA4_GOOGLE_SYNC.syncNow({ silent: false, interactive: true });
         }
         return;
