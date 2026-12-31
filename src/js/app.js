@@ -2442,7 +2442,7 @@
         <div>
           <span class="badge badge-gold">${escapeHtml(exam.code)}${exam.isDynamicSlot && exam.attemptCode ? ` • PHIÊN #${escapeHtml(exam.attemptCode)}` : ''} • ${isHistoryReview ? 'XEM LẠI LỊCH SỬ' : isPracticeMode ? 'HOÀN THÀNH LUYỆN TẬP' : 'ĐÃ NỘP BÀI'}</span>
           <h1 style="margin:10px 0 6px;font-size:24px;">${isMcqOnly ? 'Kết quả luyện Trắc nghiệm' : 'Kết quả bài thi Tổ hợp CA4'}</h1>
-          <p style="margin:0;color:#cbd5e1;font-size:14px;">
+          <p class="result-hero-sub">
             ${
               isMcqOnly
                 ? `Đúng <strong>${displayCorrect}/${displayTotal}</strong> câu trắc nghiệm (${accPct}%) • Hoàn thành lúc <strong>${escapeHtml(submittedTimeStr)}</strong>`

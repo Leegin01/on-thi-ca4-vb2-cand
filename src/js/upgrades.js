@@ -783,7 +783,7 @@
             <span>Flashcard &amp; Tự luận hôm nay</span>
             <span>${secondDone}/${goals.dailyEssayOrFc} điểm</span>
           </div>
-          <div class="daily-mini-bar"><div class="daily-mini-fill" style="width:${secPct}%;background:linear-gradient(90deg,#f59e0b,#059669);"></div></div>
+          <div class="daily-mini-bar"><div class="daily-mini-fill is-secondary" style="width:${secPct}%;"></div></div>
         </div>
       </div>
       <div class="daily-quick-links">
