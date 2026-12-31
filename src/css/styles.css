@@ -7525,3 +7525,197 @@ html[data-theme="dark"] .toast-item {
   opacity: 0.56;
   cursor: not-allowed;
 }
+
+/* ==================== v20261231-3: FAST-MEMORY CHEAT SHEET & FLASHCARD HINT ==================== */
+.fc-hint-pill {
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-left: 4px solid #d97706;
+  color: #78350f;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+html[data-theme="dark"] .fc-hint-pill {
+  background: #2b2110;
+  border-color: #b45309;
+  color: #fde68a;
+}
+
+.cs-toolbar {
+  display: grid;
+  gap: 10px;
+}
+
+.cs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.cs-card {
+  background: var(--white);
+  border: 1px solid var(--slate-200);
+  border-radius: 16px;
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 4px 16px rgba(12, 35, 64, 0.05);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.cs-card.is-mastered {
+  border-color: #10b981;
+  background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
+}
+
+.cs-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.cs-master-btn {
+  appearance: none;
+  border: 1px solid var(--slate-300);
+  background: var(--slate-50);
+  color: var(--slate-700);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.cs-master-btn.is-on {
+  background: #047857;
+  border-color: #047857;
+  color: #ffffff;
+}
+
+.cs-q {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.42;
+  color: var(--navy-900);
+}
+
+.cs-answer-wrap {
+  position: relative;
+  border-radius: 12px;
+  background: var(--slate-50);
+  border: 1px solid var(--slate-200);
+  padding: 11px 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.cs-a {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #065f46;
+}
+
+.cs-tip {
+  font-size: 12.6px;
+  line-height: 1.45;
+  color: #475569;
+}
+
+.cs-answer-wrap.is-blind {
+  cursor: pointer;
+  border-style: dashed;
+  border-color: #2563eb;
+  background: #eff6ff;
+  min-height: 68px;
+  align-items: center;
+}
+
+.cs-answer-wrap.is-blind .cs-a,
+.cs-answer-wrap.is-blind .cs-tip {
+  filter: blur(7px);
+  user-select: none;
+  pointer-events: none;
+}
+
+.cs-blind-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e3a8a;
+  background: rgba(239, 246, 255, 0.58);
+  border-radius: 11px;
+}
+
+html[data-theme="dark"] .cs-card {
+  background: #111b2e;
+  border-color: #24324a;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+html[data-theme="dark"] .cs-card.is-mastered {
+  background: linear-gradient(180deg, #111b2e 0%, #0d261f 100%);
+  border-color: #10b981;
+}
+
+html[data-theme="dark"] .cs-master-btn {
+  background: #172338;
+  border-color: #334a6e;
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .cs-master-btn.is-on {
+  background: #047857;
+  border-color: #10b981;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .cs-q {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .cs-answer-wrap {
+  background: #0c1627;
+  border-color: #263854;
+}
+
+html[data-theme="dark"] .cs-a {
+  color: #6ee7b7;
+}
+
+html[data-theme="dark"] .cs-tip {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .cs-answer-wrap.is-blind {
+  background: #10203a;
+  border-color: #60a5fa;
+}
+
+html[data-theme="dark"] .cs-blind-overlay {
+  color: #dbeafe;
+  background: rgba(16, 32, 58, 0.65);
+}
+
+@media (max-width: 600px) {
+  .cs-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cs-card {
+    padding: 13px 14px;
+  }
+}

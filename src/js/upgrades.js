@@ -56,6 +56,13 @@
     fcIdx: 0,
     fcFlipped: false,
     fcShowOptions: false,
+    fcShowHint: false,
+    fcAutoPlay: false,
+    // Fast-memory cheat sheet state
+    csCat: 'all',
+    csQuery: '',
+    csBlind: false,
+    csRevealed: {},
     // Search state
     searchQuery: '',
     searchTopic: 'all',
@@ -780,6 +787,7 @@
       <div class="daily-quick-links">
         <button type="button" class="btn btn-outline btn-sm" data-open-hub="mistakes">🔥 Câu sai (${mistakeCount})</button>
         <button type="button" class="btn btn-outline btn-sm" data-open-hub="flashcards">🃏 Flashcard</button>
+        <button type="button" class="btn btn-outline btn-sm" data-open-hub="cheatsheet">⚡ Mẹo nhớ</button>
         <button type="button" class="btn btn-outline btn-sm" data-open-hub="search">🔍 Tra cứu</button>
         <button type="button" class="btn btn-outline btn-sm" data-open-hub="analytics">📈 Phân tích</button>
         <button type="button" class="btn btn-outline btn-sm btn-gcal-strip" id="btn-open-calendar-reminder" title="Thêm nhắc nhở giờ học vào Lịch Google">📅 Nhắc học</button>
@@ -1621,12 +1629,20 @@
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--ui-text-muted);">
                   <div>${anchors.length ? 'Từ khóa neo: ' + anchors.map((a) => `<span class="memory-tag">${esc(a)}</span>`).join(' ') : 'Nhấn để xem đáp án &amp; giải thích pháp lý'}</div>
-                  ${
-                    q.type !== 'short'
-                      ? `<button type="button" id="btn-fc-toggle-opts" class="btn btn-outline btn-sm">${upState.fcShowOptions ? '🙈 Ẩn A/B/C/D' : '👁 Xem 4 phương án'}</button>`
-                      : ''
-                  }
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <button type="button" id="btn-fc-hint" class="btn btn-outline btn-sm">${upState.fcShowHint ? '🙈 Ẩn gợi ý' : '💡 Gợi ý'}</button>
+                    ${
+                      q.type !== 'short'
+                        ? `<button type="button" id="btn-fc-toggle-opts" class="btn btn-outline btn-sm">${upState.fcShowOptions ? '🙈 Ẩn A/B/C/D' : '👁 4 phương án'}</button>`
+                        : ''
+                    }
+                  </div>
                 </div>
+                ${
+                  upState.fcShowHint
+                    ? `<div class="fc-hint-pill">💡 <strong>Gợi ý nhớ nhanh:</strong> ${esc(buildFcHintText(q, coreAns, anchors))}</div>`
+                    : ''
+                }
               </div>
               <div class="flashcard-face is-back">
                 <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -1649,6 +1665,7 @@
               <button id="btn-fc-prev" class="btn btn-outline btn-sm">← Trước</button>
               <button id="btn-fc-flip" class="btn btn-outline btn-sm">🔄 Lật thẻ</button>
               <button id="btn-fc-speak" class="btn btn-outline btn-sm" title="Đọc câu hỏi &amp; đáp án bằng giọng nói">🔊 Đọc</button>
+              <button id="btn-fc-autoplay" class="btn ${upState.fcAutoPlay ? 'btn-danger' : 'btn-outline'} btn-sm" title="Tự động đọc câu hỏi → chờ 2.2s tự nhẩm → lật thẻ đọc đáp án → chuyển thẻ tiếp">${upState.fcAutoPlay ? '⏹ Dừng tự học' : '🎧 Tự học'}</button>
               <button id="btn-fc-next" class="btn btn-outline btn-sm">Sau →</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1674,6 +1691,7 @@
             <p style="margin:0;">${deckMetaText}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${dueCount > 0 ? `<button id="btn-fc-study-due" class="btn btn-primary btn-sm">⏰ Ôn ngay ${dueCount} thẻ đến hạn</button>` : ''}
             <button id="btn-fc-shuffle" class="btn btn-outline btn-sm">🔀 Trộn ngẫu nhiên</button>
             <button id="btn-fc-reset-order" class="btn btn-outline btn-sm" title="Khôi phục thứ tự chuẩn ban đầu">↺ Thứ tự chuẩn</button>
           </div>
@@ -2188,6 +2206,233 @@
     `;
   }
 
+  // ==================== FAST-MEMORY CHEAT SHEET & ACTIVE RECALL (v20261231-3) ====================
+  const STORAGE_CHEATSHEET_MASTERED_KEY = 'ca4_cheatsheet_mastered_v1';
+
+  const FAST_MEMORY_ITEMS = [
+    // --- Mốc số & Tuổi pháp lý ---
+    { id: 'n1', cat: 'numbers', tag: 'Hiến pháp Đ.27', q: 'Tuổi bầu cử / ứng cử ĐBQH, HĐND?', a: 'Đủ 18 tuổi bầu cử • Đủ 21 tuổi ứng cử', tip: 'Mẹo: 18 cầm phiếu – 21 tranh cử' },
+    { id: 'n2', cat: 'numbers', tag: 'Hiến pháp Đ.71, 87', q: 'Nhiệm kỳ Quốc hội, Chủ tịch nước, Chánh án TANDTC, Viện trưởng VKSNDTC?', a: '5 năm (theo nhiệm kỳ Quốc hội)', tip: 'Đồng bộ trọn chu kỳ 5 năm' },
+    { id: 'n3', cat: 'numbers', tag: 'BLHS Đ.12', q: 'Độ tuổi chịu trách nhiệm hình sự (TNHS)?', a: 'Đủ 16 tuổi: mọi tội • Đủ 14 đến dưới 16: tội rất/đặc biệt nghiêm trọng thuộc danh mục K2 Đ.12', tip: 'Nhớ: Trộm cắp 85tr (K2 Đ.173) = nghiêm trọng → 15t chưa chịu TNHS!' },
+    { id: 'n4', cat: 'numbers', tag: 'XLVPHC Đ.5', q: 'Độ tuổi bị xử phạt vi phạm hành chính?', a: 'Đủ 16 tuổi: mọi VPHC • Đủ 14 đến dưới 16: VPHC do cố ý', tip: 'Mức phạt tiền 14–18t ≤ 1/2 người lớn' },
+    { id: 'n5', cat: 'numbers', tag: 'NQ 202/2025/QH15', q: 'Số đơn vị hành chính cấp tỉnh sau sắp xếp 2025?', a: '34 đơn vị (28 tỉnh + 6 TP trực thuộc TW)', tip: '52 tỉnh cũ sáp nhập thành 23 mới + 11 giữ nguyên = 34' },
+    { id: 'n6', cat: 'numbers', tag: 'CQĐP 72/2025', q: 'Mô hình chính quyền địa phương từ 01/7/2025?', a: '2 cấp: Cấp tỉnh & Cấp xã (bỏ cấp huyện)', tip: 'Hiệu lực 01/7/2025 cùng NQ 203/2025/QH15' },
+    { id: 'n7', cat: 'numbers', tag: 'CAND & TAND 2025', q: 'Số cấp tổ chức của CAND (từ 01/3/2025) và TAND (từ 01/7/2025)?', a: 'Đều 3 cấp: CAND (Bộ – Tỉnh – Xã) • TAND (Tối cao – Tỉnh – Khu vực)', tip: '355 TAND khu vực thay TAND cấp huyện; bỏ TAND cấp cao' },
+    { id: 'n8', cat: 'numbers', tag: 'Chính phủ 2025', q: 'Cơ cấu Chính phủ sau tinh gọn đầu năm 2025?', a: '14 Bộ + 3 cơ quan ngang Bộ (= 17 đầu mối)', tip: 'Giảm từ 22 đầu mối xuống còn 17' },
+    { id: 'n9', cat: 'numbers', tag: 'VBQPPL 64/2025', q: 'Các điều luật vàng trong Luật Ban hành VBQPPL 64/2025/QH15?', a: 'Đ.4: Hệ thống VBQPPL • Đ.5: Nguyên tắc • Đ.53: 45 ngày • Đ.55: Hồi tố • Đ.58: Áp dụng', tip: 'Luật 2025 KHÔNG còn điều "hành vi bị nghiêm cấm" riêng!' },
+    { id: 'n10', cat: 'numbers', tag: 'Luật Cư trú 2020', q: 'Khi nào phải đăng ký tạm trú & thời hạn tối đa?', a: 'Ở ngoài xã thường trú ≥ 30 ngày • Tối đa 2 năm/lần', tip: 'Dưới 30 ngày chỉ thông báo lưu trú (Đ.30)' },
+    { id: 'n11', cat: 'numbers', tag: 'Luật Căn cước 2023', q: 'Các mốc tuổi bắt buộc cấp đổi Thẻ Căn cước?', a: 'Đủ 14 – 25 – 40 – 60 tuổi', tip: 'Cấp trước hạn 2 năm có giá trị suốt đời sau 60 tuổi' },
+    { id: 'n12', cat: 'numbers', tag: 'Luật XNC & TTATGT', q: 'Thời hạn hộ chiếu phổ thông & điểm GPLX mỗi năm?', a: 'Hộ chiếu: 10 năm (≥14t), 5 năm (<14t) • GPLX: 12 điểm/năm', tip: 'Hết 12 điểm chờ ≥ 6 tháng thi phục hồi' },
+    { id: 'n13', cat: 'numbers', tag: 'BLTTHS & Khiếu nại', q: 'Thời hạn kháng cáo HS sơ thẩm & khiếu nại lần đầu?', a: 'Kháng cáo HS: 15 ngày • Khiếu nại hành chính: 90 ngày', tip: 'Ngắn hạn Tòa (15) – dài hạn Hành chính (90)' },
+    { id: 'n14', cat: 'numbers', tag: 'NQ 27 & NQ 66', q: 'Số đặc trưng NQ 27-NQ/TW (2022) & yêu cầu NQ 66-NQ/TW (30/4/2025)?', a: 'NQ 27: 8 đặc trưng • NQ 66: 7 yêu cầu (DC-CB-ĐB-TN-CK-MB-KT)', tip: 'Dân chủ, công bằng, đồng bộ, thống nhất, công khai, minh bạch, khả thi' },
+    { id: 'n15', cat: 'numbers', tag: 'ĐH XIV', q: 'Mục tiêu 2030 và tầm nhìn 2045 của Việt Nam?', a: '2030: đang phát triển, thu nhập TB cao • 2045: phát triển, thu nhập cao', tip: '2030 = 100 năm Đảng • 2045 = 100 năm nước' },
+    { id: 'n16', cat: 'numbers', tag: 'BLDS Đ.292 & BMNN', q: 'Số biện pháp bảo đảm nghĩa vụ & số độ mật bí mật nhà nước?', a: 'BLDS: 9 biện pháp bảo đảm • BMNN: 3 độ mật (Tuyệt – Tối – Mật)', tip: '3 độ mật xếp từ cao xuống thấp' },
+    // --- Cặp khái niệm dễ nhầm ---
+    { id: 'c1', cat: 'compare', tag: 'Thực hiện PL', q: 'Tuân thủ vs Thi hành vs Sử dụng vs Áp dụng pháp luật?', a: 'Tuân = KHÔNG làm điều cấm • Thi = LÀM nghĩa vụ bắt buộc • Sử = QUYỀN tự chọn • Áp = Cơ quan có thẩm quyền ra quyết định cá biệt', tip: 'Mẹo: Không – Bắt – Chọn – Quyền lực' },
+    { id: 'c2', cat: 'compare', tag: 'Lỗi cố ý (BLHS Đ.10)', q: 'Cố ý trực tiếp vs Cố ý gián tiếp?', a: 'Trực tiếp: MONG MUỐN hậu quả xảy ra • Gián tiếp: không mong muốn nhưng CÓ Ý THỨC ĐỂ MẶC', tip: 'Bắn thẳng = trực tiếp • Giăng bẫy điện = gián tiếp' },
+    { id: 'c3', cat: 'compare', tag: 'Lỗi vô ý (BLHS Đ.11)', q: 'Vô ý vì quá tự tin vs Vô ý do cẩu thả?', a: 'Quá tự tin: THẤY TRƯỚC nhưng tin tránh được • Cẩu thả: KHÔNG THẤY TRƯỚC dù phải thấy trước', tip: 'Tài xế phóng nhanh (thấy) vs Y tá không đọc nhãn (quên)' },
+    { id: 'c4', cat: 'compare', tag: 'BLHS Đ.22 & 23', q: 'Phòng vệ chính đáng vs Tình thế cấp thiết?', a: 'PVCD: gây thiệt hại cho CHÍNH kẻ tấn công • TTCT: gây thiệt hại NHỎ HƠN cho bên thứ ba để cứu lợi ích lớn hơn', tip: 'PVCD đánh kẻ cướp • TTCT phá tường cứu cháy' },
+    { id: 'c5', cat: 'compare', tag: 'Hiến pháp Đ.70, 88', q: 'Đại xá vs Đặc xá?', a: 'Đại xá: Quốc hội quyết định (miễn TNHS/xóa án diện rộng) • Đặc xá: Chủ tịch nước quyết định (tha tù trước hạn cá biệt)', tip: 'Đại = Quốc hội (lớn) • Đặc = Chủ tịch nước' },
+    { id: 'c6', cat: 'compare', tag: 'Hiến pháp Đ.69, 94', q: 'Quốc hội vs Chính phủ?', a: 'Quốc hội: quyền lực NN cao nhất (lập hiến/lập pháp) • Chính phủ: hành chính NN cao nhất (hành pháp)', tip: 'Đừng nhầm chữ "quyền lực" với "hành chính"!' },
+    { id: 'c7', cat: 'compare', tag: 'CQĐP', q: 'HĐND vs UBND?', a: 'HĐND: cơ quan QUYỀN LỰC ở địa phương (dân bầu) • UBND: cơ quan CHẤP HÀNH & hành chính ở địa phương (HĐND bầu)', tip: 'Hội = quyền lực quyết nghị • Ủy = hành chính thực thi' },
+    { id: 'c8', cat: 'compare', tag: 'Chủ thể QHPL', q: 'Năng lực pháp luật vs Năng lực hành vi cá nhân?', a: 'NLPL: có TỪ KHI SINH RA đến khi chết • NLHV: tự mình thực hiện quyền/nghĩa vụ (đầy đủ từ đủ 18t)', tip: 'Trẻ sơ sinh có NLPL nhưng chưa có NLHV' },
+    { id: 'c9', cat: 'compare', tag: 'Hệ thống hóa PL', q: 'Tập hợp hóa vs Pháp điển hóa?', a: 'Tập hợp hóa: gom sắp xếp, KHÔNG đổi nội dung/hiệu lực • Pháp điển hóa: cơ quan NN tạo VB mới/Bộ pháp điển', tip: 'Sách tuyển tập = tập hợp • Bộ luật mới = pháp điển' },
+    { id: 'c10', cat: 'compare', tag: 'Cơ cấu PL', q: 'Quy phạm PL vs Điều luật?', a: 'QPPL = NỘI DUNG (tế bào) • Điều luật = HÌNH THỨC thể hiện (1 điều chứa nhiều QPPL hoặc ngược lại)', tip: 'Không bao giờ đồng nhất 1 điều = 1 QPPL' },
+    { id: 'c11', cat: 'compare', tag: 'Ý thức PL', q: 'Tâm lý PL vs Hệ tư tưởng PL?', a: 'Tâm lý PL: cảm xúc, thói quen, tự phát, chưa hệ thống • Hệ tư tưởng PL: học thuyết, khoa học, hệ thống sâu sắc', tip: 'Cảm tính (tâm lý) ↔ Lý tính (tư tưởng)' },
+    { id: 'c12', cat: 'compare', tag: 'Quyền hiến định', q: 'Khiếu nại vs Tố cáo?', a: 'Khiếu nại: bảo vệ quyền lợi CỦA CHÍNH MÌNH • Tố cáo: báo vi phạm vì lợi ích NN/cộng đồng/người khác', tip: 'Bị phạt sai → khiếu nại • Thấy tham nhũng → tố cáo' },
+    // --- Câu thần chú & Mẹo khoanh nhanh 3 giây ---
+    { id: 'm1', cat: 'mnemonics', tag: 'Mẹo 3 giây', q: 'Thứ tự ưu tiên nguồn trong tranh chấp dân sự (BLDS Đ.5, 6)?', a: 'Thỏa thuận → Pháp luật → Tập quán → Tương tự PL → Nguyên tắc cơ bản, Án lệ, Lẽ công bằng', tip: 'Thần chú: "Thỏa – Luật – Tập – Tương – Án/Lẽ"' },
+    { id: 'm2', cat: 'mnemonics', tag: 'Mẹo 3 giây', q: 'Thứ bậc VBQPPL & xử lý xung đột (Luật 64/2025 Đ.58)?', a: 'Hiến pháp > Luật/NQ QH > Pháp lệnh/NQ UBTVQH > Nghị định/NQ CP > Thông tư | Cùng cấp cùng cơ quan → dùng văn bản SAU', tip: 'Khác cấp → CAO hơn • Cùng cấp → BAN HÀNH SAU' },
+    { id: 'm3', cat: 'mnemonics', tag: 'Mẹo 3 giây', q: '3 yếu tố cấu thành Hình thức Nhà nước?', a: 'Hình thức chính thể + Hình thức cấu trúc + Chế độ chính trị', tip: 'Thần chú: "Thể – Trúc – Chế"' },
+    { id: 'm4', cat: 'mnemonics', tag: 'Mẹo 3 giây', q: '4 kiểu nhà nước lịch sử (Mác – Lênin)?', a: 'Chủ nô → Phong kiến → Tư sản → Xã hội chủ nghĩa', tip: 'Xã hội nguyên thủy CHƯA có nhà nước!' },
+    { id: 'm5', cat: 'mnemonics', tag: 'Mẹo 3 giây', q: '5 dấu hiệu đặc trưng của Nhà nước?', a: 'Quyền lực công đặc biệt • Lãnh thổ • Chủ quyền • Pháp luật • Thu thuế bắt buộc', tip: 'Thần chú: "Quyền – Thổ – Chủ – Luật – Thuế"' },
+    { id: 'm6', cat: 'mnemonics', tag: 'Mẹo 3 giây', q: 'Cấu thành 4 mặt của Vi phạm pháp luật?', a: 'Khách quan (hành vi, hậu quả, nhân quả) • Chủ quan (lỗi, động cơ, mục đích) • Chủ thể • Khách thể', tip: 'Lỗi nằm ở CHỦ QUAN — đừng nhầm sang khách quan!' },
+    { id: 'm7', cat: 'mnemonics', tag: 'Mẹo 3 giây', q: 'Loại trừ đáp án nhiễu kinh điển trong đề CA4?', a: 'Gặp từ cực đoan: "tam quyền phân lập", "phân chia đối trọng", "hoàn toàn tùy nghi", "công văn là VBQPPL" → THƯỜNG SAI', tip: 'VN là quyền lực THỐNG NHẤT (phân công, phối hợp, kiểm soát)' },
+    { id: 'm8', cat: 'mnemonics', tag: 'Mẹo 3 giây', q: 'Công thức tính Điểm xét tuyển VB2 CAND (CA4)?', a: 'ĐXT = (BTBCA × 3 / 10) + Điểm cộng (ưu tiên KV/ĐT + thưởng)', tip: 'BTBCA thang 100 = 30đ Tự luận (≥500 từ) + 70đ TN (60 câu)' }
+  ];
+
+  function getCheatMasteredMap() {
+    return readJsonStorage(STORAGE_CHEATSHEET_MASTERED_KEY, {}) || {};
+  }
+
+  function buildFcHintText(q, coreAns, anchors) {
+    if (q.type === 'short') {
+      const words = String(coreAns || '').trim().split(/\s+/).filter(Boolean);
+      const clue = words.length > 1
+        ? `Bắt đầu bằng "${words[0]}..." (gồm ${words.length} từ)`
+        : `Độ dài ${String(coreAns || '').length} ký tự, bắt đầu bằng "${String(coreAns || '').charAt(0)}"`;
+      return anchors.length ? `${clue} • Neo: ${anchors.slice(0, 2).join(', ')}` : clue;
+    }
+    if (anchors.length) return `Từ khóa neo: ${anchors.slice(0, 3).join(' • ')}`;
+    const txt = String(q.explanation || '').trim();
+    return txt ? txt.split(/[.;]/)[0].slice(0, 110) + '…' : 'Hãy nhớ lại khái niệm cốt lõi trước khi lật thẻ.';
+  }
+
+  function renderCheatSheetTab(stage) {
+    const esc = B().escapeHtml;
+    const masteredMap = getCheatMasteredMap();
+    const totalAll = FAST_MEMORY_ITEMS.length;
+    const masteredTotal = FAST_MEMORY_ITEMS.filter((it) => Boolean(masteredMap[it.id])).length;
+    const pct = totalAll ? Math.round((masteredTotal / totalAll) * 100) : 0;
+
+    const qNorm = B().stripVietnameseAccents((upState.csQuery || '').trim().toLowerCase());
+    const filtered = FAST_MEMORY_ITEMS.filter((it) => {
+      if (upState.csCat === 'unlearned' && masteredMap[it.id]) return false;
+      if (upState.csCat !== 'all' && upState.csCat !== 'unlearned' && it.cat !== upState.csCat) return false;
+      if (!qNorm) return true;
+      return B().stripVietnameseAccents(`${it.tag} ${it.q} ${it.a} ${it.tip}`.toLowerCase()).includes(qNorm);
+    });
+
+    const catCounts = {
+      all: totalAll,
+      numbers: FAST_MEMORY_ITEMS.filter((i) => i.cat === 'numbers').length,
+      compare: FAST_MEMORY_ITEMS.filter((i) => i.cat === 'compare').length,
+      mnemonics: FAST_MEMORY_ITEMS.filter((i) => i.cat === 'mnemonics').length,
+      unlearned: totalAll - masteredTotal
+    };
+
+    const cardsHtml = filtered.length
+      ? filtered
+          .map((it) => {
+            const isMastered = Boolean(masteredMap[it.id]);
+            const isMasked = upState.csBlind && !upState.csRevealed[it.id];
+            return `
+              <article class="cs-card ${isMastered ? 'is-mastered' : ''}">
+                <div class="cs-card-head">
+                  <span class="badge ${it.cat === 'numbers' ? 'badge-gold' : it.cat === 'compare' ? 'badge-navy' : 'badge-crimson'}">${esc(it.tag)}</span>
+                  <button type="button" class="cs-master-btn ${isMastered ? 'is-on' : ''}" data-cs-toggle-master="${esc(it.id)}" aria-label="Đánh dấu đã thuộc">${isMastered ? '✓ Đã thuộc' : '○ Đánh dấu'}</button>
+                </div>
+                <h3 class="cs-q">${esc(it.q)}</h3>
+                <div class="cs-answer-wrap ${isMasked ? 'is-blind' : ''}" data-cs-reveal="${esc(it.id)}" role="button" tabindex="0" title="${isMasked ? 'Chạm để mở đáp án' : ''}">
+                  <div class="cs-a">${esc(it.a)}</div>
+                  <div class="cs-tip">💡 ${esc(it.tip)}</div>
+                  ${isMasked ? '<span class="cs-blind-overlay">👁 Chạm để kiểm tra trí nhớ</span>' : ''}
+                </div>
+              </article>
+            `;
+          })
+          .join('')
+      : `<div class="panel" style="grid-column:1/-1;text-align:center;">Không có mẹo nhớ nào khớp bộ lọc.</div>`;
+
+    stage.innerHTML = `
+      <div class="panel" style="margin-bottom:16px;">
+        <div class="section-heading" style="margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0 0 4px;">⚡ Bảng Mẹo Nhớ Thần Tốc &amp; Tự Kiểm Tra (Active Recall)</h2>
+            <p style="margin:0;">Tổng hợp cô đọng <strong>${totalAll} kiến thức vàng</strong> hay ra nhất trong đề CA4 • Đã thuộc: <strong>${masteredTotal}/${totalAll}</strong> (${pct}%).</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="btn-cs-blind-toggle" class="btn ${upState.csBlind ? 'btn-primary' : 'btn-outline'} btn-sm">${upState.csBlind ? '👁 Hiện lại tất cả đáp án' : '🙈 Che đáp án (Tự nhẩm)'}</button>
+            <button type="button" id="btn-cs-quick-drill" class="btn btn-secondary btn-sm">⚡ Test nhanh 10 câu mốc số</button>
+          </div>
+        </div>
+        <div class="cs-toolbar">
+          <input type="search" id="cs-search-input" class="exam-search-input" value="${esc(upState.csQuery)}" placeholder="Tìm nhanh: tuổi, 34 tỉnh, 45 ngày, lỗi, đại xá, NQ 66..." />
+          <div class="mcq-filter-tabs" style="margin:0;">
+            <button class="filter-tab ${upState.csCat === 'all' ? 'active' : ''}" data-cs-cat="all">Tất cả (${catCounts.all})</button>
+            <button class="filter-tab ${upState.csCat === 'numbers' ? 'active' : ''}" data-cs-cat="numbers">🔢 Mốc số (${catCounts.numbers})</button>
+            <button class="filter-tab ${upState.csCat === 'compare' ? 'active' : ''}" data-cs-cat="compare">⚖ So sánh dễ nhầm (${catCounts.compare})</button>
+            <button class="filter-tab ${upState.csCat === 'mnemonics' ? 'active' : ''}" data-cs-cat="mnemonics">🧠 Thần chú (${catCounts.mnemonics})</button>
+            <button class="filter-tab ${upState.csCat === 'unlearned' ? 'active' : ''}" data-cs-cat="unlearned">Chưa thuộc (${catCounts.unlearned})</button>
+          </div>
+        </div>
+        <div class="fc-progress-wrap" style="margin-top:10px;" title="Tiến độ thuộc lòng (${pct}%)">
+          <div class="fc-progress-fill" style="width:${pct}%;"></div>
+        </div>
+      </div>
+      <div class="cs-grid">${cardsHtml}</div>
+    `;
+
+    const sInp = $('cs-search-input');
+    if (sInp) {
+      let csTimer = null;
+      sInp.addEventListener('input', () => {
+        clearTimeout(csTimer);
+        csTimer = setTimeout(() => {
+          upState.csQuery = sInp.value;
+          const pos = sInp.selectionStart || sInp.value.length;
+          renderCheatSheetTab(stage);
+          const nextInp = $('cs-search-input');
+          if (nextInp) {
+            nextInp.focus();
+            try { nextInp.setSelectionRange(pos, pos); } catch (e) {}
+          }
+        }, 120);
+      });
+    }
+  }
+
+  let fcAutoPlayTimer = null;
+  function stopFcAutoPlay() {
+    upState.fcAutoPlay = false;
+    if (fcAutoPlayTimer) {
+      clearTimeout(fcAutoPlayTimer);
+      fcAutoPlayTimer = null;
+    }
+    const btn = $('btn-fc-autoplay');
+    if (btn) {
+      btn.textContent = '🎧 Tự học';
+      btn.classList.remove('btn-danger');
+      btn.classList.add('btn-outline');
+    }
+  }
+
+  function runFcAutoPlayStep() {
+    if (!upState.fcAutoPlay) return;
+    if (B().state.currentView !== 'smart-hub' || upState.hubTab !== 'flashcards') {
+      stopFcAutoPlay();
+      return;
+    }
+    const { filtered } = getFilteredFlashcardItems();
+    if (!filtered.length) {
+      stopFcAutoPlay();
+      return;
+    }
+    if (upState.fcIdx >= filtered.length) upState.fcIdx = 0;
+    const q = filtered[upState.fcIdx];
+    upState.fcFlipped = false;
+    const cardEl = $('fc-card-el');
+    if (cardEl) cardEl.classList.remove('is-flipped');
+
+    // Step 1: speak Question
+    startVietnameseSpeech(buildQuestionSpeechText(q, 'question'), 'Đang tự học — Câu hỏi ' + (upState.fcIdx + 1));
+    const waitForSpeechDone = (cb) => {
+      const poll = () => {
+        if (!upState.fcAutoPlay) return;
+        if (!ttsState.active) {
+          fcAutoPlayTimer = setTimeout(cb, 2200);
+          return;
+        }
+        fcAutoPlayTimer = setTimeout(poll, 350);
+      };
+      fcAutoPlayTimer = setTimeout(poll, 500);
+    };
+    waitForSpeechDone(() => {
+      if (!upState.fcAutoPlay) return;
+      // Step 2: flip card & speak Answer
+      upState.fcFlipped = true;
+      const el = $('fc-card-el');
+      if (el) el.classList.add('is-flipped');
+      startVietnameseSpeech(buildQuestionSpeechText(q, 'answer'), 'Đáp án — Thẻ ' + (upState.fcIdx + 1));
+      const waitAns = () => {
+        if (!upState.fcAutoPlay) return;
+        if (!ttsState.active) {
+          fcAutoPlayTimer = setTimeout(() => {
+            if (!upState.fcAutoPlay) return;
+            upState.fcIdx = (upState.fcIdx + 1) % filtered.length;
+            upState.fcFlipped = false;
+            upState.fcShowHint = false;
+            renderSmartHub();
+            runFcAutoPlayStep();
+          }, 1100);
+          return;
+        }
+        fcAutoPlayTimer = setTimeout(waitAns, 350);
+      };
+      fcAutoPlayTimer = setTimeout(waitAns, 500);
+    });
+  }
+
   function renderSmartHub() {
     const tabs = document.querySelectorAll('#smart-hub-tabs [data-hub-tab]');
     tabs.forEach((t) => t.classList.toggle('active', t.dataset.hubTab === upState.hubTab));
@@ -2195,8 +2440,11 @@
     const stage = $('smart-hub-stage');
     if (!stage) return;
 
+    if (upState.hubTab !== 'flashcards' && upState.fcAutoPlay) stopFcAutoPlay();
+
     if (upState.hubTab === 'mistakes') renderMistakeBankTab(stage);
     else if (upState.hubTab === 'flashcards') renderFlashcardTab(stage);
+    else if (upState.hubTab === 'cheatsheet') renderCheatSheetTab(stage);
     else if (upState.hubTab === 'search') renderSearchTab(stage);
     else if (upState.hubTab === 'analytics') renderAnalyticsTab(stage);
   }
@@ -3900,8 +4148,91 @@
         return;
       }
 
+      if (e.target.closest('#btn-fc-hint')) {
+        upState.fcShowHint = !upState.fcShowHint;
+        renderSmartHub();
+        return;
+      }
+
+      if (e.target.closest('#btn-fc-autoplay')) {
+        if (upState.fcAutoPlay) {
+          stopFcAutoPlay();
+          stopVietnameseSpeech();
+          B().showToast('Đã dừng chế độ Tự học bằng giọng nói.');
+        } else {
+          upState.fcAutoPlay = true;
+          renderSmartHub();
+          B().showToast('🎧 Bật chế độ Tự học: Đọc câu hỏi → 2.2s tự nhẩm → Lật đáp án → Chuyển thẻ!');
+          runFcAutoPlayStep();
+        }
+        return;
+      }
+
+      if (e.target.closest('#btn-fc-study-due')) {
+        upState.fcFilter = 'due';
+        upState.fcIdx = 0;
+        upState.fcFlipped = false;
+        upState.fcShowHint = false;
+        renderSmartHub();
+        return;
+      }
+
+      const csCatBtn = e.target.closest('[data-cs-cat]');
+      if (csCatBtn) {
+        upState.csCat = csCatBtn.dataset.csCat || 'all';
+        renderCheatSheetTab($('smart-hub-stage'));
+        return;
+      }
+
+      if (e.target.closest('#btn-cs-blind-toggle')) {
+        upState.csBlind = !upState.csBlind;
+        upState.csRevealed = {};
+        renderCheatSheetTab($('smart-hub-stage'));
+        return;
+      }
+
+      const csRevealEl = e.target.closest('[data-cs-reveal]');
+      if (csRevealEl && upState.csBlind) {
+        const id = csRevealEl.dataset.csReveal;
+        upState.csRevealed[id] = !upState.csRevealed[id];
+        renderCheatSheetTab($('smart-hub-stage'));
+        return;
+      }
+
+      const csMasterBtn = e.target.closest('[data-cs-toggle-master]');
+      if (csMasterBtn) {
+        const id = csMasterBtn.dataset.csToggleMaster;
+        const m = Object.assign({}, getCheatMasteredMap());
+        if (m[id]) delete m[id];
+        else m[id] = Date.now();
+        writeJsonStorage(STORAGE_CHEATSHEET_MASTERED_KEY, m);
+        recordDailyActivity('flashcard', m[id] ? 1 : 0);
+        renderCheatSheetTab($('smart-hub-stage'));
+        return;
+      }
+
+      if (e.target.closest('#btn-cs-quick-drill')) {
+        const bank = window.CA4_MASTER_BANK || {};
+        const numShorts = (bank.shortPool || []).filter((q) => /\d|bao nhiêu|thời hạn|tuổi|nhiệm kỳ|tỉnh|bộ|cấp|điều|nghị quyết/i.test(q.prompt || ''));
+        const pool = numShorts.length >= 10 ? numShorts : (bank.shortPool || []);
+        const pick = pool.slice().sort(() => Math.random() - 0.5).slice(0, 10).map((q, idx) => Object.assign({}, q, { id: idx + 1, type: 'short' }));
+        if (!pick.length) return;
+        B().startExam({
+          id: 'quick-memory-10-' + Date.now(),
+          code: 'NHỚ NHANH (10 câu mốc số)',
+          title: 'Kiểm tra thần tốc 10 câu mốc số & pháp luật',
+          mcqOnly: true,
+          isQuickExam: true,
+          mcqMinutes: 8,
+          mcqMaxScore: 70,
+          essay: { title: 'Test nhanh mốc số', minWords: 500 },
+          questions: pick
+        });
+        return;
+      }
+
       if (e.target.closest('#fc-card-el') || e.target.closest('#btn-fc-flip')) {
-        if (e.target.closest('[data-star-q]') || e.target.closest('#btn-fc-toggle-opts')) return;
+        if (e.target.closest('[data-star-q]') || e.target.closest('#btn-fc-toggle-opts') || e.target.closest('#btn-fc-hint')) return;
         upState.fcFlipped = !upState.fcFlipped;
         const cardEl = $('fc-card-el');
         if (cardEl) cardEl.classList.toggle('is-flipped', upState.fcFlipped);
@@ -4881,7 +5212,8 @@
         { icon: '⚖️', label: 'Ôn Trắc nghiệm — 3 Dạng thức (48 / 2×3 / 6)', sub: '5.038 câu duy nhất, 0% trùng lặp', act: 'view:topic-practice' },
         { icon: '✍️', label: 'Kho 800 đề Tự luận', sub: 'Đếm từ thời gian thực & bài văn mẫu', act: 'view:essay-bank' },
         { icon: '🔥', label: 'Kho câu hay sai', sub: `${getMistakeStats().unresolvedCount} câu chưa khắc phục`, act: 'hub:mistakes' },
-        { icon: '🃏', label: 'Flashcard ghi nhớ (Spaced Repetition)', sub: '1.000 câu BCA & bộ ĐH Luật HN', act: 'hub:flashcards' },
+        { icon: '🃏', label: 'Flashcard ghi nhớ (Spaced Repetition)', sub: '1.000 câu BCA • có Gợi ý & Tự học bằng giọng nói', act: 'hub:flashcards' },
+        { icon: '⚡', label: 'Bảng Mẹo nhớ thần tốc & Che đáp án', sub: '36 mốc số, cặp dễ nhầm & câu thần chú', act: 'hub:cheatsheet' },
         { icon: '🔍', label: 'Tra cứu nhanh 5.038 câu hỏi', sub: 'Tìm theo từ khóa, số hiệu điều luật', act: 'hub:search' },
         { icon: '📈', label: 'Phân tích năng lực & Biểu đồ', sub: 'Dự báo ĐXT, tỷ lệ đúng & tiến độ', act: 'hub:analytics' },
         { icon: '📊', label: 'Lịch sử bài thi & Tự luận đã lưu', sub: 'Đồng bộ đa thiết bị', act: 'view:history' },
@@ -5027,7 +5359,22 @@
       }
     };
 
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && upState.fcAutoPlay) {
+        stopFcAutoPlay();
+        stopVietnameseSpeech();
+      }
+    });
+
     document.addEventListener('keydown', (ev) => {
+      if ((ev.key === 'Enter' || ev.key === ' ') && upState.csBlind && ev.target && ev.target.closest && ev.target.closest('[data-cs-reveal]')) {
+        ev.preventDefault();
+        const el = ev.target.closest('[data-cs-reveal]');
+        const id = el.dataset.csReveal;
+        upState.csRevealed[id] = !upState.csRevealed[id];
+        renderCheatSheetTab($('smart-hub-stage'));
+        return;
+      }
       if ((ev.metaKey || ev.ctrlKey) && String(ev.key).toLowerCase() === 'k') {
         ev.preventDefault();
         if ($('spotlight-search-inp')) B().hideModal();
