@@ -145,8 +145,13 @@
   }
 
   // ==================== LAZY LOAD GOOGLE IDENTITY SERVICES ====================
+  function isGisReady() {
+    return Boolean(window.google && window.google.accounts && window.google.accounts.oauth2);
+  }
+
   function ensureGisLoaded() {
-    if (gState.gisLoaded && window.google && window.google.accounts && window.google.accounts.oauth2) {
+    if (isGisReady()) {
+      gState.gisLoaded = true;
       return Promise.resolve();
     }
     if (gState.gisLoading) return gState.gisLoading;
@@ -157,7 +162,10 @@
           gState.gisLoaded = true;
           resolve();
         });
-        existing.addEventListener('error', () => reject(new Error('Không thể tải Google Identity Services.')));
+        existing.addEventListener('error', () => {
+          gState.gisLoading = null;
+          reject(new Error('Không thể tải Google Identity Services (có thể bị chặn bởi trình chặn quảng cáo hoặc mạng).'));
+        });
         return;
       }
       const script = document.createElement('script');
@@ -170,47 +178,64 @@
       };
       script.onerror = () => {
         gState.gisLoading = null;
-        reject(new Error('Không thể tải SDK Google (kiểm tra kết nối mạng).'));
+        reject(new Error('Không thể tải SDK Google (kiểm tra mạng hoặc trình chặn quảng cáo).'));
       };
       document.head.appendChild(script);
     });
     return gState.gisLoading;
   }
 
-  async function requestAccessToken(promptMode) {
+  function triggerTokenPopup(clientId, promptMode, resolve, reject) {
+    try {
+      const callback = (resp) => {
+        if (!resp || resp.error) {
+          const msg = (resp && (resp.error_description || resp.error)) || 'Đã hủy đăng nhập Google.';
+          reject(new Error(msg));
+          return;
+        }
+        gState.accessToken = resp.access_token;
+        const expiresIn = Number(resp.expires_in) || 3500;
+        gState.tokenExpiresAt = Date.now() + expiresIn * 1000;
+        resolve(resp.access_token);
+      };
+      if (!gState.tokenClient || gState.tokenClientForId !== clientId) {
+        gState.tokenClient = window.google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: SCOPES,
+          callback,
+          error_callback: (err) => {
+            const errType = (err && err.type) || '';
+            const friendly =
+              errType === 'popup_closed'
+                ? 'Bạn đã đóng cửa sổ đăng nhập Google.'
+                : errType === 'popup_failed_to_open'
+                ? 'Trình duyệt đã chặn cửa sổ bật lên (popup). Vui lòng cho phép popup cho trang này rồi bấm lại.'
+                : (err && err.message) || 'Không thể mở cửa sổ đăng nhập Google.';
+            reject(new Error(friendly));
+          }
+        });
+        gState.tokenClientForId = clientId;
+      } else {
+        gState.tokenClient.callback = callback;
+      }
+      gState.tokenClient.requestAccessToken({ prompt: promptMode !== undefined ? promptMode : '' });
+    } catch (err) {
+      reject(err);
+    }
+  }
+
+  function requestAccessToken(promptMode) {
     const clientId = getClientId();
     if (!clientId) {
-      throw new Error('MISSING_CLIENT_ID');
+      return Promise.reject(new Error('MISSING_CLIENT_ID'));
     }
-    await ensureGisLoaded();
-    return new Promise((resolve, reject) => {
-      try {
-        const callback = (resp) => {
-          if (!resp || resp.error) {
-            const msg = (resp && (resp.error_description || resp.error)) || 'Đã hủy đăng nhập Google.';
-            reject(new Error(msg));
-            return;
-          }
-          gState.accessToken = resp.access_token;
-          const expiresIn = Number(resp.expires_in) || 3500;
-          gState.tokenExpiresAt = Date.now() + expiresIn * 1000;
-          resolve(resp.access_token);
-        };
-        if (!gState.tokenClient || gState.tokenClientForId !== clientId) {
-          gState.tokenClient = window.google.accounts.oauth2.initTokenClient({
-            client_id: clientId,
-            scope: SCOPES,
-            callback
-          });
-          gState.tokenClientForId = clientId;
-        } else {
-          gState.tokenClient.callback = callback;
-        }
-        gState.tokenClient.requestAccessToken({ prompt: promptMode !== undefined ? promptMode : '' });
-      } catch (err) {
-        reject(err);
-      }
-    });
+    // Call synchronously inside click gesture whenever SDK is already loaded (prevents Safari/iOS popup block!)
+    if (isGisReady()) {
+      return new Promise((resolve, reject) => triggerTokenPopup(clientId, promptMode, resolve, reject));
+    }
+    return ensureGisLoaded().then(
+      () => new Promise((resolve, reject) => triggerTokenPopup(clientId, promptMode, resolve, reject))
+    );
   }
 
   async function fetchGoogleProfile(token) {
@@ -707,32 +732,34 @@
     }
   }
 
-  async function connect() {
+  function connect() {
     if (!getClientId()) {
       openModal();
-      return false;
+      return Promise.resolve(false);
     }
-    try {
-      gState.status = 'syncing';
-      notifyUi();
-      const token = await requestAccessToken('select_account');
-      const profile = await fetchGoogleProfile(token);
-      gState.profile = profile;
-      writeLS(STORAGE_PROFILE_KEY, profile);
-      notifyUi();
-      await syncNow({ silent: false, interactive: false });
-      return true;
-    } catch (err) {
-      gState.status = isConnected() ? 'needs_reconnect' : 'idle';
-      gState.lastError = (err && err.message) || '';
-      notifyUi();
-      if (err && err.message === 'MISSING_CLIENT_ID') {
-        openModal();
-      } else if (B()) {
-        B().showToast('Đăng nhập Google chưa hoàn tất: ' + (err.message || ''));
-      }
-      return false;
-    }
+    gState.status = 'syncing';
+    notifyUi();
+    // Initiate requestAccessToken immediately in the click gesture before any await!
+    return requestAccessToken('select_account')
+      .then(async (token) => {
+        const profile = await fetchGoogleProfile(token);
+        gState.profile = profile;
+        writeLS(STORAGE_PROFILE_KEY, profile);
+        notifyUi();
+        await syncNow({ silent: false, interactive: false });
+        return true;
+      })
+      .catch((err) => {
+        gState.status = isConnected() ? 'needs_reconnect' : 'idle';
+        gState.lastError = (err && err.message) || '';
+        notifyUi();
+        if (err && err.message === 'MISSING_CLIENT_ID') {
+          openModal();
+        } else if (B()) {
+          B().showToast('Đăng nhập Google chưa hoàn tất: ' + (err.message || ''));
+        }
+        return false;
+      });
   }
 
   function disconnect() {
@@ -776,6 +803,10 @@
   // ==================== MODAL UI (CONNECT / CONFIG / STATUS) ====================
   function openModal() {
     if (!B()) return;
+    // Preload Google Identity Services SDK silently while user reads modal so the click opens popup synchronously!
+    if (getClientId() && navigator.onLine !== false) {
+      ensureGisLoaded().catch(() => {});
+    }
     const esc = B().escapeHtml;
     const cid = getClientId();
     const serverCid = Boolean(window.CA4_BOOTSTRAP_CONFIG && window.CA4_BOOTSTRAP_CONFIG.googleClientId);
@@ -877,7 +908,7 @@
         label: 'G Đăng nhập & Đồng bộ Google',
         className: 'btn btn-primary',
         keepOpen: true,
-        onClick: async () => {
+        onClick: () => {
           const inp = $('gdrive-cid-input');
           if (inp && inp.value.trim()) {
             const saved = saveLocalClientId(inp.value);
@@ -893,7 +924,7 @@
             return;
           }
           B().hideModal();
-          await connect();
+          connect();
         }
       }
     ]);
