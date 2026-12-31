@@ -1,6 +1,7 @@
 (function () {
   'use strict';
 
+  const DEFAULT_GOOGLE_CLIENT_ID = '372143247418-8bt1ave5orm4vecldgsu6k25pup05sak.apps.googleusercontent.com';
   const STORAGE_CLIENT_ID_KEY = 'ca4_google_client_id_v1';
   const STORAGE_PROFILE_KEY = 'ca4_google_profile_v1';
   const STORAGE_FILE_ID_KEY = 'ca4_gdrive_file_id_v1';
@@ -76,10 +77,12 @@
       return String(serverCfg.googleClientId).trim();
     }
     try {
-      return String(localStorage.getItem(STORAGE_CLIENT_ID_KEY) || '').trim();
+      const localCid = String(localStorage.getItem(STORAGE_CLIENT_ID_KEY) || '').trim();
+      if (localCid) return localCid;
     } catch {
-      return '';
+      // Ignore
     }
+    return DEFAULT_GOOGLE_CLIENT_ID;
   }
 
   function saveLocalClientId(raw) {
@@ -809,7 +812,9 @@
     }
     const esc = B().escapeHtml;
     const cid = getClientId();
-    const serverCid = Boolean(window.CA4_BOOTSTRAP_CONFIG && window.CA4_BOOTSTRAP_CONFIG.googleClientId);
+    const serverCid = Boolean(
+      (window.CA4_BOOTSTRAP_CONFIG && window.CA4_BOOTSTRAP_CONFIG.googleClientId) || cid === DEFAULT_GOOGLE_CLIENT_ID
+    );
     const origin = window.location.origin;
 
     if (isConnected()) {
