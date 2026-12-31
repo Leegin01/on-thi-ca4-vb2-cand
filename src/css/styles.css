@@ -4676,6 +4676,10 @@ html[data-theme="dark"] .form-field select:focus {
     bottom: calc(82px + env(safe-area-inset-bottom, 0px));
   }
 
+  body:not(.in-exam-mode) .sw-update-banner {
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
   .mbn-item {
     position: relative;
     flex: 1 1 0;

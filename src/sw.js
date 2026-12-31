@@ -1,21 +1,21 @@
-const CACHE_NAME = 'ca4-vb2-cache-v20261231-3';
+const CACHE_NAME = 'ca4-vb2-cache-v20261231-4';
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './css/styles.css?v=20261231-3',
+  './css/styles.css?v=20261231-4',
   './data/ca4_bank.bundle.js',
-  './data/hlu_5chapters_extra.js?v=20261231-3',
-  './data/docs_2025_2026_extra.js?v=20261231-3',
-  './data/hlu_ch4_expand.js?v=20261231-3',
-  './data/docs_2025_expand.js?v=20261231-3',
-  './data/mod1_expand_520.js?v=20261231-3',
-  './data/count_short_expand.js?v=20261231-3',
-  './data/groups_expand_1000.js?v=20261231-3',
-  './data/essays_expand_800.js?v=20261231-3',
-  './data/exams.js?v=20261231-3',
-  './js/app.js?v=20261231-3',
-  './js/upgrades.js?v=20261231-3',
-  './js/auth-sync.js?v=20261231-3',
+  './data/hlu_5chapters_extra.js?v=20261231-4',
+  './data/docs_2025_2026_extra.js?v=20261231-4',
+  './data/hlu_ch4_expand.js?v=20261231-4',
+  './data/docs_2025_expand.js?v=20261231-4',
+  './data/mod1_expand_520.js?v=20261231-4',
+  './data/count_short_expand.js?v=20261231-4',
+  './data/groups_expand_1000.js?v=20261231-4',
+  './data/essays_expand_800.js?v=20261231-4',
+  './data/exams.js?v=20261231-4',
+  './js/app.js?v=20261231-4',
+  './js/upgrades.js?v=20261231-4',
+  './js/auth-sync.js?v=20261231-4',
   './manifest.webmanifest'
 ];
 
@@ -25,11 +25,23 @@ self.addEventListener('install', (event) => {
       .open(CACHE_NAME)
       .then((cache) =>
         Promise.all(
-          PRECACHE_URLS.map((u) =>
-            fetch(new Request(u, { cache: 'reload' }))
-              .then((res) => (res && res.ok ? cache.put(u, res) : null))
-              .catch(() => null)
-          )
+          PRECACHE_URLS.map(async (u) => {
+            try {
+              const isStaticData = u.includes('/data/');
+              const hasVersion = u.includes('?v=');
+              if (isStaticData || hasVersion) {
+                const existing = await caches.match(u);
+                if (existing && existing.ok) {
+                  await cache.put(u, existing.clone());
+                  return;
+                }
+              }
+              const res = await fetch(new Request(u, { cache: hasVersion ? 'default' : 'reload' }));
+              if (res && res.ok) await cache.put(u, res);
+            } catch (e) {
+              // Ignore offline precache miss
+            }
+          })
         )
       )
       .then(() => self.skipWaiting())
@@ -62,8 +74,11 @@ self.addEventListener('fetch', (event) => {
   // Never intercept /api/ endpoints (TTS audio, auth, sync, health, admin)
   if (url.pathname.startsWith('/api/')) return;
 
-  // Versioned JS/CSS assets (?v=...): cache-first for 0ms instant repeat loads
-  if ((url.pathname.includes('/js/') || url.pathname.includes('/css/')) && url.searchParams.has('v')) {
+  // Versioned JS/CSS/DATA assets (?v=...): cache-first for 0ms instant repeat loads
+  if (
+    (url.pathname.includes('/js/') || url.pathname.includes('/css/') || url.pathname.includes('/data/')) &&
+    url.searchParams.has('v')
+  ) {
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached;

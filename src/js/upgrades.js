@@ -5019,12 +5019,27 @@
       if (typeof MutationObserver !== 'undefined') {
         const docMo = new MutationObserver((mutations) => {
           if (scanScheduled) return;
-          const relevant = mutations.some((m) => {
+          let needsScan = false;
+          for (let i = 0; i < mutations.length; i++) {
+            const m = mutations[i];
+            if (!m.addedNodes || !m.addedNodes.length) continue;
             const t = m.target;
-            if (t && t.closest && t.closest('.mobile-tab-dropdown')) return false;
-            return true;
-          });
-          if (!relevant) return;
+            if (t && t.closest && (t.closest('.mobile-tab-dropdown') || t.closest('.toast-container') || t.closest('#exam-header'))) continue;
+            for (let j = 0; j < m.addedNodes.length; j++) {
+              const n = m.addedNodes[j];
+              if (n && n.nodeType === 1) {
+                if (
+                  (n.matches && n.matches('.mcq-filter-tabs, .smart-hub-tabs')) ||
+                  (n.querySelector && n.querySelector('.mcq-filter-tabs, .smart-hub-tabs'))
+                ) {
+                  needsScan = true;
+                  break;
+                }
+              }
+            }
+            if (needsScan) break;
+          }
+          if (!needsScan) return;
           scanScheduled = true;
           requestAnimationFrame(() => {
             scanScheduled = false;
@@ -5049,9 +5064,10 @@
         if (sb && typeof sb.scrollIntoView === 'function') {
           sb.scrollIntoView({ behavior: 'smooth', block: 'start' });
           sb.classList.remove('flash-focus');
-          void sb.offsetWidth;
-          sb.classList.add('flash-focus');
-          setTimeout(() => sb.classList.remove('flash-focus'), 1200);
+          requestAnimationFrame(() => {
+            sb.classList.add('flash-focus');
+            setTimeout(() => sb.classList.remove('flash-focus'), 1200);
+          });
         }
       });
     }
