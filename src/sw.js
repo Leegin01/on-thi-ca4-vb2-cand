@@ -1,21 +1,21 @@
-const CACHE_NAME = 'ca4-vb2-cache-v20261231-4';
+const CACHE_NAME = 'ca4-vb2-cache-v20261231-5';
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './css/styles.css?v=20261231-4',
+  './css/styles.css?v=20261231-5',
   './data/ca4_bank.bundle.js',
-  './data/hlu_5chapters_extra.js?v=20261231-4',
-  './data/docs_2025_2026_extra.js?v=20261231-4',
-  './data/hlu_ch4_expand.js?v=20261231-4',
-  './data/docs_2025_expand.js?v=20261231-4',
-  './data/mod1_expand_520.js?v=20261231-4',
-  './data/count_short_expand.js?v=20261231-4',
-  './data/groups_expand_1000.js?v=20261231-4',
-  './data/essays_expand_800.js?v=20261231-4',
-  './data/exams.js?v=20261231-4',
-  './js/app.js?v=20261231-4',
-  './js/upgrades.js?v=20261231-4',
-  './js/auth-sync.js?v=20261231-4',
+  './data/hlu_5chapters_extra.js?v=20261231-5',
+  './data/docs_2025_2026_extra.js?v=20261231-5',
+  './data/hlu_ch4_expand.js?v=20261231-5',
+  './data/docs_2025_expand.js?v=20261231-5',
+  './data/mod1_expand_520.js?v=20261231-5',
+  './data/count_short_expand.js?v=20261231-5',
+  './data/groups_expand_1000.js?v=20261231-5',
+  './data/essays_expand_800.js?v=20261231-5',
+  './data/exams.js?v=20261231-5',
+  './js/app.js?v=20261231-5',
+  './js/upgrades.js?v=20261231-5',
+  './js/auth-sync.js?v=20261231-5',
   './manifest.webmanifest'
 ];
 

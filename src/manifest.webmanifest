@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Ôn Thi Tổ Hợp CA4 — Văn Bằng 2 Công An Nhân Dân",
   "short_name": "Ôn Thi CA4",
-  "description": "Phòng thi mô phỏng chuẩn Bộ Công an: 800 mã đề CA4, Đề tham khảo BCA 6/2026, 451 đề Tự luận đếm từ real-time và 3.000+ câu Trắc nghiệm Lý luận Nhà nước & Pháp luật.",
+  "description": "Phòng thi mô phỏng chuẩn Bộ Công an: 60 đề 60 câu 0% trùng lặp (3.600 câu độc lập), 800 đề Tự luận riêng biệt đếm từ real-time và 5.038 câu Trắc nghiệm Lý luận Nhà nước & Pháp luật.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -21,22 +21,28 @@
   ],
   "shortcuts": [
     {
-      "name": "Đề tham khảo BCA 6/2026",
-      "short_name": "Đề 6/2026",
-      "description": "Vào ngay đề tham khảo chuẩn cấu trúc Bộ Công an",
+      "name": "60 đề chuẩn 0% trùng",
+      "short_name": "60 đề thi",
+      "description": "Vào ngay Đề 6/2026 & bộ CA4-NT-01..59 không trùng câu",
       "url": "./#home"
     },
     {
-      "name": "Luyện Tự luận",
+      "name": "Mẹo nhớ thần tốc",
+      "short_name": "Mẹo nhớ",
+      "description": "36 mốc số, cặp dễ nhầm & chế độ che đáp án tự nhẩm",
+      "url": "./#cheatsheet"
+    },
+    {
+      "name": "Luyện Tự luận (800 đề)",
       "short_name": "Tự luận",
-      "description": "Luyện 451 đề nghị luận xã hội có đếm từ real-time",
+      "description": "Luyện 800 đề nghị luận xã hội có đếm từ real-time",
       "url": "./#essay-bank"
     },
     {
-      "name": "Kho ôn & Phân tích",
-      "short_name": "Kho ôn",
-      "description": "Flashcard, câu sai và tìm kiếm ngân hàng câu hỏi",
-      "url": "./#smart-hub"
+      "name": "Flashcard 1.000 câu",
+      "short_name": "Flashcard",
+      "description": "Học ngắt quãng Spaced Repetition & Tự học bằng giọng nói",
+      "url": "./#flashcards"
     }
   ]
 }

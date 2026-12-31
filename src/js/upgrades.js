@@ -215,15 +215,17 @@
             <li><code>S</code>: Lưu / bỏ lưu câu hỏi vào bộ Flashcard cá nhân</li>
             <li><code>R</code>: Đọc câu hỏi bằng giọng AI Tự nhiên</li>
             <li><code>Backspace</code> / <code>Delete</code>: Xóa lựa chọn câu hiện tại</li>
+            <li><code>Ctrl+K</code> / <code>Cmd+K</code>: Mở bảng Đi nhanh Spotlight toàn hệ thống</li>
             <li><code>/</code>: Nhảy nhanh vào ô tìm kiếm mã đề / bài viết</li>
             <li><code>Esc</code>: Đóng hộp thoại / bảng câu hỏi hiện tại</li>
             <li><code>?</code>: Mở bảng hướng dẫn phím tắt này</li>
           </ul>
         </div>
         <div class="essay-solution-section" style="margin:0;">
-          <h4>Trong chế độ Flashcard</h4>
+          <h4>Trong Flashcard &amp; Mẹo nhớ thần tốc</h4>
           <ul style="margin:6px 0 0;padding-left:18px;display:grid;gap:4px;">
-            <li><code>Space</code> hoặc bấm vào thẻ: Lật mặt trước / mặt sau</li>
+            <li><code>Space</code> hoặc bấm vào thẻ: Lật mặt trước / mặt sau (Flashcard)</li>
+            <li><code>Enter</code> / <code>Space</code>: Lật mở đáp án đang che trong Mẹo nhớ thần tốc</li>
             <li><code>1</code> / <code>2</code> / <code>3</code>: Đánh giá Chưa nhớ / Cần ôn / Đã thuộc</li>
             <li><code>←</code> / <code>→</code>: Chuyển thẻ trước / thẻ sau</li>
           </ul>
@@ -1897,6 +1899,7 @@
             </label>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="btn-search-reset-filters" class="btn btn-outline btn-sm">↺ Xóa bộ lọc</button>
+              <button type="button" id="btn-search-print" class="btn btn-outline btn-sm no-print">🖨 In phiếu ôn</button>
               <button type="button" id="btn-search-launch-quiz" class="btn btn-secondary btn-sm">⚡ Luyện nhanh kết quả (≤30 câu)</button>
               <span id="hub-search-meta" class="exam-filter-meta"></span>
             </div>
@@ -3796,6 +3799,16 @@
         return;
       }
 
+      if (e.target.closest('#btn-search-print')) {
+        const { filtered } = getFilteredSearchEntries();
+        if (!filtered.length) {
+          B().showToast('Chưa có câu hỏi nào khớp bộ lọc để in.');
+          return;
+        }
+        window.print();
+        return;
+      }
+
       if (e.target.closest('#btn-search-launch-quiz')) {
         const { filtered } = getFilteredSearchEntries();
         if (!filtered.length) {
@@ -5398,6 +5411,35 @@
       }
     });
     window.CA4_OPEN_SPOTLIGHT = openSpotlightPalette;
+
+    // Deep-link hash routing (#home, #essay-bank, #topic-practice, #smart-hub, #flashcards, #cheatsheet, #search, #analytics, #history, #structure)
+    const applyHashRoute = () => {
+      const h = String(window.location.hash || '').replace(/^#/, '').toLowerCase();
+      if (!h) return;
+      if (document.body.classList.contains('in-exam-mode')) return;
+      const hubTabs = ['mistakes', 'flashcards', 'cheatsheet', 'search', 'analytics'];
+      const views = ['home', 'structure', 'essay-bank', 'topic-practice', 'smart-hub', 'history'];
+      if (hubTabs.includes(h)) {
+        upState.hubTab = h;
+        upState.mistakeDrill = null;
+        if (B().state.currentView === 'smart-hub') renderSmartHub();
+        else B().switchView('smart-hub');
+      } else if (views.includes(h)) {
+        B().switchView(h);
+      }
+    };
+    applyHashRoute();
+    window.addEventListener('hashchange', applyHashRoute);
+    document.addEventListener('ca4:view-changed', (ev) => {
+      const v = ev.detail && ev.detail.view;
+      if (!v || v.startsWith('exam-') || v === 'admin') return;
+      const targetHash = v === 'smart-hub' ? '#' + upState.hubTab : '#' + v;
+      if (window.location.hash !== targetHash && window.history && window.history.replaceState) {
+        try {
+          window.history.replaceState(null, '', targetHash);
+        } catch (e) {}
+      }
+    });
   }
 
   if (window.CA4_BRIDGE) {

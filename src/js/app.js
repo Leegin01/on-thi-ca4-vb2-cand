@@ -1029,13 +1029,13 @@
     const pageItems = filtered.slice(startIdx, startIdx + EXAMS_PER_PAGE).map((e) => e.item);
 
     const rep = window.CA4_UNIQUENESS_REPORT || { totalCodes: 800, uniqueSignatures: 800 };
+    const totalUniqueMcq =
+      (window.CA4_FORMAT_TOPICS || []).reduce((s, t) => s + (t.count || 0), 0) ||
+      rep.uniqueGlobalQuestions ||
+      5038;
     const statsSub = $('bank-stats-subtitle');
     if (statsSub && rep.singleByLevel) {
       const updateBadge = rep.updated2025Count ? ` • <strong>+${rep.updated2025Count} câu cập nhật pháp luật 2025–2026</strong>` : '';
-      const totalUniqueMcq =
-        (window.CA4_FORMAT_TOPICS || []).reduce((s, t) => s + (t.count || 0), 0) ||
-        rep.uniqueGlobalQuestions ||
-        5038;
       statsSub.innerHTML = `Chuẩn tuyệt đối <strong>${totalDisjointWithRef} đề 60 câu = ${totalDisjointWithRef * 60} câu 0% trùng lặp</strong> (Đề 6/2026 + ${disjointIndexed.length} đề CA4-NT) • Ngân hàng: <strong>${totalUniqueMcq.toLocaleString('vi-VN')} câu TN duy nhất</strong> &amp; <strong>${rep.essayCount} đề Tự luận riêng biệt</strong>${updateBadge}.`;
     }
     const summaryEl = $('exam-count-summary');
