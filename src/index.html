@@ -31,10 +31,10 @@
       if (useDark) document.documentElement.setAttribute('data-theme', 'dark');
     } catch (e) {}
   </script>
-  <link rel="preload" as="style" href="css/styles.css?v=20270101-2" />
+  <link rel="preload" as="style" href="css/styles.css?v=20270101-3" />
   <link rel="preload" as="script" href="data/ca4_bank.bundle.js" />
-  <link rel="preload" as="script" href="data/exams.js?v=20270101-2" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101-2" />
+  <link rel="preload" as="script" href="data/exams.js?v=20270101-3" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101-3" />
 </head>
 <body>
   <a href="#main-content" class="skip-link">Chuyển tới nội dung chính</a>
@@ -76,7 +76,7 @@
       <div class="container exam-topbar-inner">
         <div class="exam-identity">
           <span class="badge badge-gold">BÀI THI: CA4</span>
-          <span class="badge badge-crimson" id="exam-code-bar">MÃ ĐỀ: CA4-001</span>
+          <span class="badge badge-crimson" id="exam-code-bar">MÃ ĐỀ: CA4-NT-01</span>
           <div class="candidate-strip">
             <strong id="topbar-candidate-name">NGUYỄN VĂN AN</strong>
             <span>SBD: <b id="topbar-candidate-sbd">BCA260418</b> • <span id="topbar-candidate-school">Học viện ANND</span></span>
@@ -143,8 +143,8 @@
                 <button type="button" class="btn btn-primary btn-lg" data-start-exam="exam-ref-2026">
                   🎯 Thi Đề Tham Khảo BCA 6/2026
                 </button>
-                <button type="button" class="btn btn-outline btn-lg btn-hero-glass" data-start-exam="exam-1">
-                  Làm Đề CA4-001
+                <button type="button" class="btn btn-outline btn-lg btn-hero-glass" data-start-exam="disjoint-1">
+                  🎲 Thi Đề CA4-NT-01 (Ngẫu nhiên)
                 </button>
                 <button type="button" class="btn btn-outline btn-lg btn-hero-glass" id="btn-hero-quick-exam">
                   ⚡ Thi nhanh / Chỉ Trắc nghiệm
@@ -155,8 +155,8 @@
               </div>
               <div class="hero-metrics">
                 <div class="metric-item">
-                  <strong>60 đề 0% trùng</strong>
-                  <span>Đề 6/2026 + CA4-NT-01..59</span>
+                  <strong>60 đề cố định</strong>
+                  <span>Tạo ngẫu nhiên từ 5.038 câu TN</span>
                 </div>
                 <div class="metric-item">
                   <strong>800 đề Tự luận</strong>
@@ -711,7 +711,7 @@
                       <span>MÃ ĐỀ THI CỐ ĐỊNH</span>
                       <span id="chk-attempt-badge" class="badge badge-gold hidden">🎲 Phiên #------</span>
                     </div>
-                    <strong id="chk-exam-code">CA4-001</strong>
+                    <strong id="chk-exam-code">CA4-NT-01</strong>
                     <small id="chk-exam-essay-title">Nghị luận xã hội + Lý luận Nhà nước &amp; Pháp luật</small>
                     <div id="chk-matrix-preview" class="chk-matrix-preview hidden">48 câu đơn (10 NB • 14 TH • 24 VD) • 2 nhóm ngữ liệu (6) • 6 trả lời ngắn</div>
                   </div>
@@ -1064,19 +1064,19 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="data/ca4_bank.bundle.js" defer></script>
-  <script src="data/hlu_5chapters_extra.js?v=20270101-2" defer></script>
-  <script src="data/docs_2025_2026_extra.js?v=20270101-2" defer></script>
-  <script src="data/hlu_ch4_expand.js?v=20270101-2" defer></script>
-  <script src="data/docs_2025_expand.js?v=20270101-2" defer></script>
-  <script src="data/mod1_expand_520.js?v=20270101-2" defer></script>
-  <script src="data/count_short_expand.js?v=20270101-2" defer></script>
-  <script src="data/groups_expand_1000.js?v=20270101-2" defer></script>
-  <script src="data/essays_expand_800.js?v=20270101-2" defer></script>
-  <script src="data/exams.js?v=20270101-2" defer></script>
-  <script src="js/app.js?v=20270101-2" defer></script>
-  <script src="js/upgrades.js?v=20270101-2" defer></script>
-  <script src="js/auth-sync.js?v=20270101-2" defer></script>
-  <script src="js/google-sync.js?v=20270101-2" defer></script>
+  <script src="data/hlu_5chapters_extra.js?v=20270101-3" defer></script>
+  <script src="data/docs_2025_2026_extra.js?v=20270101-3" defer></script>
+  <script src="data/hlu_ch4_expand.js?v=20270101-3" defer></script>
+  <script src="data/docs_2025_expand.js?v=20270101-3" defer></script>
+  <script src="data/mod1_expand_520.js?v=20270101-3" defer></script>
+  <script src="data/count_short_expand.js?v=20270101-3" defer></script>
+  <script src="data/groups_expand_1000.js?v=20270101-3" defer></script>
+  <script src="data/essays_expand_800.js?v=20270101-3" defer></script>
+  <script src="data/exams.js?v=20270101-3" defer></script>
+  <script src="js/app.js?v=20270101-3" defer></script>
+  <script src="js/upgrades.js?v=20270101-3" defer></script>
+  <script src="js/auth-sync.js?v=20270101-3" defer></script>
+  <script src="js/google-sync.js?v=20270101-3" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', function () {

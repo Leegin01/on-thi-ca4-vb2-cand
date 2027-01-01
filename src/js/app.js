@@ -1439,7 +1439,7 @@
     };
     saveCandidateProfile();
 
-    startExam(state.pendingGeneratedExam || state.pendingExamId || 'exam-1');
+    startExam(state.pendingGeneratedExam || state.pendingExamId || 'disjoint-1');
   }
 
   // ==================== EXAM LIFECYCLE ====================

@@ -221,8 +221,8 @@ html, body {
   gap: 6px;
   padding: 5px 11px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -499,7 +499,7 @@ html, body {
 
 .hero-desc {
   margin: 0 0 22px;
-  color: #cbd5e1;
+  color: #e2e8f0;
   font-size: 15.5px;
   max-width: 620px;
 }
@@ -606,7 +606,8 @@ html, body {
 .flow-checklist p {
   margin: 0;
   font-size: 12.8px;
-  color: var(--slate-600);
+  color: #334155;
+  line-height: 1.5;
 }
 
 /* ==================== SECTIONS & CARDS ==================== */
@@ -8339,9 +8340,113 @@ html[data-theme="dark"] .gsi-icon-tile {
 
 .hero-card {
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 24px 60px rgba(3, 10, 24, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.98);
+  color: #0f172a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 28px 64px rgba(3, 10, 24, 0.4);
+}
+
+/* v20270101-3: Global Light-Mode Readability & Tablet/Desktop Header Polish */
+.site-footer {
+  color: #cbd5e1;
+}
+
+.site-footer strong {
+  color: #f8fafc;
+}
+
+.exam-card .time-hint,
+.exam-filter-meta {
+  color: #475569;
+}
+
+.hero-card .flow-checklist strong {
+  color: #0c2340;
+}
+
+.hero-card .flow-checklist p {
+  color: #334155;
+}
+
+.hero-card .flow-badge {
+  background: #0c2340;
+  color: #ffffff;
+}
+
+/* Tablet-landscape & compact laptop header (961px - 1220px): keep links & Google button crisp */
+@media (max-width: 1220px) and (min-width: 961px) {
+  .header-inner {
+    gap: 10px;
+  }
+
+  .main-nav {
+    gap: 4px;
+  }
+
+  .nav-btn {
+    padding: 6px 10px;
+    font-size: 12.8px;
+  }
+
+  .account-nav-pill.gsi-header-btn {
+    font-size: 12.5px;
+    padding: 3px 10px 3px 3px;
+  }
+}
+
+/* Mobile hero & Google Sign-In crispness (<= 640px) */
+@media (max-width: 640px) {
+  .hero-copy h1 {
+    font-size: clamp(24px, 6.8vw, 31px);
+  }
+
+  .hero-desc {
+    font-size: 14.5px;
+    line-height: 1.55;
+  }
+
+  .hero-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .hero-actions .btn {
+    width: 100%;
+    min-height: 46px;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .flow-checklist {
+    padding: 14px 16px;
+  }
+
+  .flow-checklist li {
+    grid-template-columns: 82px 1fr;
+    gap: 10px;
+  }
+}
+
+/* Ensure header Google button never overflows narrow phones inside dropdown menu */
+@media (max-width: 960px) {
+  .site-header .main-nav .account-nav-pill.gsi-header-btn {
+    width: 100%;
+    justify-content: center;
+    position: relative;
+    min-height: 44px;
+    padding: 4px 16px 4px 4px;
+    margin-top: 4px;
+  }
+
+  .site-header .main-nav .account-nav-pill.gsi-header-btn .gsi-icon-tile {
+    position: absolute;
+    left: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 30px;
+    height: 30px;
+  }
 }
 
 .hero-pill {
