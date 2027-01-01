@@ -53,6 +53,7 @@
     remoteModifiedTime: '',
     lastPayloadBytes: 0,
     status: 'idle', // 'idle' | 'syncing' | 'synced' | 'offline' | 'needs_reconnect' | 'error'
+    needsConsent: false,
     lastSyncAt: 0,
     lastError: '',
     dirty: false,
@@ -210,6 +211,7 @@
       lastSyncAt: gState.lastSyncAt,
       lastPayloadBytes: gState.lastPayloadBytes,
       lastError: gState.lastError,
+      needsConsent: gState.needsConsent,
       dirty: gState.dirty,
       hasClientId: Boolean(getClientId())
     };
@@ -268,6 +270,18 @@
           reject(new Error(msg));
           return;
         }
+        const grantedScope = String(resp.scope || '');
+        if (grantedScope && !grantedScope.includes('drive.appdata')) {
+          gState.needsConsent = true;
+          saveSessionToken(null, 0);
+          reject(
+            new Error(
+              'Bạn chưa tích chọn quyền Google Drive (appDataFolder). Vui lòng bấm lại và tích chọn ô quyền Google Drive khi Google hỏi.'
+            )
+          );
+          return;
+        }
+        gState.needsConsent = false;
         const expiresIn = Number(resp.expires_in) || 3500;
         saveSessionToken(resp.access_token, Date.now() + expiresIn * 1000);
         gState.silentRefreshTried = false;
@@ -277,6 +291,7 @@
         gState.tokenClient = window.google.accounts.oauth2.initTokenClient({
           client_id: clientId,
           scope: SCOPES,
+          include_granted_scopes: true,
           callback,
           error_callback: (err) => {
             const errType = (err && err.type) || '';
@@ -741,6 +756,51 @@
   }
 
   // ==================== GOOGLE DRIVE APPDATA REST API ====================
+  async function parseDriveApiError(res, label) {
+    let reason = '';
+    let detailMsg = '';
+    try {
+      const body = await res.json();
+      const errObj = body && body.error;
+      if (errObj) {
+        detailMsg = String(errObj.message || '');
+        const firstErr = Array.isArray(errObj.errors) && errObj.errors[0];
+        reason = String((firstErr && firstErr.reason) || errObj.status || '');
+      }
+    } catch {
+      // Ignore non-JSON error body
+    }
+    const rLow = reason.toLowerCase();
+    const mLow = detailMsg.toLowerCase();
+    const isScopeIssue =
+      rLow === 'insufficientpermissions' ||
+      rLow === 'permission_denied' && mLow.includes('insufficient') ||
+      mLow.includes('insufficient authentication scopes') ||
+      mLow.includes('access_token_scope_insufficient');
+    const isApiDisabled =
+      rLow === 'accessnotconfigured' ||
+      mLow.includes('has not been used in project') ||
+      mLow.includes('api has not been enabled');
+
+    if (res.status === 403 && isScopeIssue) {
+      return Object.assign(
+        new Error('Chưa cấp quyền Google Drive (appDataFolder). Bấm "Kết nối lại & Đồng bộ" và tích chọn ô quyền Google Drive.'),
+        { status: 403, reason: 'insufficientPermissions', needsConsent: true }
+      );
+    }
+    if (res.status === 403 && isApiDisabled) {
+      return Object.assign(
+        new Error('Google Drive API chưa bật hoặc đang cập nhật trên dự án ca4-vb2-sync (chờ 1–2 phút rồi thử lại).'),
+        { status: 403, reason: 'accessNotConfigured' }
+      );
+    }
+    const extra = [reason, detailMsg].filter(Boolean).join(': ');
+    return Object.assign(
+      new Error(`${label} lỗi HTTP ${res.status}${extra ? ` (${extra.slice(0, 140)})` : ''}`),
+      { status: res.status, reason }
+    );
+  }
+
   async function findSyncFileMeta(token) {
     if (gState.fileId) {
       // Lightweight metadata-only probe (~100 bytes!)
@@ -757,7 +817,7 @@
           localStorage.removeItem(STORAGE_MOD_TIME_KEY);
         } catch {}
       } else if (!res.ok) {
-        throw new Error(`Drive check lỗi HTTP ${res.status}`);
+        throw await parseDriveApiError(res, 'Drive check');
       } else {
         const meta = await res.json();
         if (meta && !meta.trashed) return meta;
@@ -771,7 +831,7 @@
       '&fields=files(id,name,modifiedTime)&pageSize=5';
     const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
     if (res.status === 401) throw Object.assign(new Error('TOKEN_EXPIRED'), { status: 401 });
-    if (!res.ok) throw new Error(`Drive list lỗi HTTP ${res.status}`);
+    if (!res.ok) throw await parseDriveApiError(res, 'Drive list');
     const j = await res.json();
     const first = Array.isArray(j.files) && j.files[0];
     if (first && first.id) {
@@ -792,7 +852,7 @@
       try { localStorage.removeItem(STORAGE_FILE_ID_KEY); } catch {}
       return null;
     }
-    if (!res.ok) throw new Error(`Drive read lỗi HTTP ${res.status}`);
+    if (!res.ok) throw await parseDriveApiError(res, 'Drive read');
     return await res.json().catch(() => null);
   }
 
@@ -819,7 +879,7 @@
         try { localStorage.removeItem(STORAGE_FILE_ID_KEY); } catch {}
         return uploadSyncFile(token, null, dataObj, false);
       }
-      if (!res.ok) throw new Error(`Drive update lỗi HTTP ${res.status}`);
+      if (!res.ok) throw await parseDriveApiError(res, 'Drive update');
       const out = await res.json();
       out._bytes = bytes;
       return out;
@@ -848,7 +908,7 @@
       body: multipartBody
     });
     if (res.status === 401) throw Object.assign(new Error('TOKEN_EXPIRED'), { status: 401 });
-    if (!res.ok) throw new Error(`Drive create lỗi HTTP ${res.status}`);
+    if (!res.ok) throw await parseDriveApiError(res, 'Drive create');
     const created = await res.json();
     if (created && created.id) {
       gState.fileId = created.id;
@@ -908,11 +968,11 @@
       return false;
     }
     if (!isTokenValid()) {
-      const refreshed = await trySilentTokenRefresh();
+      const refreshed = gState.needsConsent ? false : await trySilentTokenRefresh();
       if (!refreshed) {
         if (options.interactive) {
           try {
-            await requestAccessToken('');
+            await requestAccessToken(gState.needsConsent ? 'consent' : '');
           } catch (err) {
             gState.status = 'needs_reconnect';
             gState.lastError = err.message || '';
@@ -965,7 +1025,12 @@
       }
       return true;
     } catch (err) {
-      if (err && err.status === 401) {
+      if (err && err.needsConsent) {
+        saveSessionToken(null, 0);
+        gState.needsConsent = true;
+        gState.status = 'needs_reconnect';
+        gState.lastError = err.message;
+      } else if (err && err.status === 401) {
         saveSessionToken(null, 0);
         gState.status = 'needs_reconnect';
         gState.lastError = 'Phiên Google hết hạn';
@@ -995,7 +1060,7 @@
     }
     gState.status = 'syncing';
     notifyUi();
-    return requestAccessToken('select_account')
+    return requestAccessToken('select_account consent')
       .then(async (token) => {
         const profile = await fetchGoogleProfile(token);
         gState.profile = profile;
@@ -1031,6 +1096,7 @@
     gState.remoteModifiedTime = '';
     gState.lastPayloadBytes = 0;
     gState.status = 'idle';
+    gState.needsConsent = false;
     gState.lastError = '';
     gState.silentRefreshTried = false;
     setDirty(false);
@@ -1103,6 +1169,9 @@
         ? '<span class="badge badge-emerald">Đang tự động đồng bộ</span>'
         : '<span class="badge badge-gold">Cần làm mới quyền Google (1 chạm)</span>';
       const dirtyNote = gState.dirty ? '<span class="badge badge-crimson">Có thay đổi chưa đẩy</span>' : '';
+      const errBanner = gState.lastError
+        ? `<div class="info-notice-box" style="margin:0;font-size:12.8px;border-left-color:var(--crimson-600);color:var(--ui-crimson-ink);"><strong>⚠ Lưu ý đồng bộ:</strong> ${esc(gState.lastError)}</div>`
+        : '';
       const body = `
         <div style="display:grid;gap:14px;">
           <div class="gdrive-profile-card">
@@ -1117,6 +1186,7 @@
               </div>
             </div>
           </div>
+          ${errBanner}
           ${buildSyncSummaryGridHtml()}
           <div class="info-notice-box" style="margin:0;font-size:12.8px;">
             <strong>⚡ Đồng bộ toàn bộ &amp; Siêu nhẹ:</strong> Tự động gộp lịch sử thi (kèm mã phiên ngẫu nhiên), bài Tự luận, tiến độ 3 dạng thức, Flashcard, <strong>Mẹo nhớ thần tốc</strong>, sổ nháp phòng thi, độ phủ kho đề và cài đặt Sáng/Tối/Âm thanh/Tốc độ đọc — lưu đúng 1 file ẩn <code>${SYNC_FILE_NAME}</code> trên Google Drive riêng của bạn.
