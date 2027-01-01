@@ -8680,3 +8680,160 @@ html[data-theme="dark"] .exam-card.is-attempted {
     -webkit-backdrop-filter: saturate(180%) blur(18px);
   }
 }
+
+/* ==================== v20270101-4: BULLETPROOF LIGHT & DARK TEXT CONTRAST PASS ==================== */
+/* Hero "QUY TRÌNH THI TRÊN MÁY TÍNH — CA4" card: razor-sharp solid surfaces & high contrast in BOTH modes */
+.hero-card {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 28px 64px rgba(3, 10, 24, 0.42);
+}
+
+.hero-card .card-header-seal {
+  background: #991b1b;
+  color: #fef08a;
+  border-bottom: 2px solid #f59e0b;
+}
+
+.hero-card .flow-checklist li {
+  border-bottom-color: #cbd5e1;
+}
+
+.hero-card .flow-badge {
+  background: #0c2340;
+  color: #ffffff;
+}
+
+.hero-card .flow-checklist strong {
+  color: #061326;
+}
+
+.hero-card .flow-checklist p {
+  color: #1e293b;
+}
+
+.hero-card .flow-checklist p em {
+  color: #0c2340;
+  font-weight: 500;
+}
+
+.hero-card .flow-checklist p code {
+  background: #e2e8f0;
+  color: #061326;
+  font-weight: 700;
+}
+
+html[data-theme="dark"] .hero-card {
+  background: #111b2e !important;
+  color: #f1f5f9 !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+html[data-theme="dark"] .hero-card .card-header-seal {
+  background: #7f1d1d;
+  color: #fde68a;
+}
+
+html[data-theme="dark"] .hero-card .flow-checklist li {
+  border-bottom-color: rgba(148, 163, 184, 0.22);
+}
+
+html[data-theme="dark"] .hero-card .flow-badge {
+  background: #1e3a5f;
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .hero-card .flow-checklist strong {
+  color: #f8fafc !important;
+}
+
+html[data-theme="dark"] .hero-card .flow-checklist p {
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] .hero-card .flow-checklist p em {
+  color: #fde68a;
+}
+
+html[data-theme="dark"] .hero-card .flow-checklist p code {
+  background: rgba(148, 163, 184, 0.2);
+  color: #f8fafc;
+}
+
+/* Harden faint metadata & dark-topbar helper text in Light Mode */
+.step-arrow {
+  color: #cbd5e1;
+}
+
+.timer-meta span,
+.brand-text span,
+.metric-item span,
+.calc-result-box span,
+.score-tile span,
+.candidate-strip span,
+.checkin-header p,
+.assigned-code-box span {
+  color: #e2e8f0;
+}
+
+.study-stat-card span,
+.spot-text small,
+.fc-kbd-hint,
+.hlu-chapter-card summary::after,
+.gcal-examdate-row.is-muted,
+.spot-enter {
+  color: #475569;
+}
+
+.study-stat-card small,
+.exam-card p,
+.feature-card p {
+  color: #334155;
+}
+
+/* Fix all dark-mode text elements caught by audit_both_modes.js */
+html[data-theme="dark"] .struct-box ul,
+html[data-theme="dark"] .handbook-card ul,
+html[data-theme="dark"] .study-stat-card small,
+html[data-theme="dark"] .exam-card p,
+html[data-theme="dark"] .feature-card p,
+html[data-theme="dark"] .study-stat-card span,
+html[data-theme="dark"] .spot-text small,
+html[data-theme="dark"] .fc-kbd-hint,
+html[data-theme="dark"] .hlu-chapter-card summary::after,
+html[data-theme="dark"] .gcal-examdate-row.is-muted,
+html[data-theme="dark"] .time-hint,
+html[data-theme="dark"] .exam-filter-meta {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .stimulus-box blockquote {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .stat-pill {
+  background: #1e2d47;
+  border-color: #334a6e;
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .review-option-tag.is-right {
+  background: #064e3b;
+  color: #a7f3d0;
+}
+
+html[data-theme="dark"] .drill-metric-box.is-ok strong {
+  color: #6ee7b7;
+}
+
+html[data-theme="dark"] .exam-card h3,
+html[data-theme="dark"] .feature-card h3,
+html[data-theme="dark"] .study-stat-card strong {
+  color: #f8fafc;
+}
+
+/* Ensure crisp dark-surface text on dark header/footer/hero pills */
+.site-footer {
+  color: #e2e8f0;
+}
