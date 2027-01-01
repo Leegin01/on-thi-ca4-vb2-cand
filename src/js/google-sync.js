@@ -5,28 +5,61 @@
   const STORAGE_CLIENT_ID_KEY = 'ca4_google_client_id_v1';
   const STORAGE_PROFILE_KEY = 'ca4_google_profile_v1';
   const STORAGE_FILE_ID_KEY = 'ca4_gdrive_file_id_v1';
+  const STORAGE_MOD_TIME_KEY = 'ca4_gdrive_mod_time_v1';
   const STORAGE_LAST_SYNC_KEY = 'ca4_gdrive_last_sync_v1';
+  const STORAGE_LAST_SIZE_KEY = 'ca4_gdrive_last_size_v1';
   const STORAGE_DIRTY_KEY = 'ca4_gdrive_dirty_v1';
   const STORAGE_DRAFT_CLEARED_KEY = 'ca4_draft_cleared_at_v1';
   const STORAGE_PREFS_TS_KEY = 'ca4_prefs_updated_at_v1';
   const STORAGE_SEEN_BANK_KEY = 'ca4_seen_bank_v1';
+  const STORAGE_TOPIC_RESET_KEY = 'ca4_topic_reset_at_v1';
+  const SESSION_TOKEN_KEY = 'ca4_gdrive_sess_tok_v1';
   const SYNC_FILE_NAME = 'ca4-vb2-sync.json';
   const SCOPES = 'openid email profile https://www.googleapis.com/auth/drive.appdata';
   const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
-  const AUTO_PULL_THROTTLE_MS = 5 * 60 * 1000; // 5 phút — siêu nhẹ hệ thống
-  const PUSH_DEBOUNCE_MS = 8 * 1000; // 8 giây gom nhiều thay đổi thành 1 request
+
+  // Snappy yet ultra-lightweight intervals (metadata check is ~100 bytes!)
+  const AUTO_PULL_THROTTLE_MS = 60 * 1000; // 1 phút kiểm tra modifiedTime khi quay lại tab
+  const AUTO_HEARTBEAT_MS = 2 * 60 * 1000; // 2 phút kiểm tra metadata khi đang mở tab
+  const PUSH_DEBOUNCE_MS = 3 * 1000; // 3 giây gom thao tác gõ/trắc nghiệm
+  const PUSH_FAST_MS = 900; // ~0.9 giây cho thao tác quan trọng (nộp/xóa/flashcard/mục tiêu)
+  const TOKEN_REFRESH_LEAD_MS = 120 * 1000; // tự làm mới token trước khi hết hạn 2 phút
+
+  const FAST_SOURCES = new Set([
+    'history-delete',
+    'essay-delete',
+    'history-clear',
+    'import',
+    'topic-reset',
+    'goals',
+    'candidate',
+    'cheatsheet',
+    'starred',
+    'mistakes',
+    'flashcard',
+    'theme',
+    'sound',
+    'tts',
+    'prefs',
+    'rubric'
+  ]);
+  const PREF_SOURCES = new Set(['prefs', 'theme', 'sound', 'tts']);
 
   const gState = {
     accessToken: null,
     tokenExpiresAt: 0,
     profile: null,
     fileId: null,
+    remoteModifiedTime: '',
+    lastPayloadBytes: 0,
     status: 'idle', // 'idle' | 'syncing' | 'synced' | 'offline' | 'needs_reconnect' | 'error'
     lastSyncAt: 0,
     lastError: '',
     dirty: false,
     inFlight: false,
     queued: false,
+    queuedFast: false,
+    silentRefreshTried: false,
     gisLoaded: false,
     gisLoading: null,
     tokenClient: null,
@@ -34,6 +67,9 @@
   };
 
   let pushTimer = null;
+  let heartbeatTimer = null;
+  let retryTimer = null;
+  let retryCount = 0;
 
   function B() {
     return window.CA4_BRIDGE;
@@ -104,6 +140,36 @@
     return { ok: true, value: cleaned };
   }
 
+  function saveSessionToken(token, expiresAt) {
+    gState.accessToken = token || null;
+    gState.tokenExpiresAt = Number(expiresAt) || 0;
+    try {
+      if (token && gState.tokenExpiresAt > Date.now()) {
+        sessionStorage.setItem(SESSION_TOKEN_KEY, JSON.stringify({ t: token, e: gState.tokenExpiresAt }));
+      } else {
+        sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      }
+    } catch {
+      // Ignore sessionStorage errors (private browsing)
+    }
+  }
+
+  function loadSessionToken() {
+    try {
+      const raw = sessionStorage.getItem(SESSION_TOKEN_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.t && Number(parsed.e) > Date.now() + 30000) {
+        gState.accessToken = String(parsed.t);
+        gState.tokenExpiresAt = Number(parsed.e);
+      } else {
+        sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
   function isTokenValid() {
     return Boolean(gState.accessToken && Date.now() < gState.tokenExpiresAt - 30000);
   }
@@ -123,15 +189,16 @@
   function loadStoredMeta() {
     gState.profile = readLS(STORAGE_PROFILE_KEY, null);
     gState.fileId = localStorage.getItem(STORAGE_FILE_ID_KEY) || null;
+    gState.remoteModifiedTime = localStorage.getItem(STORAGE_MOD_TIME_KEY) || '';
     gState.lastSyncAt = Number(localStorage.getItem(STORAGE_LAST_SYNC_KEY)) || 0;
+    gState.lastPayloadBytes = Number(localStorage.getItem(STORAGE_LAST_SIZE_KEY)) || 0;
     gState.dirty = localStorage.getItem(STORAGE_DIRTY_KEY) === '1';
-    if (isConnected() && !isTokenValid()) {
-      gState.status = 'needs_reconnect';
+    loadSessionToken();
+    if (isConnected()) {
+      if (navigator.onLine === false) gState.status = 'offline';
+      else if (isTokenValid()) gState.status = gState.dirty ? 'synced' : 'synced';
+      else gState.status = 'needs_reconnect';
     }
-  }
-
-  function notifyUi() {
-    document.dispatchEvent(new CustomEvent('ca4:google-sync-changed', { detail: getPublicState() }));
   }
 
   function getPublicState() {
@@ -141,10 +208,15 @@
       profile: gState.profile,
       status: gState.status,
       lastSyncAt: gState.lastSyncAt,
+      lastPayloadBytes: gState.lastPayloadBytes,
       lastError: gState.lastError,
       dirty: gState.dirty,
       hasClientId: Boolean(getClientId())
     };
+  }
+
+  function notifyUi() {
+    document.dispatchEvent(new CustomEvent('ca4:google-sync-changed', { detail: getPublicState() }));
   }
 
   // ==================== LAZY LOAD GOOGLE IDENTITY SERVICES ====================
@@ -196,9 +268,9 @@
           reject(new Error(msg));
           return;
         }
-        gState.accessToken = resp.access_token;
         const expiresIn = Number(resp.expires_in) || 3500;
-        gState.tokenExpiresAt = Date.now() + expiresIn * 1000;
+        saveSessionToken(resp.access_token, Date.now() + expiresIn * 1000);
+        gState.silentRefreshTried = false;
         resolve(resp.access_token);
       };
       if (!gState.tokenClient || gState.tokenClientForId !== clientId) {
@@ -221,7 +293,11 @@
       } else {
         gState.tokenClient.callback = callback;
       }
-      gState.tokenClient.requestAccessToken({ prompt: promptMode !== undefined ? promptMode : '' });
+      const reqOpts = { prompt: promptMode !== undefined ? promptMode : '' };
+      if (isConnected() && gState.profile && gState.profile.email && promptMode !== 'select_account') {
+        reqOpts.hint = gState.profile.email;
+      }
+      gState.tokenClient.requestAccessToken(reqOpts);
     } catch (err) {
       reject(err);
     }
@@ -232,13 +308,41 @@
     if (!clientId) {
       return Promise.reject(new Error('MISSING_CLIENT_ID'));
     }
-    // Call synchronously inside click gesture whenever SDK is already loaded (prevents Safari/iOS popup block!)
     if (isGisReady()) {
       return new Promise((resolve, reject) => triggerTokenPopup(clientId, promptMode, resolve, reject));
     }
     return ensureGisLoaded().then(
       () => new Promise((resolve, reject) => triggerTokenPopup(clientId, promptMode, resolve, reject))
     );
+  }
+
+  async function trySilentTokenRefresh() {
+    if (!isConnected() || isTokenValid() || gState.silentRefreshTried || navigator.onLine === false) {
+      return false;
+    }
+    gState.silentRefreshTried = true;
+    try {
+      await ensureGisLoaded();
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('SILENT_TIMEOUT')), 7000);
+        triggerTokenPopup(
+          getClientId(),
+          'none',
+          (tok) => {
+            clearTimeout(timer);
+            resolve(tok);
+          },
+          (err) => {
+            clearTimeout(timer);
+            reject(err);
+          }
+        );
+      });
+      notifyUi();
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async function fetchGoogleProfile(token) {
@@ -255,7 +359,7 @@
     };
   }
 
-  // ==================== CONFLICT-FREE MERGE ENGINE (CLIENT SIDE) ====================
+  // ==================== CONFLICT-FREE MERGE ENGINE (v3 — FULL COVERAGE) ====================
   function mergeSnapshots(remoteRaw, localRaw) {
     const s = remoteRaw && typeof remoteRaw === 'object' ? remoteRaw : {};
     const c = localRaw && typeof localRaw === 'object' ? localRaw : {};
@@ -282,6 +386,16 @@
       add(b);
       const entries = Object.entries(out).sort((x, y) => y[1] - x[1]).slice(0, 300);
       return Object.fromEntries(entries);
+    };
+
+    const mergeTsMap = (a, b) => {
+      const out = Object.assign({}, a || {});
+      Object.entries(b || {}).forEach(([k, v]) => {
+        const ts = toMs(v);
+        if (!k) return;
+        if (!out[k] || ts >= toMs(out[k])) out[k] = v;
+      });
+      return out;
     };
 
     const deletedExams = mergeTombstones(s.deletedExams, c.deletedExams);
@@ -339,11 +453,18 @@
       return true;
     });
 
+    // Topic progress + reset tombstones so resetting a topic stays reset on all devices
+    const topicResetAt = mergeTombstones(s.topicResetAt, c.topicResetAt);
     const topicProgress = Object.assign({}, s.topicProgress || {});
     Object.entries(c.topicProgress || {}).forEach(([tid, val]) => {
       if (!val || typeof val !== 'object') return;
       const prev = topicProgress[tid];
       if (!prev || toMs(val.updatedAt) >= toMs(prev.updatedAt)) topicProgress[tid] = val;
+    });
+    Object.keys(topicProgress).forEach((tid) => {
+      const rTs = topicResetAt[tid] || 0;
+      const pTs = toMs(topicProgress[tid] && topicProgress[tid].updatedAt);
+      if (rTs > 0 && rTs >= pTs) delete topicProgress[tid];
     });
 
     let activeDraft = null;
@@ -370,15 +491,33 @@
       else flashcardProgress[k] = cVal;
     });
 
-    const mergeTsMap = (a, b) => {
-      const out = Object.assign({}, a || {});
-      Object.entries(b || {}).forEach(([k, v]) => {
-        if (!out[k] || Number(v) >= Number(out[k])) out[k] = v;
-      });
-      return out;
-    };
     const resolvedMistakes = mergeTsMap(s.resolvedMistakes, c.resolvedMistakes);
     const starredFlashcards = mergeTsMap(s.starredFlashcards, c.starredFlashcards);
+    const cheatsheetMastered = mergeTsMap(s.cheatsheetMastered, c.cheatsheetMastered);
+
+    // Exam scratchpad (supports both plain string legacy and { text, updatedAt })
+    const sPad = s.examScratchpad && typeof s.examScratchpad === 'object' ? s.examScratchpad : {};
+    const cPad = c.examScratchpad && typeof c.examScratchpad === 'object' ? c.examScratchpad : {};
+    const sPadMeta = s.examScratchpadMeta && typeof s.examScratchpadMeta === 'object' ? s.examScratchpadMeta : {};
+    const cPadMeta = c.examScratchpadMeta && typeof c.examScratchpadMeta === 'object' ? c.examScratchpadMeta : {};
+    const examScratchpad = {};
+    const examScratchpadMeta = {};
+    const padKeys = new Set([].concat(Object.keys(sPad), Object.keys(cPad)));
+    padKeys.forEach((k) => {
+      const hasS = Object.prototype.hasOwnProperty.call(sPad, k);
+      const hasC = Object.prototype.hasOwnProperty.call(cPad, k);
+      const sTs = toMs(sPadMeta[k]);
+      const cTs = toMs(cPadMeta[k]);
+      if (hasC && (!hasS || cTs >= sTs)) {
+        const val = String(cPad[k] || '');
+        if (val) examScratchpad[k] = val;
+        if (cTs) examScratchpadMeta[k] = cTs;
+      } else if (hasS) {
+        const val = String(sPad[k] || '');
+        if (val) examScratchpad[k] = val;
+        if (sTs) examScratchpadMeta[k] = sTs;
+      }
+    });
 
     const dailyActivity = Object.assign({}, s.dailyActivity || {});
     Object.entries(c.dailyActivity || {}).forEach(([day, rec]) => {
@@ -422,17 +561,24 @@
       ? Object.assign({}, sPrefs, cPrefs)
       : Object.assign({}, cPrefs, sPrefs);
 
-    const candidate = c.candidate && c.candidate.name ? c.candidate : s.candidate;
+    // Candidate profile: newest updatedAt wins
+    const sCand = s.candidate && s.candidate.name ? s.candidate : null;
+    const cCand = c.candidate && c.candidate.name ? c.candidate : null;
+    let candidate = cCand || sCand || null;
+    if (sCand && cCand) {
+      candidate = toMs(cCand.updatedAt) >= toMs(sCand.updatedAt) ? cCand : sCand;
+    }
 
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       syncEngine: 'google-drive-appdata',
       updatedAt: now,
       draftClearedAt: Math.max(Number(s.draftClearedAt) || 0, Number(c.draftClearedAt) || 0),
       historyClearedAt,
       deletedExams,
       deletedEssays,
-      candidate: candidate || null,
+      topicResetAt,
+      candidate,
       fullExams,
       savedEssays,
       topicProgress,
@@ -441,6 +587,9 @@
       flashcardProgress,
       resolvedMistakes,
       starredFlashcards,
+      cheatsheetMastered,
+      examScratchpad,
+      examScratchpadMeta,
       dailyActivity,
       studyGoals,
       essaySnapshots,
@@ -456,7 +605,7 @@
     }
     const activeDraft = B() && typeof B().getActiveDraft === 'function' ? B().getActiveDraft() : readLS('ca4_active_draft_v1', null);
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       syncEngine: 'google-drive-appdata',
       updatedAt: Date.now(),
       candidate: (B() && B().state && B().state.candidate) || null,
@@ -465,6 +614,7 @@
       deletedExams: B() && typeof B().getDeletedExamsMap === 'function' ? B().getDeletedExamsMap() : {},
       deletedEssays: B() && typeof B().getDeletedEssaysMap === 'function' ? B().getDeletedEssaysMap() : {},
       historyClearedAt: B() && typeof B().getHistoryClearedAt === 'function' ? B().getHistoryClearedAt() : 0,
+      topicResetAt: readLS(STORAGE_TOPIC_RESET_KEY, {}),
       topicProgress: B() ? B().getTopicProgressMap() : {},
       activeDraft: activeDraft || null,
       clearDraft: !activeDraft,
@@ -472,6 +622,9 @@
       flashcardProgress: extraData.flashcardProgress || {},
       resolvedMistakes: extraData.resolvedMistakes || {},
       starredFlashcards: extraData.starredFlashcards || {},
+      cheatsheetMastered: extraData.cheatsheetMastered || {},
+      examScratchpad: extraData.examScratchpad || {},
+      examScratchpadMeta: extraData.examScratchpadMeta || {},
       dailyActivity: extraData.dailyActivity || {},
       studyGoals: extraData.studyGoals || null,
       essaySnapshots: extraData.essaySnapshots || {},
@@ -480,6 +633,9 @@
         theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
         fontSizePx: (B() && B().state && B().state.fontSizePx) || 15,
         strictMode: B() && B().state ? Boolean(B().state.strictMode) : true,
+        autoAdvance: B() && B().state ? Boolean(B().state.autoAdvance) : false,
+        soundEnabled: extraData.soundEnabled !== undefined ? Boolean(extraData.soundEnabled) : true,
+        ttsRate: typeof extraData.ttsRate === 'number' ? extraData.ttsRate : 1,
         updatedAt: Number(localStorage.getItem(STORAGE_PREFS_TS_KEY)) || 0
       }
     };
@@ -497,9 +653,14 @@
     if (typeof B().persistDeletedEssaysMap === 'function') {
       B().persistDeletedEssaysMap(merged.deletedEssays || {});
     }
+    if (merged.topicResetAt && typeof merged.topicResetAt === 'object') {
+      writeLS(STORAGE_TOPIC_RESET_KEY, merged.topicResetAt);
+    }
     if (merged.candidate && merged.candidate.name) {
       B().state.candidate = Object.assign({}, B().state.candidate, merged.candidate);
-      if (typeof B().saveCandidateProfile === 'function') B().saveCandidateProfile();
+      try {
+        localStorage.setItem('ca4_candidate_profile_v1', JSON.stringify(B().state.candidate));
+      } catch {}
     }
     if (Array.isArray(merged.fullExams)) {
       B().persistHistory(merged.fullExams);
@@ -532,34 +693,45 @@
       });
     }
 
+    const prefsObj = merged.prefs && typeof merged.prefs === 'object' ? merged.prefs : {};
+    const localPrefsTs = Number(localStorage.getItem(STORAGE_PREFS_TS_KEY)) || 0;
+    const remotePrefsTs = Number(prefsObj.updatedAt) || 0;
+    const applyPrefs = remotePrefsTs >= localPrefsTs;
+
     B().emitCA4Event('ca4:restore-import', {
       extraData: {
         flashcardProgress: merged.flashcardProgress,
         resolvedMistakes: merged.resolvedMistakes,
         starredFlashcards: merged.starredFlashcards,
+        cheatsheetMastered: merged.cheatsheetMastered,
+        examScratchpad: merged.examScratchpad,
+        examScratchpadMeta: merged.examScratchpadMeta,
         dailyActivity: merged.dailyActivity,
         studyGoals: merged.studyGoals,
-        essaySnapshots: merged.essaySnapshots
+        essaySnapshots: merged.essaySnapshots,
+        soundEnabled: applyPrefs ? prefsObj.soundEnabled : undefined,
+        ttsRate: applyPrefs ? prefsObj.ttsRate : undefined
       }
     });
 
-    if (merged.prefs && typeof merged.prefs === 'object') {
-      const localPrefsTs = Number(localStorage.getItem(STORAGE_PREFS_TS_KEY)) || 0;
-      const remotePrefsTs = Number(merged.prefs.updatedAt) || 0;
-      if (remotePrefsTs >= localPrefsTs) {
-        if (remotePrefsTs) localStorage.setItem(STORAGE_PREFS_TS_KEY, String(remotePrefsTs));
-        if (typeof merged.prefs.fontSizePx === 'number' && merged.prefs.fontSizePx >= 12 && merged.prefs.fontSizePx <= 22) {
-          B().state.fontSizePx = merged.prefs.fontSizePx;
-          if (typeof B().applyExamFontSize === 'function') B().applyExamFontSize();
-        }
-        if (typeof merged.prefs.strictMode === 'boolean') {
-          B().state.strictMode = merged.prefs.strictMode;
-          const tgl = $('strict-mode-toggle');
-          if (tgl) tgl.checked = merged.prefs.strictMode;
-        }
-        if (merged.prefs.theme === 'dark' || merged.prefs.theme === 'light') {
-          B().emitCA4Event('ca4:apply-prefs', { theme: merged.prefs.theme });
-        }
+    if (applyPrefs && remotePrefsTs > 0) {
+      localStorage.setItem(STORAGE_PREFS_TS_KEY, String(remotePrefsTs));
+      if (typeof prefsObj.fontSizePx === 'number' && prefsObj.fontSizePx >= 12 && prefsObj.fontSizePx <= 22) {
+        B().state.fontSizePx = prefsObj.fontSizePx;
+        if (typeof B().applyExamFontSize === 'function') B().applyExamFontSize();
+      }
+      if (typeof prefsObj.strictMode === 'boolean') {
+        B().state.strictMode = prefsObj.strictMode;
+        const tgl = $('strict-mode-toggle');
+        if (tgl) tgl.checked = prefsObj.strictMode;
+      }
+      if (typeof prefsObj.autoAdvance === 'boolean') {
+        B().state.autoAdvance = prefsObj.autoAdvance;
+        const aa = $('mcq-auto-advance');
+        if (aa) aa.checked = prefsObj.autoAdvance;
+      }
+      if (prefsObj.theme === 'dark' || prefsObj.theme === 'light') {
+        B().emitCA4Event('ca4:apply-prefs', { theme: prefsObj.theme, soundEnabled: prefsObj.soundEnabled, ttsRate: prefsObj.ttsRate });
       }
     }
 
@@ -569,8 +741,30 @@
   }
 
   // ==================== GOOGLE DRIVE APPDATA REST API ====================
-  async function findSyncFileId(token) {
-    if (gState.fileId) return gState.fileId;
+  async function findSyncFileMeta(token) {
+    if (gState.fileId) {
+      // Lightweight metadata-only probe (~100 bytes!)
+      const res = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(gState.fileId)}?fields=id,modifiedTime,trashed`,
+        { headers: { Authorization: 'Bearer ' + token } }
+      );
+      if (res.status === 401) throw Object.assign(new Error('TOKEN_EXPIRED'), { status: 401 });
+      if (res.status === 404) {
+        gState.fileId = null;
+        gState.remoteModifiedTime = '';
+        try {
+          localStorage.removeItem(STORAGE_FILE_ID_KEY);
+          localStorage.removeItem(STORAGE_MOD_TIME_KEY);
+        } catch {}
+      } else if (!res.ok) {
+        throw new Error(`Drive check lỗi HTTP ${res.status}`);
+      } else {
+        const meta = await res.json();
+        if (meta && !meta.trashed) return meta;
+        gState.fileId = null;
+      }
+    }
+
     const url =
       'https://www.googleapis.com/drive/v3/files?spaces=appDataFolder' +
       `&q=${encodeURIComponent(`name = '${SYNC_FILE_NAME}' and trashed = false`)}` +
@@ -583,7 +777,7 @@
     if (first && first.id) {
       gState.fileId = first.id;
       try { localStorage.setItem(STORAGE_FILE_ID_KEY, first.id); } catch {}
-      return first.id;
+      return first;
     }
     return null;
   }
@@ -602,13 +796,16 @@
     return await res.json().catch(() => null);
   }
 
-  async function uploadSyncFile(token, fileId, dataObj) {
+  async function uploadSyncFile(token, fileId, dataObj, keepalive) {
     const jsonText = JSON.stringify(dataObj);
+    const bytes = new Blob([jsonText]).size;
+    const canKeepalive = Boolean(keepalive && bytes < 60000);
     if (fileId) {
       const res = await fetch(
         `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media&fields=id,modifiedTime`,
         {
           method: 'PATCH',
+          keepalive: canKeepalive,
           headers: {
             Authorization: 'Bearer ' + token,
             'Content-Type': 'application/json; charset=UTF-8'
@@ -620,10 +817,12 @@
       if (res.status === 404) {
         gState.fileId = null;
         try { localStorage.removeItem(STORAGE_FILE_ID_KEY); } catch {}
-        return uploadSyncFile(token, null, dataObj);
+        return uploadSyncFile(token, null, dataObj, false);
       }
       if (!res.ok) throw new Error(`Drive update lỗi HTTP ${res.status}`);
-      return await res.json();
+      const out = await res.json();
+      out._bytes = bytes;
+      return out;
     }
 
     const boundary = 'ca4_gdrive_' + Math.random().toString(36).slice(2);
@@ -655,38 +854,77 @@
       gState.fileId = created.id;
       try { localStorage.setItem(STORAGE_FILE_ID_KEY, created.id); } catch {}
     }
+    created._bytes = bytes;
     return created;
+  }
+
+  function recordSyncSuccess(modifiedTime, bytes) {
+    setDirty(false);
+    retryCount = 0;
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+    gState.status = 'synced';
+    gState.lastError = '';
+    gState.lastSyncAt = Date.now();
+    try { localStorage.setItem(STORAGE_LAST_SYNC_KEY, String(gState.lastSyncAt)); } catch {}
+    if (modifiedTime) {
+      gState.remoteModifiedTime = String(modifiedTime);
+      try { localStorage.setItem(STORAGE_MOD_TIME_KEY, gState.remoteModifiedTime); } catch {}
+    }
+    if (typeof bytes === 'number' && bytes > 0) {
+      gState.lastPayloadBytes = bytes;
+      try { localStorage.setItem(STORAGE_LAST_SIZE_KEY, String(bytes)); } catch {}
+    }
+  }
+
+  function scheduleRetry() {
+    if (retryTimer || !isConnected() || navigator.onLine === false) return;
+    if (retryCount >= 3) return;
+    retryCount++;
+    const delayMs = retryCount * 12000;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (isConnected() && isTokenValid() && gState.dirty) {
+        syncNow({ silent: true, interactive: false });
+      }
+    }, delayMs);
   }
 
   // ==================== PUBLIC SYNC WORKFLOWS ====================
   async function syncNow(opts) {
     const options = opts && typeof opts === 'object' ? opts : {};
     const silent = Boolean(options.silent);
+    const forceFull = Boolean(options.forceFull);
+    const keepalive = Boolean(options.keepalive);
+
     if (navigator.onLine === false) {
       gState.status = 'offline';
       notifyUi();
-      if (!silent && B()) B().showToast('Đang mất mạng — sẽ tự đồng bộ Google khi có mạng lại.');
+      if (!silent && B()) B().showToast('Đang mất mạng — sẽ tự đồng bộ Google ngay khi có mạng lại.');
       return false;
     }
     if (gState.inFlight) {
       gState.queued = true;
+      if (forceFull) gState.queuedFast = true;
       return false;
     }
     if (!isTokenValid()) {
-      if (options.interactive) {
-        try {
-          await requestAccessToken('');
-        } catch (err) {
+      const refreshed = await trySilentTokenRefresh();
+      if (!refreshed) {
+        if (options.interactive) {
+          try {
+            await requestAccessToken('');
+          } catch (err) {
+            gState.status = 'needs_reconnect';
+            gState.lastError = err.message || '';
+            notifyUi();
+            if (!silent && B()) B().showToast('Không thể làm mới phiên Google: ' + (err.message || ''));
+            return false;
+          }
+        } else {
           gState.status = 'needs_reconnect';
-          gState.lastError = err.message || '';
           notifyUi();
-          if (!silent && B()) B().showToast('Không thể làm mới phiên Google: ' + (err.message || ''));
           return false;
         }
-      } else {
-        gState.status = 'needs_reconnect';
-        notifyUi();
-        return false;
       }
     }
 
@@ -697,31 +935,44 @@
 
     try {
       const token = gState.accessToken;
-      let fileId = await findSyncFileId(token);
-      let remoteData = fileId ? await downloadSyncFile(token, fileId) : null;
+      const meta = await findSyncFileMeta(token);
+
+      // Fast path: remote unchanged & local clean -> skip full download & upload (~100 bytes total!)
+      if (!forceFull && !gState.dirty && meta && meta.modifiedTime && meta.modifiedTime === gState.remoteModifiedTime) {
+        recordSyncSuccess(meta.modifiedTime);
+        notifyUi();
+        return true;
+      }
+
+      const remoteData = meta && meta.id ? await downloadSyncFile(token, meta.id) : null;
       const localData = collectLocalSnapshot();
       const merged = mergeSnapshots(remoteData, localData);
       applyMergedSnapshot(merged);
-      await uploadSyncFile(token, gState.fileId, merged);
 
-      setDirty(false);
-      gState.status = 'synced';
-      gState.lastSyncAt = Date.now();
-      localStorage.setItem(STORAGE_LAST_SYNC_KEY, String(gState.lastSyncAt));
+      // Only upload if local was dirty, remote file didn't exist yet, or remote schema was older
+      const shouldUpload = gState.dirty || !meta || !remoteData || Number(remoteData.schemaVersion) < 3 || forceFull;
+      if (shouldUpload) {
+        const uploaded = await uploadSyncFile(token, gState.fileId, merged, keepalive);
+        recordSyncSuccess(uploaded && uploaded.modifiedTime, uploaded && uploaded._bytes);
+      } else {
+        const estBytes = new Blob([JSON.stringify(merged)]).size;
+        recordSyncSuccess(meta && meta.modifiedTime, estBytes);
+      }
+
       notifyUi();
       if (!silent && B()) {
-        B().showToast(`✓ Đã đồng bộ Google Drive (${merged.fullExams.length} lượt thi • ${merged.savedEssays.length} bài TL).`);
+        B().showToast(`✓ Đã đồng bộ Google Drive (${merged.fullExams.length} lượt thi • ${merged.savedEssays.length} bài TL • ${Object.keys(merged.flashcardProgress || {}).length} thẻ).`);
       }
       return true;
     } catch (err) {
       if (err && err.status === 401) {
-        gState.accessToken = null;
-        gState.tokenExpiresAt = 0;
+        saveSessionToken(null, 0);
         gState.status = 'needs_reconnect';
         gState.lastError = 'Phiên Google hết hạn';
       } else {
         gState.status = navigator.onLine === false ? 'offline' : 'error';
         gState.lastError = (err && err.message) || 'Lỗi đồng bộ Google Drive';
+        scheduleRetry();
       }
       notifyUi();
       if (!silent && B()) B().showToast('Đồng bộ Google lỗi: ' + gState.lastError);
@@ -729,8 +980,10 @@
     } finally {
       gState.inFlight = false;
       if (gState.queued && isTokenValid()) {
+        const fast = gState.queuedFast;
         gState.queued = false;
-        schedulePush();
+        gState.queuedFast = false;
+        schedulePush(fast ? 'flashcard' : 'general');
       }
     }
   }
@@ -742,14 +995,13 @@
     }
     gState.status = 'syncing';
     notifyUi();
-    // Initiate requestAccessToken immediately in the click gesture before any await!
     return requestAccessToken('select_account')
       .then(async (token) => {
         const profile = await fetchGoogleProfile(token);
         gState.profile = profile;
         writeLS(STORAGE_PROFILE_KEY, profile);
         notifyUi();
-        await syncNow({ silent: false, interactive: false });
+        await syncNow({ silent: false, interactive: false, forceFull: true });
         return true;
       })
       .catch((err) => {
@@ -766,47 +1018,76 @@
   }
 
   function disconnect() {
-    if (pushTimer) {
-      clearTimeout(pushTimer);
-      pushTimer = null;
-    }
+    if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
+    if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
     try {
       if (gState.accessToken && window.google && window.google.accounts && window.google.accounts.oauth2) {
         window.google.accounts.oauth2.revoke(gState.accessToken, () => {});
       }
     } catch {}
-    gState.accessToken = null;
-    gState.tokenExpiresAt = 0;
+    saveSessionToken(null, 0);
     gState.profile = null;
     gState.fileId = null;
+    gState.remoteModifiedTime = '';
+    gState.lastPayloadBytes = 0;
     gState.status = 'idle';
     gState.lastError = '';
+    gState.silentRefreshTried = false;
     setDirty(false);
     try {
-      localStorage.removeItem(STORAGE_PROFILE_KEY);
-      localStorage.removeItem(STORAGE_FILE_ID_KEY);
-      localStorage.removeItem(STORAGE_LAST_SYNC_KEY);
+      [
+        STORAGE_PROFILE_KEY,
+        STORAGE_FILE_ID_KEY,
+        STORAGE_MOD_TIME_KEY,
+        STORAGE_LAST_SYNC_KEY,
+        STORAGE_LAST_SIZE_KEY
+      ].forEach((k) => localStorage.removeItem(k));
     } catch {}
     notifyUi();
     if (B()) B().showToast('Đã ngắt kết nối Google Drive (dữ liệu trên máy vẫn được giữ nguyên).');
   }
 
-  function schedulePush() {
+  function schedulePush(source) {
     if (!isConnected()) return;
     setDirty(true);
     notifyUi();
     if (!isTokenValid()) return;
+    const isFast = FAST_SOURCES.has(source);
+    const delay = isFast ? PUSH_FAST_MS : PUSH_DEBOUNCE_MS;
     if (pushTimer) clearTimeout(pushTimer);
     pushTimer = setTimeout(() => {
       pushTimer = null;
       syncNow({ silent: true, interactive: false });
-    }, PUSH_DEBOUNCE_MS);
+    }, delay);
   }
 
-  // ==================== MODAL UI (CONNECT / CONFIG / STATUS) ====================
+  function flushSyncNow(keepalive) {
+    if (!isConnected() || !isTokenValid() || !gState.dirty) return;
+    if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
+    syncNow({ silent: true, interactive: false, keepalive: Boolean(keepalive) });
+  }
+
+  // ==================== MODAL UI (SYNC DASHBOARD) ====================
+  function buildSyncSummaryGridHtml() {
+    const snap = collectLocalSnapshot();
+    const fcCount = Object.keys(snap.flashcardProgress || {}).length;
+    const csCount = Object.keys(snap.cheatsheetMastered || {}).length;
+    const seenMcq = (snap.seenBank && Array.isArray(snap.seenBank.mcqHashes) && snap.seenBank.mcqHashes.length) || 0;
+    const sizeKb = gState.lastPayloadBytes ? (gState.lastPayloadBytes / 1024).toFixed(1) + ' KB' : 'Tự tính';
+    return `
+      <div class="gdrive-stats-grid">
+        <div class="gdrive-stat-tile"><span>Lượt thi</span><strong>${snap.fullExams.length}</strong></div>
+        <div class="gdrive-stat-tile"><span>Bài Tự luận</span><strong>${snap.savedEssays.length}</strong></div>
+        <div class="gdrive-stat-tile"><span>Flashcard</span><strong>${fcCount}</strong></div>
+        <div class="gdrive-stat-tile"><span>Mẹo nhớ</span><strong>${csCount}</strong></div>
+        <div class="gdrive-stat-tile"><span>Câu đã gặp</span><strong>${seenMcq}</strong></div>
+        <div class="gdrive-stat-tile"><span>Gói Drive</span><strong>${sizeKb}</strong></div>
+      </div>
+    `;
+  }
+
   function openModal() {
     if (!B()) return;
-    // Preload Google Identity Services SDK silently while user reads modal so the click opens popup synchronously!
     if (getClientId() && navigator.onLine !== false) {
       ensureGisLoaded().catch(() => {});
     }
@@ -815,13 +1096,13 @@
     const serverCid = Boolean(
       (window.CA4_BOOTSTRAP_CONFIG && window.CA4_BOOTSTRAP_CONFIG.googleClientId) || cid === DEFAULT_GOOGLE_CLIENT_ID
     );
-    const origin = window.location.origin;
 
     if (isConnected()) {
       const lastStr = gState.lastSyncAt ? new Date(gState.lastSyncAt).toLocaleString('vi-VN') : 'Chưa đồng bộ';
       const tokenNote = isTokenValid()
-        ? '<span class="badge badge-emerald">Đang kết nối</span>'
+        ? '<span class="badge badge-emerald">Đang tự động đồng bộ</span>'
         : '<span class="badge badge-gold">Cần làm mới quyền Google (1 chạm)</span>';
+      const dirtyNote = gState.dirty ? '<span class="badge badge-crimson">Có thay đổi chưa đẩy</span>' : '';
       const body = `
         <div style="display:grid;gap:14px;">
           <div class="gdrive-profile-card">
@@ -829,14 +1110,16 @@
             <div style="min-width:0;flex:1;">
               <strong style="display:block;font-size:15px;">${esc(gState.profile.name)}</strong>
               <div style="font-size:13px;color:var(--ui-text-secondary);word-break:break-all;">${esc(gState.profile.email)}</div>
-              <div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
                 ${tokenNote}
+                ${dirtyNote}
                 <span style="font-size:12px;color:var(--ui-text-muted);">Gần nhất: ${esc(lastStr)}</span>
               </div>
             </div>
           </div>
-          <div class="info-notice-box" style="margin:0;font-size:13px;">
-            <strong>⚡ Siêu nhẹ hệ thống:</strong> Dữ liệu ôn thi (60 đề cố định, lịch sử, bài Tự luận, Flashcard, độ phủ kho đề) được lưu trực tiếp vào thư mục ẩn <code>appDataFolder</code> trên <strong>Google Drive cá nhân của bạn</strong> — không tốn tải máy chủ, chỉ đọc/ghi đúng 1 file <code>${SYNC_FILE_NAME}</code>.
+          ${buildSyncSummaryGridHtml()}
+          <div class="info-notice-box" style="margin:0;font-size:12.8px;">
+            <strong>⚡ Đồng bộ toàn bộ &amp; Siêu nhẹ:</strong> Tự động gộp lịch sử thi (kèm mã phiên ngẫu nhiên), bài Tự luận, tiến độ 3 dạng thức, Flashcard, <strong>Mẹo nhớ thần tốc</strong>, sổ nháp phòng thi, độ phủ kho đề và cài đặt Sáng/Tối/Âm thanh/Tốc độ đọc — lưu đúng 1 file ẩn <code>${SYNC_FILE_NAME}</code> trên Google Drive riêng của bạn.
           </div>
           ${
             !serverCid
@@ -859,7 +1142,7 @@
           className: 'btn btn-primary',
           keepOpen: true,
           onClick: async () => {
-            const ok = await syncNow({ silent: false, interactive: true });
+            const ok = await syncNow({ silent: false, interactive: true, forceFull: true });
             if (ok) B().hideModal();
           }
         }
@@ -868,41 +1151,15 @@
       return;
     }
 
-    const setupHtml = `
-      <details class="gdrive-setup-details" ${cid ? '' : 'open'}>
-        <summary>⚙ ${cid ? 'Đổi Google OAuth Client ID' : 'Cấu hình Google OAuth Client ID (chỉ làm 1 lần, miễn phí)'}</summary>
-        <div style="margin-top:10px;display:grid;gap:8px;font-size:12.8px;color:var(--ui-text-body);">
-          <ol style="margin:0;padding-left:18px;display:grid;gap:4px;">
-            <li>Mở <strong>Google Cloud Console</strong> → tạo Project miễn phí → bật <strong>Google Drive API</strong>.</li>
-            <li>Vào <em>APIs &amp; Services → Credentials → Create OAuth client ID (Web application)</em>.</li>
-            <li>Thêm <strong>Authorized JavaScript origins</strong>:
-              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px;">
-                <code id="gdrive-origin-val">${esc(origin)}</code>
-                <button type="button" class="btn btn-outline btn-sm" id="btn-gdrive-copy-origin">Sao chép</button>
-              </div>
-            </li>
-            <li>Dán Client ID vào ô dưới (hoặc Admin cấu hình chung 1 lần trong <em>Quản trị → Cấu hình</em> để tất cả thí sinh dùng ngay!).</li>
-          </ol>
-          <div class="form-field" style="margin:0;">
-            <label for="gdrive-cid-input">Google OAuth Client ID</label>
-            <input type="text" id="gdrive-cid-input" value="${esc(cid)}" placeholder="1234567890-abcdef.apps.googleusercontent.com" />
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="btn-gdrive-save-cid">💾 Lưu Client ID</button>
-          </div>
-        </div>
-      </details>
-    `;
-
     const body = `
       <div style="display:grid;gap:12px;">
         <div class="info-notice-box" style="margin:0;font-size:13px;">
-          <strong>Tại sao nên đồng bộ bằng Google?</strong><br />
-          • <strong>Nhẹ hệ thống tuyệt đối:</strong> 0 request nặng về máy chủ, không cần tạo tài khoản/mật khẩu.<br />
-          • <strong>Riêng tư 100%:</strong> Lưu đúng 1 file ẩn (<code>${SYNC_FILE_NAME}</code>) trong <em>AppDataFolder</em> trên Google Drive của bạn, không truy cập các file Drive khác.<br />
-          • <strong>Chạy mọi nơi:</strong> Đồng bộ mượt giữa Vercel, GitHub Pages, điện thoại và máy tính.
+          <strong>Đồng bộ tự động bằng Google Drive riêng của bạn:</strong><br />
+          • <strong>Đầy đủ 100%:</strong> Lịch sử thi, bài Tự luận, Flashcard, Mẹo nhớ, Sổ nháp, Tiến độ 3 dạng thức, Độ phủ kho đề &amp; Cài đặt.<br />
+          • <strong>Siêu nhẹ hệ thống:</strong> 0 tải máy chủ, kiểm tra thay đổi chỉ ~100 byte metadata.<br />
+          • <strong>Riêng tư tuyệt đối:</strong> Chỉ dùng 1 file ẩn (<code>${SYNC_FILE_NAME}</code>) trong <em>AppDataFolder</em>.
         </div>
-        ${serverCid ? '<div class="badge badge-emerald" style="justify-self:start;">✓ Hệ thống đã sẵn sàng — bấm nút bên dưới để chọn tài khoản Google</div>' : setupHtml}
+        <div class="badge badge-emerald" style="justify-self:start;">✓ Đã sẵn sàng — bấm nút bên dưới để chọn tài khoản Google</div>
         <div id="gdrive-modal-err" class="hidden" style="color:var(--ui-crimson-ink);font-size:13px;font-weight:600;"></div>
       </div>
     `;
@@ -914,20 +1171,6 @@
         className: 'btn btn-primary',
         keepOpen: true,
         onClick: () => {
-          const inp = $('gdrive-cid-input');
-          if (inp && inp.value.trim()) {
-            const saved = saveLocalClientId(inp.value);
-            if (!saved.ok) {
-              const eBox = $('gdrive-modal-err');
-              if (eBox) { eBox.textContent = saved.error; eBox.classList.remove('hidden'); }
-              return;
-            }
-          }
-          if (!getClientId()) {
-            const eBox = $('gdrive-modal-err');
-            if (eBox) { eBox.textContent = 'Vui lòng nhập Google OAuth Client ID trước khi đăng nhập (hoặc nhờ Admin cấu hình chung).'; eBox.classList.remove('hidden'); }
-            return;
-          }
           B().hideModal();
           connect();
         }
@@ -937,15 +1180,6 @@
   }
 
   function bindCidSave() {
-    const copyBtn = $('btn-gdrive-copy-origin');
-    if (copyBtn) {
-      copyBtn.addEventListener('click', () => {
-        const origin = window.location.origin;
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(origin).then(() => B() && B().showToast('Đã sao chép: ' + origin)).catch(() => {});
-        }
-      });
-    }
     const saveBtn = $('btn-gdrive-save-cid');
     if (saveBtn) {
       saveBtn.addEventListener('click', () => {
@@ -966,42 +1200,93 @@
 
   // ==================== EVENT LISTENERS ====================
   function bindEvents() {
-    const onChange = () => schedulePush();
-    document.addEventListener('ca4:draft-saved', onChange);
-    document.addEventListener('ca4:draft-cleared', onChange);
-    document.addEventListener('ca4:essay-saved', onChange);
-    document.addEventListener('ca4:topic-answered', onChange);
-    document.addEventListener('ca4:study-updated', onChange);
+    document.addEventListener('ca4:draft-saved', () => schedulePush('draft'));
+    document.addEventListener('ca4:draft-cleared', () => {
+      try { localStorage.setItem(STORAGE_DRAFT_CLEARED_KEY, String(Date.now())); } catch {}
+      schedulePush('draft-cleared');
+    });
+    document.addEventListener('ca4:essay-saved', () => schedulePush('essay'));
+    document.addEventListener('ca4:topic-answered', () => schedulePush('topic'));
+    document.addEventListener('ca4:study-updated', (e) => {
+      const src = e && e.detail && e.detail.source;
+      if (PREF_SOURCES.has(src)) {
+        try { localStorage.setItem(STORAGE_PREFS_TS_KEY, String(Date.now())); } catch {}
+      }
+      schedulePush(src || 'study');
+    });
     document.addEventListener('ca4:exam-submitted', () => {
       if (!isConnected()) return;
       setDirty(true);
       notifyUi();
-      if (isTokenValid()) syncNow({ silent: true, interactive: false });
+      if (isTokenValid()) {
+        if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
+        syncNow({ silent: true, interactive: false, forceFull: true });
+      }
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (!isConnected() || !isTokenValid()) return;
-      if (document.visibilityState === 'hidden' && gState.dirty) {
-        if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
+      if (!isConnected()) return;
+      if (document.visibilityState === 'hidden') {
+        flushSyncNow(true);
+        return;
+      }
+      if (!isTokenValid()) {
+        trySilentTokenRefresh().then((ok) => {
+          if (ok) syncNow({ silent: true, interactive: false });
+        });
+        return;
+      }
+      if (gState.dirty || Date.now() - gState.lastSyncAt > AUTO_PULL_THROTTLE_MS) {
         syncNow({ silent: true, interactive: false });
-      } else if (document.visibilityState === 'visible') {
-        if (Date.now() - gState.lastSyncAt > AUTO_PULL_THROTTLE_MS) {
-          syncNow({ silent: true, interactive: false });
-        }
       }
     });
 
+    window.addEventListener('pagehide', () => flushSyncNow(true));
+
     window.addEventListener('online', () => {
-      if (isConnected() && isTokenValid() && gState.dirty) {
+      if (!isConnected()) return;
+      if (isTokenValid()) {
         syncNow({ silent: true, interactive: false });
+      } else {
+        trySilentTokenRefresh().then((ok) => {
+          if (ok) syncNow({ silent: true, interactive: false });
+        });
       }
     });
+
+    // Periodic ultra-light metadata check (~100 bytes) + proactive token refresh
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(async () => {
+      if (document.visibilityState !== 'visible' || navigator.onLine === false || !isConnected()) return;
+      if (!isTokenValid() || Date.now() > gState.tokenExpiresAt - TOKEN_REFRESH_LEAD_MS) {
+        const refreshed = await trySilentTokenRefresh();
+        if (!refreshed && !isTokenValid()) {
+          gState.status = 'needs_reconnect';
+          notifyUi();
+          return;
+        }
+      }
+      syncNow({ silent: true, interactive: false });
+    }, AUTO_HEARTBEAT_MS);
   }
 
   function init() {
     loadStoredMeta();
     bindEvents();
     notifyUi();
+
+    if (isConnected() && navigator.onLine !== false) {
+      if (isTokenValid()) {
+        syncNow({ silent: true, interactive: false });
+      } else {
+        // One quiet background attempt to keep Google Drive seamlessly synced after page reload
+        setTimeout(() => {
+          trySilentTokenRefresh().then((ok) => {
+            if (ok) syncNow({ silent: true, interactive: false });
+          });
+        }, 1200);
+      }
+    }
   }
 
   window.CA4_GOOGLE_MERGE_SNAPSHOT = mergeSnapshots;

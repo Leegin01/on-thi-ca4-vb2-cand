@@ -10,6 +10,7 @@
   const STORAGE_DELETED_ESSAYS_KEY = 'ca4_deleted_essays_v1';
   const STORAGE_HISTORY_CLEARED_KEY = 'ca4_history_cleared_at_v1';
   const STORAGE_SEEN_BANK_KEY = 'ca4_seen_bank_v1';
+  const STORAGE_TOPIC_RESET_KEY = 'ca4_topic_reset_at_v1';
   const EXAMS_PER_PAGE = 12;
 
   function emitCA4Event(name, detail) {
@@ -169,7 +170,9 @@
 
   function saveCandidateProfile() {
     try {
+      state.candidate.updatedAt = Date.now();
       localStorage.setItem(STORAGE_CANDIDATE_KEY, JSON.stringify(state.candidate));
+      emitCA4Event('ca4:study-updated', { source: 'candidate' });
     } catch (e) {
       // Ignore
     }
@@ -793,6 +796,11 @@
       delete map[topicId];
       topicProgressCache = map;
       localStorage.setItem(STORAGE_TOPIC_PROGRESS_KEY, JSON.stringify(map));
+      const rRaw = localStorage.getItem(STORAGE_TOPIC_RESET_KEY);
+      const rMap = rRaw ? JSON.parse(rRaw) : {};
+      rMap[topicId] = Date.now();
+      localStorage.setItem(STORAGE_TOPIC_RESET_KEY, JSON.stringify(rMap));
+      emitCA4Event('ca4:study-updated', { source: 'topic-reset' });
     } catch (e) {
       // Ignore
     }
@@ -3866,12 +3874,8 @@
       const resetTopicBtn = e.target.closest('[data-reset-topic-progress]');
       if (resetTopicBtn) {
         const tid = resetTopicBtn.dataset.resetTopicProgress;
-        const map = getTopicProgressMap();
-        if (map[tid]) {
-          delete map[tid];
-          try {
-            localStorage.setItem(STORAGE_TOPIC_PROGRESS_KEY, JSON.stringify(map));
-          } catch (err) {}
+        if (tid) {
+          resetTopicProgress(tid);
           renderTopicCards();
           showToast('Đã đặt lại tiến độ ôn tập dạng thức này.');
         }
@@ -3958,6 +3962,7 @@
     if (autoAdvEl) {
       autoAdvEl.addEventListener('change', (e) => {
         state.autoAdvance = Boolean(e.target.checked);
+        emitCA4Event('ca4:study-updated', { source: 'prefs' });
         showToast(state.autoAdvance ? 'Đã bật tự động chuyển câu khi chọn đáp án.' : 'Đã tắt tự động chuyển câu.');
       });
     }

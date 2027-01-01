@@ -44,6 +44,7 @@
     else if (v === 'history' && typeof B().renderHistoryView === 'function') B().renderHistoryView();
     else if (v === 'essay-bank' && typeof B().renderEssayBankView === 'function') B().renderEssayBankView();
     else if (v === 'topic-practice' && typeof B().renderTopicCards === 'function') B().renderTopicCards();
+    else if (v === 'smart-hub' && B().emitCA4Event) B().emitCA4Event('ca4:refresh-hub', {});
   }
 
   // Zero-cost local multi-tab refresh (no network/server calls)
@@ -86,10 +87,12 @@
     if (btn) {
       if (gs && gs.connected && gs.profile) {
         btn.classList.add('is-google');
+        btn.classList.toggle('needs-reconnect', gs.status === 'needs_reconnect');
         const shortName = String(gs.profile.name || gs.profile.email || 'Google').trim().split(/\s+/).slice(-1)[0];
-        btn.innerHTML = `<span class="g-dot-logo" aria-hidden="true">G</span> ${esc(shortName)} <span class="account-role-tag is-google-tag">DRIVE</span>`;
+        const tagText = gs.status === 'needs_reconnect' ? 'NỐI LẠI' : gs.status === 'syncing' ? '...' : 'DRIVE';
+        btn.innerHTML = `<span class="g-dot-logo" aria-hidden="true">G</span> ${esc(shortName)} <span class="account-role-tag ${gs.status === 'needs_reconnect' ? 'is-warn-tag' : 'is-google-tag'}">${tagText}</span>`;
       } else {
-        btn.classList.remove('is-google');
+        btn.classList.remove('is-google', 'needs-reconnect');
         btn.innerHTML = '<span class="g-dot-logo" aria-hidden="true">G</span> Đồng bộ Google';
       }
     }

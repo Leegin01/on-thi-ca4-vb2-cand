@@ -8114,3 +8114,61 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================== v20270101-1: ALWAYS-SYNCED GOOGLE DRIVE DASHBOARD ==================== */
+@keyframes syncDotPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(1.22); }
+}
+
+.sync-dot.is-syncing {
+  animation: syncDotPulse 1s ease-in-out infinite;
+}
+
+.account-nav-pill.needs-reconnect {
+  border-color: #f59e0b;
+}
+
+.account-role-tag.is-warn-tag {
+  background: #92400e;
+  color: #ffffff;
+}
+
+.gdrive-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gdrive-stat-tile {
+  padding: 10px 10px;
+  border-radius: 10px;
+  background: var(--ui-card-inner, #f1f5f9);
+  border: 1px solid var(--slate-200);
+  text-align: center;
+}
+
+.gdrive-stat-tile span {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ui-text-muted);
+  margin-bottom: 2px;
+}
+
+.gdrive-stat-tile strong {
+  display: block;
+  font-size: 17px;
+  color: var(--ui-text-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-theme="dark"] .gdrive-stat-tile {
+  background: #0f1b2d;
+  border-color: #2b3f5e;
+}
+
+@media (max-width: 480px) {
+  .gdrive-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

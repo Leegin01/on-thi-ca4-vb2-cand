@@ -3618,14 +3618,16 @@
 
   // ==================== SCRATCHPAD & HIGHLIGHTER IN EXAM ROOM ====================
   const STORAGE_SCRATCHPAD_KEY = 'ca4_exam_scratchpad_v1';
+  const STORAGE_SCRATCHPAD_META_KEY = 'ca4_exam_scratchpad_meta_v1';
 
   function openScratchpadModal() {
     const active = B().state.activeExam;
     const examKey = active ? String(active.id || 'default') : 'global';
     const all = readJsonStorage(STORAGE_SCRATCHPAD_KEY, {});
+    const meta = readJsonStorage(STORAGE_SCRATCHPAD_META_KEY, {});
     const curText = all[examKey] || '';
     const html = `
-      <p style="margin:0 0 8px;font-size:13px;color:var(--ui-text-muted);">Ghi chú nhanh dàn ý Tự luận, từ khóa hoặc nháp phép đếm nhận định (tự động lưu theo mã đề <strong>${B().escapeHtml((active && active.code) || 'CA4')}</strong>).</p>
+      <p style="margin:0 0 8px;font-size:13px;color:var(--ui-text-muted);">Ghi chú nhanh dàn ý Tự luận, từ khóa hoặc nháp phép đếm nhận định (tự động lưu &amp; đồng bộ Google theo mã đề <strong>${B().escapeHtml((active && active.code) || 'CA4')}</strong>).</p>
       <textarea id="ca4-scratchpad-area" rows="9" style="width:100%;padding:12px;border-radius:8px;border:1.5px solid var(--slate-300);font-family:inherit;font-size:14px;" placeholder="Ghi nháp ý tưởng, dẫn chứng hoặc loại trừ phương án...">${B().escapeHtml(curText)}</textarea>
     `;
     let scratchTimer = null;
@@ -3637,7 +3639,10 @@
       const a = $('ca4-scratchpad-area');
       if (a) {
         all[examKey] = a.value;
+        meta[examKey] = Date.now();
         writeJsonStorage(STORAGE_SCRATCHPAD_KEY, all);
+        writeJsonStorage(STORAGE_SCRATCHPAD_META_KEY, meta);
+        B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'scratchpad' });
       }
     };
     B().showModal('📝 Sổ nháp phòng thi CA4', html, [
@@ -3650,7 +3655,10 @@
             scratchTimer = null;
           }
           delete all[examKey];
+          meta[examKey] = Date.now();
           writeJsonStorage(STORAGE_SCRATCHPAD_KEY, all);
+          writeJsonStorage(STORAGE_SCRATCHPAD_META_KEY, meta);
+          B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'scratchpad' });
           B().showToast('Đã xóa sổ nháp.');
         }
       },
@@ -3770,6 +3778,7 @@
 
       if (e.target.closest('#btn-sound-toggle')) {
         applySoundPref(!upState.soundEnabled);
+        B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'sound' });
         B().showToast(upState.soundEnabled ? 'Đã bật âm báo 5 phút cuối.' : 'Đã tắt âm báo cuối giờ.');
         return;
       }
@@ -4230,6 +4239,7 @@
         else m[id] = Date.now();
         writeJsonStorage(STORAGE_CHEATSHEET_MASTERED_KEY, m);
         recordDailyActivity('flashcard', m[id] ? 1 : 0);
+        B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'cheatsheet' });
         renderCheatSheetTab($('smart-hub-stage'));
         return;
       }
@@ -4457,6 +4467,7 @@
         if (ttsState.currentAudio) {
           ttsState.currentAudio.playbackRate = ttsState.rate;
         }
+        B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'tts' });
         B().showToast(`Đã đặt tốc độ đọc: ${ttsState.rate}x`);
       }
     });
@@ -4520,6 +4531,21 @@
       if (!p) return;
       if (p.theme === 'dark' || p.theme === 'light') {
         applyTheme(p.theme);
+      }
+      if (typeof p.soundEnabled === 'boolean') {
+        applySoundPref(p.soundEnabled);
+      }
+      if (typeof p.ttsRate === 'number' && p.ttsRate >= 0.75 && p.ttsRate <= 2) {
+        ttsState.rate = p.ttsRate;
+        writeJsonStorage(STORAGE_TTS_RATE_KEY, p.ttsRate);
+        const sel = $('tts-rate-select');
+        if (sel) sel.value = String(p.ttsRate);
+      }
+    });
+
+    document.addEventListener('ca4:refresh-hub', () => {
+      if (B().state.currentView === 'smart-hub') {
+        renderSmartHub();
       }
     });
 
@@ -4586,9 +4612,14 @@
       box.flashcardProgress = readJsonStorage(STORAGE_FLASHCARD_KEY, {});
       box.resolvedMistakes = readJsonStorage(STORAGE_RESOLVED_MISTAKES_KEY, {});
       box.starredFlashcards = readJsonStorage(STORAGE_STARRED_KEY, {});
+      box.cheatsheetMastered = readJsonStorage(STORAGE_CHEATSHEET_MASTERED_KEY, {});
+      box.examScratchpad = readJsonStorage(STORAGE_SCRATCHPAD_KEY, {});
+      box.examScratchpadMeta = readJsonStorage(STORAGE_SCRATCHPAD_META_KEY, {});
       box.dailyActivity = readJsonStorage(STORAGE_DAILY_KEY, {});
       box.studyGoals = readJsonStorage(STORAGE_GOALS_KEY, null);
       box.essaySnapshots = readJsonStorage(STORAGE_SNAPSHOTS_KEY, {});
+      box.soundEnabled = Boolean(upState.soundEnabled);
+      box.ttsRate = Number(ttsState.rate) || 1;
     });
 
     document.addEventListener('ca4:restore-import', (e) => {
@@ -4597,6 +4628,9 @@
       if (ex.flashcardProgress) writeJsonStorage(STORAGE_FLASHCARD_KEY, Object.assign({}, readJsonStorage(STORAGE_FLASHCARD_KEY, {}), ex.flashcardProgress));
       if (ex.resolvedMistakes) writeJsonStorage(STORAGE_RESOLVED_MISTAKES_KEY, Object.assign({}, readJsonStorage(STORAGE_RESOLVED_MISTAKES_KEY, {}), ex.resolvedMistakes));
       if (ex.starredFlashcards) writeJsonStorage(STORAGE_STARRED_KEY, Object.assign({}, readJsonStorage(STORAGE_STARRED_KEY, {}), ex.starredFlashcards));
+      if (ex.cheatsheetMastered) writeJsonStorage(STORAGE_CHEATSHEET_MASTERED_KEY, Object.assign({}, readJsonStorage(STORAGE_CHEATSHEET_MASTERED_KEY, {}), ex.cheatsheetMastered));
+      if (ex.examScratchpad && typeof ex.examScratchpad === 'object') writeJsonStorage(STORAGE_SCRATCHPAD_KEY, ex.examScratchpad);
+      if (ex.examScratchpadMeta && typeof ex.examScratchpadMeta === 'object') writeJsonStorage(STORAGE_SCRATCHPAD_META_KEY, ex.examScratchpadMeta);
       if (ex.dailyActivity) writeJsonStorage(STORAGE_DAILY_KEY, Object.assign({}, readJsonStorage(STORAGE_DAILY_KEY, {}), ex.dailyActivity));
       if (ex.studyGoals) writeJsonStorage(STORAGE_GOALS_KEY, ex.studyGoals);
       if (ex.essaySnapshots) writeJsonStorage(STORAGE_SNAPSHOTS_KEY, Object.assign({}, readJsonStorage(STORAGE_SNAPSHOTS_KEY, {}), ex.essaySnapshots));
