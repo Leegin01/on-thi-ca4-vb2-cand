@@ -1136,6 +1136,11 @@
       `;
       B().showModal('Đồng bộ bằng Tài khoản Google', body, [
         { label: 'Ngắt kết nối', className: 'btn btn-outline-danger', onClick: () => disconnect() },
+        {
+          label: '⬇ Sao lưu JSON',
+          className: 'btn btn-outline',
+          onClick: () => downloadLocalBackup()
+        },
         { label: 'Đóng', className: 'btn btn-outline' },
         {
           label: isTokenValid() ? '🔄 Đồng bộ ngay' : '🔗 Kết nối lại & Đồng bộ',
@@ -1151,8 +1156,13 @@
       return;
     }
 
+    const gsiBtnMarkup =
+      typeof window.CA4_GOOGLE_BTN_HTML === 'function'
+        ? window.CA4_GOOGLE_BTN_HTML('btn-modal-google-connect', 'Sign in with Google', 'is-full')
+        : '<button type="button" id="btn-modal-google-connect" class="btn btn-primary full-width">Sign in with Google</button>';
+
     const body = `
-      <div style="display:grid;gap:12px;">
+      <div style="display:grid;gap:14px;">
         <div class="info-notice-box" style="margin:0;font-size:13px;">
           <strong>Đồng bộ tự động bằng Google Drive riêng của bạn:</strong><br />
           • <strong>Đầy đủ 100%:</strong> Lịch sử thi, bài Tự luận, Flashcard, Mẹo nhớ, Sổ nháp, Tiến độ 3 dạng thức, Độ phủ kho đề &amp; Cài đặt.<br />
@@ -1160,23 +1170,40 @@
           • <strong>Riêng tư tuyệt đối:</strong> Chỉ dùng 1 file ẩn (<code>${SYNC_FILE_NAME}</code>) trong <em>AppDataFolder</em>.
         </div>
         <div class="badge badge-emerald" style="justify-self:start;">✓ Đã sẵn sàng — bấm nút bên dưới để chọn tài khoản Google</div>
+        <div class="gsi-modal-cta-wrap">${gsiBtnMarkup}</div>
         <div id="gdrive-modal-err" class="hidden" style="color:var(--ui-crimson-ink);font-size:13px;font-weight:600;"></div>
       </div>
     `;
 
     B().showModal('Đồng bộ siêu nhẹ bằng Tài khoản Google', body, [
-      { label: 'Đóng', className: 'btn btn-outline' },
-      {
-        label: 'G Đăng nhập & Đồng bộ Google',
-        className: 'btn btn-primary',
-        keepOpen: true,
-        onClick: () => {
-          B().hideModal();
-          connect();
-        }
-      }
+      { label: 'Đóng', className: 'btn btn-outline' }
     ]);
+    const gConnectBtn = $('btn-modal-google-connect');
+    if (gConnectBtn) {
+      gConnectBtn.addEventListener('click', () => {
+        B().hideModal();
+        connect();
+      });
+    }
     bindCidSave();
+  }
+
+  function downloadLocalBackup() {
+    try {
+      const snap = collectLocalSnapshot();
+      const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ca4-google-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (B()) B().showToast('Đã tải bản sao lưu dữ liệu (.json).');
+    } catch {
+      if (B()) B().showToast('Không thể tạo file sao lưu JSON.');
+    }
   }
 
   function bindCidSave() {

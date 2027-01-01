@@ -73,6 +73,25 @@
     }
   }
 
+  const GOOGLE_G_SVG =
+    '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">' +
+    '<path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>' +
+    '<path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>' +
+    '<path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>' +
+    '<path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>' +
+    '</svg>';
+
+  function googleButtonHtml(id, label, extraCls) {
+    return (
+      `<button type="button" id="${id}" class="gsi-blue-btn ${extraCls || ''}">` +
+      `<span class="gsi-icon-tile" aria-hidden="true">${GOOGLE_G_SVG}</span>` +
+      `<span class="gsi-btn-label">${label}</span>` +
+      `</button>`
+    );
+  }
+  window.CA4_GOOGLE_BTN_HTML = googleButtonHtml;
+  window.CA4_GOOGLE_G_SVG = GOOGLE_G_SVG;
+
   function renderGoogleOnlyUI() {
     const esc = (B() && B().escapeHtml) || ((s) => String(s || ''));
     const adminNav = $('nav-btn-admin');
@@ -86,14 +105,16 @@
     const btn = $('btn-account-portal');
     if (btn) {
       if (gs && gs.connected && gs.profile) {
+        btn.classList.remove('gsi-header-btn');
         btn.classList.add('is-google');
         btn.classList.toggle('needs-reconnect', gs.status === 'needs_reconnect');
         const shortName = String(gs.profile.name || gs.profile.email || 'Google').trim().split(/\s+/).slice(-1)[0];
         const tagText = gs.status === 'needs_reconnect' ? 'NỐI LẠI' : gs.status === 'syncing' ? '...' : 'DRIVE';
-        btn.innerHTML = `<span class="g-dot-logo" aria-hidden="true">G</span> ${esc(shortName)} <span class="account-role-tag ${gs.status === 'needs_reconnect' ? 'is-warn-tag' : 'is-google-tag'}">${tagText}</span>`;
+        btn.innerHTML = `<span class="gsi-icon-tile is-sm" aria-hidden="true">${GOOGLE_G_SVG}</span><span>${esc(shortName)}</span><span class="account-role-tag ${gs.status === 'needs_reconnect' ? 'is-warn-tag' : 'is-google-tag'}">${tagText}</span>`;
       } else {
         btn.classList.remove('is-google', 'needs-reconnect');
-        btn.innerHTML = '<span class="g-dot-logo" aria-hidden="true">G</span> Đồng bộ Google';
+        btn.classList.add('gsi-header-btn');
+        btn.innerHTML = `<span class="gsi-icon-tile is-sm" aria-hidden="true">${GOOGLE_G_SVG}</span><span class="gsi-btn-label">Sign in with Google</span>`;
       }
     }
 
@@ -139,12 +160,13 @@
 
     bar.classList.remove('is-error', 'is-offline');
     bar.innerHTML = `
-      <div>
+      <div class="sync-bar-copy">
         <span class="sync-dot is-offline"></span>
-        <strong>Lưu cục bộ trên trình duyệt</strong> — Đăng nhập bằng <strong>Tài khoản Google</strong> để đồng bộ trực tiếp qua Google Drive cá nhân (siêu nhẹ, không tốn tải server).
+        <strong>Đồng bộ tự động bằng Google Drive</strong>
+        <span class="sync-bar-sub">Lưu trữ trực tiếp trên Drive riêng • Nhẹ hệ thống • Đủ 100% lịch sử, bài viết, flashcard &amp; cài đặt.</span>
       </div>
       <div class="sync-bar-actions">
-        <button type="button" class="btn btn-google-sync btn-sm" id="btn-bar-google-sync"><span class="g-dot-logo" aria-hidden="true">G</span> Đăng nhập &amp; Đồng bộ Google</button>
+        ${googleButtonHtml('btn-bar-google-sync', 'Sign in with Google', 'is-compact')}
       </div>
     `;
   }

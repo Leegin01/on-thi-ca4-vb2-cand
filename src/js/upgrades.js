@@ -3756,7 +3756,7 @@
         return;
       }
 
-      if (e.target.closest('#btn-open-spotlight')) {
+      if (e.target.closest('#btn-open-spotlight') || e.target.closest('#btn-open-spotlight-toolbar')) {
         if (typeof window.CA4_OPEN_SPOTLIGHT === 'function') window.CA4_OPEN_SPOTLIGHT();
         return;
       }

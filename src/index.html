@@ -31,10 +31,10 @@
       if (useDark) document.documentElement.setAttribute('data-theme', 'dark');
     } catch (e) {}
   </script>
-  <link rel="preload" as="style" href="css/styles.css?v=20270101-1" />
+  <link rel="preload" as="style" href="css/styles.css?v=20270101-2" />
   <link rel="preload" as="script" href="data/ca4_bank.bundle.js" />
-  <link rel="preload" as="script" href="data/exams.js?v=20270101-1" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101-1" />
+  <link rel="preload" as="script" href="data/exams.js?v=20270101-2" />
+  <link rel="stylesheet" href="css/styles.css?v=20270101-2" />
 </head>
 <body>
   <a href="#main-content" class="skip-link">Chuyển tới nội dung chính</a>
@@ -66,7 +66,7 @@
           <button type="button" class="nav-btn" data-view="history">Lịch sử (<span id="history-count">0</span>)</button>
           <button type="button" class="nav-btn hidden" id="nav-btn-admin" data-view="admin">🛡 Quản trị</button>
           <button type="button" id="btn-theme-toggle" class="nav-btn theme-toggle-btn" title="Chuyển giao diện Sáng / Tối">🌙 Tối</button>
-          <button type="button" id="btn-account-portal" class="account-nav-pill" title="Đồng bộ bằng Tài khoản Google Drive"><span class="g-dot-logo" aria-hidden="true">G</span> Đồng bộ Google</button>
+          <button type="button" id="btn-account-portal" class="account-nav-pill gsi-header-btn" title="Đăng nhập &amp; Đồng bộ bằng Tài khoản Google Drive"><span class="gsi-icon-tile" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg></span><span class="gsi-btn-label">Sign in with Google</span></button>
         </nav>
       </div>
     </header>
@@ -212,6 +212,7 @@
           <div id="sync-status-bar" class="sync-status-bar"></div>
           <div id="resume-draft-banner" class="resume-draft-banner hidden"></div>
           <div id="custom-exams-banner" class="hidden" style="margin-bottom:18px;"></div>
+          <div id="smart-next-action-bar" class="smart-next-action-bar hidden"></div>
           <div id="study-stats-strip" class="study-stats-strip"></div>
           <div id="daily-goal-strip" class="daily-goal-strip"></div>
 
@@ -237,6 +238,7 @@
               />
               <button type="button" id="btn-random-exam" class="btn btn-secondary">🎲 Bốc ngẫu nhiên 1 trong 60 đề (tạo mới)</button>
               <button type="button" id="btn-quick-exam-toolbar" class="btn btn-outline">⚡ Thi nhanh / Tùy chỉnh</button>
+              <button type="button" id="btn-open-spotlight-toolbar" class="btn btn-outline toolbar-search-trigger" title="Tìm nhanh 5.038 câu hỏi, 800 đề Tự luận &amp; tính năng (Ctrl+K)">🔍 Tìm nhanh <kbd class="kbd-hint">⌘K</kbd></button>
             </div>
             <div class="exam-filter-meta">
               <span id="exam-count-summary">Hiển thị 60 đề cố định • Mỗi lần vào thi tạo ngẫu nhiên 60 câu TN + 1 Tự luận</span>
@@ -1062,19 +1064,19 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="data/ca4_bank.bundle.js" defer></script>
-  <script src="data/hlu_5chapters_extra.js?v=20270101-1" defer></script>
-  <script src="data/docs_2025_2026_extra.js?v=20270101-1" defer></script>
-  <script src="data/hlu_ch4_expand.js?v=20270101-1" defer></script>
-  <script src="data/docs_2025_expand.js?v=20270101-1" defer></script>
-  <script src="data/mod1_expand_520.js?v=20270101-1" defer></script>
-  <script src="data/count_short_expand.js?v=20270101-1" defer></script>
-  <script src="data/groups_expand_1000.js?v=20270101-1" defer></script>
-  <script src="data/essays_expand_800.js?v=20270101-1" defer></script>
-  <script src="data/exams.js?v=20270101-1" defer></script>
-  <script src="js/app.js?v=20270101-1" defer></script>
-  <script src="js/upgrades.js?v=20270101-1" defer></script>
-  <script src="js/auth-sync.js?v=20270101-1" defer></script>
-  <script src="js/google-sync.js?v=20270101-1" defer></script>
+  <script src="data/hlu_5chapters_extra.js?v=20270101-2" defer></script>
+  <script src="data/docs_2025_2026_extra.js?v=20270101-2" defer></script>
+  <script src="data/hlu_ch4_expand.js?v=20270101-2" defer></script>
+  <script src="data/docs_2025_expand.js?v=20270101-2" defer></script>
+  <script src="data/mod1_expand_520.js?v=20270101-2" defer></script>
+  <script src="data/count_short_expand.js?v=20270101-2" defer></script>
+  <script src="data/groups_expand_1000.js?v=20270101-2" defer></script>
+  <script src="data/essays_expand_800.js?v=20270101-2" defer></script>
+  <script src="data/exams.js?v=20270101-2" defer></script>
+  <script src="js/app.js?v=20270101-2" defer></script>
+  <script src="js/upgrades.js?v=20270101-2" defer></script>
+  <script src="js/auth-sync.js?v=20270101-2" defer></script>
+  <script src="js/google-sync.js?v=20270101-2" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', function () {

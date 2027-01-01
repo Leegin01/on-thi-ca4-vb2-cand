@@ -8172,3 +8172,406 @@ html[data-theme="dark"] .gdrive-stat-tile {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ==================== v20270101-2: APPLE-PRO EXECUTIVE REDESIGN & GOOGLE BLUE SIGN-IN BUTTON ==================== */
+/* Signature Google Blue Sign-In Button (exact white rounded icon tile + 4-color G + crisp white text) */
+.gsi-blue-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 18px 4px 4px;
+  border: 1px solid #1558c0;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #2179f0 0%, #1a73e8 100%);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 2px 8px rgba(26, 115, 232, 0.34);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.gsi-blue-btn:hover {
+  filter: brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 6px 18px rgba(26, 115, 232, 0.42);
+  transform: translateY(-1px);
+}
+
+.gsi-blue-btn:active {
+  transform: scale(0.978);
+}
+
+.gsi-blue-btn.is-compact {
+  min-height: 40px;
+  font-size: 13.5px;
+  padding: 3px 14px 3px 3px;
+  gap: 10px;
+  border-radius: 9px;
+}
+
+.gsi-blue-btn.is-full {
+  width: 100%;
+  justify-content: center;
+  position: relative;
+  min-height: 48px;
+  padding: 5px 20px 5px 5px;
+  font-size: 15px;
+}
+
+.gsi-blue-btn.is-full .gsi-icon-tile {
+  position: absolute;
+  left: 5px;
+  top: 5px;
+  width: 36px;
+  height: 36px;
+}
+
+.gsi-icon-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  background: #ffffff;
+  flex: 0 0 auto;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+html[data-theme="dark"] .gsi-icon-tile {
+  background: #ffffff;
+}
+
+.gsi-icon-tile.is-sm {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+}
+
+.gsi-icon-tile.is-sm svg {
+  width: 15px;
+  height: 15px;
+}
+
+.gsi-blue-btn.is-compact .gsi-icon-tile {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+
+.gsi-btn-label {
+  display: inline-block;
+  padding-right: 2px;
+}
+
+.gsi-modal-cta-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0;
+}
+
+/* Header pill styled like the Google Sign-In button when signed out */
+.account-nav-pill.gsi-header-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 12px 4px 4px;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #2179f0 0%, #1a73e8 100%);
+  border: 1px solid #1558c0;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 8px rgba(26, 115, 232, 0.35);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease;
+}
+
+.account-nav-pill.gsi-header-btn:hover {
+  background: linear-gradient(180deg, #2580f5 0%, #1769d8 100%);
+  transform: translateY(-1px);
+}
+
+.account-nav-pill.is-google {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 9px;
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #ffffff;
+}
+
+/* Executive Apple-Pro Hero, Surfaces & Cards */
+.site-header {
+  border-bottom: 1px solid rgba(251, 191, 36, 0.42);
+  box-shadow: 0 8px 30px rgba(6, 19, 38, 0.2);
+}
+
+.brand-emblem {
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 4px 14px rgba(220, 38, 38, 0.35);
+}
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 920px 440px at 14% 0%, rgba(56, 189, 248, 0.16), transparent 62%),
+    radial-gradient(ellipse 720px 380px at 88% 12%, rgba(251, 191, 36, 0.14), transparent 58%),
+    linear-gradient(145deg, #040d1b 0%, #0b2240 52%, #11345c 100%);
+}
+
+.hero h1 {
+  letter-spacing: -0.028em;
+  line-height: 1.16;
+}
+
+.hero-card {
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 24px 60px rgba(3, 10, 24, 0.38);
+}
+
+.hero-pill {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Crisp Sync Status Bar */
+.sync-status-bar {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(15, 41, 66, 0.1);
+  border-radius: 16px;
+  padding: 12px 16px;
+  box-shadow: 0 4px 18px rgba(12, 35, 64, 0.05);
+}
+
+.sync-bar-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--ui-text-strong);
+}
+
+.sync-bar-sub {
+  display: block;
+  width: 100%;
+  font-size: 12.5px;
+  color: var(--ui-text-muted);
+  padding-left: 15px;
+}
+
+html[data-theme="dark"] .sync-bar-copy {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .sync-bar-sub {
+  color: #94a3b8;
+}
+
+/* Smart Next Action Recommendation Bar */
+.smart-next-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #eff6ff 0%, #f0f9ff 60%, #fefce8 100%);
+  border: 1px solid rgba(37, 99, 235, 0.2);
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.07);
+}
+
+.smart-next-copy {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.smart-next-copy strong {
+  display: block;
+  font-size: 14.5px;
+  color: #0c2340;
+  margin-bottom: 2px;
+}
+
+.smart-next-copy span {
+  display: block;
+  font-size: 12.8px;
+  color: #334155;
+  line-height: 1.45;
+}
+
+html[data-theme="dark"] .smart-next-action-bar {
+  background: linear-gradient(135deg, rgba(29, 78, 216, 0.2) 0%, rgba(15, 27, 45, 0.95) 68%, rgba(180, 83, 9, 0.16) 100%);
+  border-color: rgba(96, 165, 250, 0.3);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+}
+
+html[data-theme="dark"] .smart-next-copy strong {
+  color: #f8fafc;
+}
+
+html[data-theme="dark"] .smart-next-copy span {
+  color: #cbd5e1;
+}
+
+/* Pro Card Elevations, Score Bars & Hairline Polish */
+.exam-card,
+.feature-card,
+.study-stat-card,
+.panel,
+.struct-box,
+.handbook-card {
+  border-radius: 18px;
+  border-color: rgba(15, 41, 66, 0.09);
+  box-shadow: 0 1px 2px rgba(12, 35, 64, 0.04), 0 8px 24px rgba(12, 35, 64, 0.06);
+}
+
+.exam-card.is-attempted {
+  border-color: rgba(5, 150, 105, 0.28);
+}
+
+.exam-card-scorebar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(15, 41, 66, 0.08);
+  overflow: hidden;
+  margin: 10px 0 4px;
+}
+
+.exam-card-scorefill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.exam-card-scorefill.is-high { background: linear-gradient(90deg, #10b981, #059669); }
+.exam-card-scorefill.is-mid { background: linear-gradient(90deg, #fbbf24, #d97706); }
+.exam-card-scorefill.is-low { background: linear-gradient(90deg, #f87171, #dc2626); }
+
+html[data-theme="dark"] .exam-card-scorebar {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+html[data-theme="dark"] .exam-card.is-attempted {
+  border-color: rgba(52, 211, 153, 0.34);
+}
+
+.toolbar-search-trigger {
+  gap: 6px;
+}
+
+.btn-primary {
+  border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 12px rgba(12, 35, 64, 0.18);
+}
+
+.btn-secondary {
+  border-radius: 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 12px rgba(245, 158, 11, 0.22);
+}
+
+.btn-outline {
+  border-radius: 11px;
+}
+
+.study-stat-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.study-stat-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #1d4e89, #3b82f6);
+}
+
+.study-stat-card.is-gold::before {
+  background: linear-gradient(90deg, #d97706, #fbbf24);
+}
+
+.study-stat-card.is-crimson::before {
+  background: linear-gradient(90deg, #991b1b, #ef4444);
+}
+
+.study-stat-card.is-emerald::before {
+  background: linear-gradient(90deg, #047857, #10b981);
+}
+
+.exam-toolbar-500 {
+  border-radius: 16px;
+  box-shadow: 0 2px 12px rgba(12, 35, 64, 0.05);
+}
+
+.mcq-filter-tabs,
+.smart-hub-tabs {
+  border-radius: 13px;
+  padding: 4px;
+}
+
+.filter-tab {
+  border-radius: 9px;
+}
+
+@media (max-width: 600px) {
+  .gsi-blue-btn.is-compact {
+    width: 100%;
+    justify-content: center;
+    position: relative;
+    min-height: 44px;
+    padding: 4px 16px 4px 4px;
+  }
+
+  .gsi-blue-btn.is-compact .gsi-icon-tile {
+    position: absolute;
+    left: 4px;
+    top: 5px;
+    width: 32px;
+    height: 32px;
+  }
+
+  .smart-next-action-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .smart-next-action-bar .btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .sync-bar-sub {
+    padding-left: 0;
+  }
+}
+
+@media (min-width: 961px) {
+  .site-header {
+    background: rgba(6, 19, 38, 0.86);
+    backdrop-filter: saturate(180%) blur(18px);
+    -webkit-backdrop-filter: saturate(180%) blur(18px);
+  }
+}

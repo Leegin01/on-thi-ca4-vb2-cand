@@ -1125,6 +1125,48 @@
       const seenStats = getSeenBankStats();
       const poolStats = window.CA4_RANDOM_POOL_STATS || { totalMcq: 5038, essayTotal: 800 };
       const seenMcqPct = poolStats.totalMcq ? Math.min(100, Math.round((seenStats.mcqHashes.length / poolStats.totalMcq) * 100)) : 0;
+      const smartBar = $('smart-next-action-bar');
+      if (smartBar) {
+        let nextTitle = '';
+        let nextSub = '';
+        let nextBtn = '';
+        let nextAttr = '';
+        const unseenSlot = disjointIndexed.find((e) => !bestByExam[e.item.id]);
+        if (topicMistakes >= 3) {
+          nextTitle = `🎯 Bạn có ${topicMistakes} câu chuyên đề cần ôn lại ngay`;
+          nextSub = 'Ôn sớm trong ngày giúp tăng khả năng ghi nhớ dài hạn & tránh lặp lỗi trong phòng thi.';
+          nextBtn = 'Mở Kho ôn lỗi →';
+          nextAttr = 'data-view="smart-hub"';
+        } else if (history.length === 0) {
+          nextTitle = '✨ Gợi ý bắt đầu: Thử sức Đề Tham Khảo BCA 6/2026';
+          nextSub = 'Hoàn chỉnh 150 phút (Tự luận + 60 câu TN) để hệ thống đo mức nền và lập lộ trình.';
+          nextBtn = 'Bắt đầu ngay →';
+          nextAttr = 'data-start-original="exam-ref-2026"';
+        } else if (avgMcq > 0 && avgMcq < 45) {
+          nextTitle = `📈 Điểm TB hiện tại ${avgMcq.toFixed(1)}/70đ — Củng cố 3 dạng thức BCA`;
+          nextSub = 'Luyện nhanh theo từng dạng thức (48 / 2×3 / 6 câu) để tăng tốc độ & chắc mốc điểm.';
+          nextBtn = 'Luyện 3 dạng thức →';
+          nextAttr = 'data-view="topic-practice"';
+        } else if (unseenSlot) {
+          nextTitle = `🚀 Đề xuất tiếp theo: ${unseenSlot.item.code} (Tạo ngẫu nhiên mới)`;
+          nextSub = `Độ phủ kho đề đạt ${seenMcqPct}% (${seenStats.mcqHashes.length.toLocaleString('vi-VN')}/${poolStats.totalMcq.toLocaleString('vi-VN')} câu TN). Tiếp tục mở rộng câu chưa gặp!`;
+          nextBtn = `Vào thi ${unseenSlot.item.code} →`;
+          nextAttr = `data-start-exam="${escapeHtml(unseenSlot.item.id)}"`;
+        } else {
+          nextTitle = `🏆 Bạn đã chinh phục đủ 60 đề cố định (Độ phủ ${seenMcqPct}%)`;
+          nextSub = 'Mỗi lần bấm vào thi lại sẽ tạo tổ hợp ngẫu nhiên hoàn toàn mới để duy trì phong độ.';
+          nextBtn = '🎲 Tạo đề ngẫu nhiên mới →';
+          nextAttr = 'data-start-exam="exam-ref-2026"';
+        }
+        smartBar.classList.remove('hidden');
+        smartBar.innerHTML = `
+          <div class="smart-next-copy">
+            <strong>${nextTitle}</strong>
+            <span>${nextSub}</span>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" ${nextAttr}>${nextBtn}</button>
+        `;
+      }
       statsStrip.innerHTML = `
         <div class="study-stat-card">
           <span>Lượt thi tổ hợp đã nộp</span>
@@ -1262,8 +1304,12 @@
           const cardBody = item.isDisjoint
             ? `<p><strong>Cơ chế ngẫu nhiên:</strong> Mỗi lần bấm vào thi sẽ tạo mới <strong>60 câu TN</strong> (10 NB • 14 TH • 24 VD + 2 nhóm + 6 ngắn) &amp; <strong>1 đề Tự luận</strong> từ toàn kho, ưu tiên câu chưa gặp.</p>`
             : `<p><strong>Tự luận (30đ):</strong> ${escapeHtml(item.essayTitle)}</p>`;
+          const scorePct = done ? Math.min(100, Math.round(((Number(done.mcqScore) || 0) / 70) * 100)) : 0;
+          const cardProgressHtml = done
+            ? `<div class="exam-card-scorebar" title="Điểm cao nhất: ${Number(done.mcqScore).toFixed(1)}/70đ (${scorePct}%)"><div class="exam-card-scorefill ${scorePct >= 80 ? 'is-high' : scorePct >= 60 ? 'is-mid' : 'is-low'}" style="width:${scorePct}%;"></div></div>`
+            : '';
           return `
-            <article class="exam-card">
+            <article class="exam-card ${done ? 'is-attempted' : ''}">
               <div>
                 <div class="exam-card-top">
                   ${statusBadge}
@@ -1271,6 +1317,7 @@
                 </div>
                 <h3>${cardTitle}</h3>
                 ${cardBody}
+                ${cardProgressHtml}
                 <div class="exam-meta-pills">
                   <span class="meta-pill">${item.isDisjoint ? '🎲 Tự động đảo câu & đáp án' : 'P1: Tự luận 60p (≥500 từ)'}</span>
                   <span class="meta-pill">P2: Trắc nghiệm 90p (60 câu)</span>
