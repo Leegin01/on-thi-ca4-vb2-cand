@@ -9297,3 +9297,82 @@ html[data-theme="dark"] .feature-icon {
   align-items: center;
   gap: 6px;
 }
+
+/* ==================== v20270102-8: TWO SAMPLE ESSAY TABS ==================== */
+.sample-essay-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.sample-essay-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 12px;
+}
+
+.sample-essay-tab {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #334155;
+  font-family: inherit;
+  font-size: 12.8px;
+  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sample-essay-tab:hover:not(.active) {
+  color: #0c2340;
+  background: rgba(12, 35, 64, 0.06);
+}
+
+.sample-essay-tab.active {
+  background: #ffffff;
+  color: #0c2340;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+}
+
+html[data-theme="dark"] .sample-essay-tabs {
+  background: #0d1117;
+  border-color: #30363d;
+}
+
+html[data-theme="dark"] .sample-essay-tab {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .sample-essay-tab:hover:not(.active) {
+  color: #f8fafc;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+html[data-theme="dark"] .sample-essay-tab.active {
+  background: #21262d;
+  color: #f8fafc;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+@media (max-width: 640px) {
+  .sample-essay-tabs {
+    display: grid;
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .sample-essay-tab {
+    text-align: left;
+    min-height: 40px;
+  }
+}

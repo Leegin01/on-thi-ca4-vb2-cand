@@ -1865,13 +1865,65 @@
     ];
   }
 
+  function buildSecondSampleEssayParagraphs(essay) {
+    const title = String(essay.title || '').trim();
+    const stimulus = String(essay.stimulus || '').trim();
+    const question = String(essay.question || '').trim();
+    const outline = Array.isArray(essay.outline) ? essay.outline : [];
+    const category = getEssayCategory(essay);
+
+    const cleanOutlinePoint = (raw) =>
+      String(raw || '')
+        .replace(/^\d+\.\s*/, '')
+        .replace(/^[^:]+:\s*/, '')
+        .trim();
+
+    const p1 = cleanOutlinePoint(outline[0] || '');
+    const p2 = cleanOutlinePoint(outline[1] || '');
+    const p3 = cleanOutlinePoint(outline[2] || '');
+    const p4 = cleanOutlinePoint(outline[3] || '');
+    const p5 = cleanOutlinePoint(outline[4] || '');
+    const coreReq = question
+      .replace(/^Viết bài nghị luận xã hội[^b]*bàn về\s*/i, '')
+      .replace(/\.$/, '')
+      .trim();
+
+    const opening = `Có những vấn đề tưởng chừng quen thuộc trong sách vở nhưng chỉ thực sự bộc lộ sức nặng khi xã hội đứng trước những chuyển biến mạnh mẽ. ${stimulus} Đặt trong bối cảnh đất nước đang đẩy mạnh hoàn thiện Nhà nước pháp quyền xã hội chủ nghĩa và chuyển đổi số toàn diện, câu chuyện "${title}" trở thành phép thử rõ ràng đối với bản lĩnh, nhân cách và năng lực hành động của mỗi công dân hôm nay${p1 ? ' — trước hết là yêu cầu ' + p1.charAt(0).toLowerCase() + p1.slice(1).replace(/\.$/, '') : ''}.`;
+
+    const analysis = `Nhìn thẳng vào nguyên nhân gốc rễ, sở dĩ "${title}" thu hút sự quan tâm lớn trong chuyên đề ${category} là bởi nó chạm đúng điểm giao giữa nhận thức lý luận và ứng xử đời thường. ${p2 ? 'Xét ở chiều sâu, ' + p2.charAt(0).toLowerCase() + p2.slice(1).replace(/\.$/, '') + '.' : ''} Khi nhịp sống nhanh và dòng thông tin đa chiều trên không gian mạng đan xen giữa thật – giả, người thiếu nền tảng tri thức và kỷ luật tự thân rất dễ rơi vào trạng thái dao động: hoặc thờ ơ đứng ngoài cuộc, hoặc phản ứng cảm tính, chạy theo trào lưu nhất thời. Chính sự lệch pha giữa "nói" và "làm", giữa hiểu biết suông và hành động tự giác mới là rào cản lớn nhất khiến các giá trị tích cực chậm đi vào thực tiễn.`;
+
+    const counter = `Tuy nhiên, bàn về vấn đề này cũng cần giữ cái nhìn tỉnh táo, tránh rơi vào hai thái cực sai lầm. Một mặt, không thể tuyệt đối hóa hay biến một chuẩn mực tốt đẹp thành khẩu hiệu hình thức tách rời điều kiện thực tế; mặt khác, tuyệt đối không lấy hoàn cảnh khó khăn làm lý do để buông lỏng kỷ cương, thỏa hiệp với cái sai hoặc xem nhẹ trách nhiệm đối với cộng đồng. ${p3 ? 'Trọng tâm của tư duy đúng đắn nằm ở chỗ: ' + p3.charAt(0).toLowerCase() + p3.slice(1).replace(/\.$/, '') + '.' : ''} Với người trẻ định hướng đứng trong hàng ngũ Công an nhân dân, góc nhìn biện chứng này càng có ý nghĩa then chốt — đòi hỏi vừa kiên định nguyên tắc thượng tôn Hiến pháp, pháp luật, vừa nhân văn, thấu cảm và công tâm khi giải quyết từng tình huống cụ thể liên quan đến Nhân dân.`;
+
+    const action = `Vì vậy, thay vì dừng lại ở lời kêu gọi chung chung, bài học hành động cần bắt đầu từ những cam kết rõ ràng và có thể đo lường được. ${p4 ? 'Cụ thể, ' + p4.charAt(0).toLowerCase() + p4.slice(1).replace(/\.$/, '') + '.' : ''} Trên phương diện cá nhân, mỗi người cần rèn thói quen kiểm chứng thông tin trước khi tin hay chia sẻ, chủ động cập nhật quy định pháp luật mới để điều chỉnh hành vi chuẩn mực, đồng thời giữ thái độ cầu thị, dám nhìn nhận và sửa sai. Trên phương diện tập thể và công vụ, cần đề cao tính nêu gương của người đứng đầu, minh bạch quy trình làm việc, kịp thời lan tỏa những mô hình hay, cách làm hiệu quả để tạo sức thuyết phục bền vững trong cộng đồng.`;
+
+    const closing = `Sau tất cả, giá trị lớn nhất của "${title}" nằm ở câu trả lời mà mỗi người tự viết nên bằng lựa chọn hằng ngày của mình${coreReq ? ' trước đòi hỏi ' + coreReq.charAt(0).toLowerCase() + coreReq.slice(1) : ''}. ${p5 ? p5.charAt(0).toUpperCase() + p5.slice(1).replace(/\.$/, '') + '.' : ''} Khi bản lĩnh chính trị, tri thức pháp luật và lòng tự trọng công dân cùng song hành trong hành động cụ thể, mỗi cá nhân sẽ góp phần thiết thực xây dựng một xã hội kỷ cương, an toàn, nhân ái và phát triển bền vững.`;
+
+    return [
+      { label: 'Mở bài (Từ thực tiễn)', text: opening },
+      { label: 'Phân tích nguyên nhân gốc rễ', text: analysis },
+      { label: 'Phản biện & Góc nhìn CAND', text: counter },
+      { label: 'Lộ trình hành động cụ thể', text: action },
+      { label: 'Kết bài', text: closing }
+    ];
+  }
+
   function buildEssaySolutionDetailHtml(essay, userText, userWords, showUserSection) {
     const minW = essay.minWords || 500;
-    const paragraphs = buildFullSampleEssayParagraphs(essay);
-    const fullSamplePlain = paragraphs.map((p) => p.text).join('\n\n');
-    const sampleWords = countVietnameseWords(fullSamplePlain);
+    const paragraphs1 = buildFullSampleEssayParagraphs(essay);
+    const paragraphs2 = buildSecondSampleEssayParagraphs(essay);
+    const sampleWords1 = countVietnameseWords(paragraphs1.map((p) => p.text).join('\n\n'));
+    const sampleWords2 = countVietnameseWords(paragraphs2.map((p) => p.text).join('\n\n'));
     const cleanText = String(userText || '').trim();
     const wCount = typeof userWords === 'number' ? userWords : countVietnameseWords(cleanText);
+    const sampleUid = 'sample-' + Math.random().toString(36).slice(2, 8);
+
+    const renderSampleProse = (list) =>
+      list
+        .map(
+          (p) =>
+            `<p><strong class="essay-sample-label">[${escapeHtml(p.label)}]</strong> ${escapeHtml(p.text)}</p>`
+        )
+        .join('');
 
     const userSectionHtml = showUserSection
       ? `
@@ -1915,18 +1967,24 @@
         </ol>
       </div>
 
-      <div class="essay-solution-section is-sample">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <h4 style="margin:0;">Bài văn mẫu tham khảo hoàn chỉnh</h4>
-          <span class="badge badge-gold">${sampleWords} từ • Bố cục 5 đoạn chuẩn</span>
+      <div class="essay-solution-section is-sample" data-sample-group="${sampleUid}">
+        <div class="sample-essay-head">
+          <h4 style="margin:0;">Bài văn mẫu tham khảo (2 bài)</h4>
+          <button type="button" class="btn btn-outline btn-sm" data-copy-sample-essay="${sampleUid}">Sao chép bài đang xem</button>
         </div>
-        <div class="sample-essay-prose">
-          ${paragraphs
-            .map(
-              (p) =>
-                `<p><strong class="essay-sample-label">[${escapeHtml(p.label)}]</strong> ${escapeHtml(p.text)}</p>`
-            )
-            .join('')}
+        <div class="sample-essay-tabs" role="tablist" aria-label="Chọn bài văn mẫu tham khảo">
+          <button type="button" class="sample-essay-tab active" role="tab" aria-selected="true" data-sample-tab="1">
+            Bài mẫu 1: Chuẩn mực (${sampleWords1} từ)
+          </button>
+          <button type="button" class="sample-essay-tab" role="tab" aria-selected="false" data-sample-tab="2">
+            Bài mẫu 2: Phản biện &amp; Thực tiễn (${sampleWords2} từ)
+          </button>
+        </div>
+        <div class="sample-essay-panel" data-sample-panel="1">
+          <div class="sample-essay-prose">${renderSampleProse(paragraphs1)}</div>
+        </div>
+        <div class="sample-essay-panel hidden" data-sample-panel="2">
+          <div class="sample-essay-prose">${renderSampleProse(paragraphs2)}</div>
         </div>
       </div>
     `;
@@ -3949,6 +4007,41 @@
   // ==================== GLOBAL EVENTS & INIT ====================
   function bindEvents() {
     document.addEventListener('click', (e) => {
+      const sampleTab = e.target.closest('[data-sample-tab]');
+      if (sampleTab) {
+        const group = sampleTab.closest('[data-sample-group]');
+        if (!group) return;
+        const target = sampleTab.dataset.sampleTab;
+        group.querySelectorAll('[data-sample-tab]').forEach((btn) => {
+          const active = btn.dataset.sampleTab === target;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        group.querySelectorAll('[data-sample-panel]').forEach((panel) => {
+          panel.classList.toggle('hidden', panel.dataset.samplePanel !== target);
+        });
+        return;
+      }
+
+      const copySampleBtn = e.target.closest('[data-copy-sample-essay]');
+      if (copySampleBtn) {
+        const group = copySampleBtn.closest('[data-sample-group]');
+        if (!group) return;
+        const activePanel = group.querySelector('.sample-essay-panel:not(.hidden)');
+        if (!activePanel) return;
+        const text = Array.from(activePanel.querySelectorAll('.sample-essay-prose p'))
+          .map((p) => p.textContent.replace(/^\[[^\]]+\]\s*/, '').trim())
+          .filter(Boolean)
+          .join('\n\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard
+            .writeText(text)
+            .then(() => showToast('Đã sao chép bài văn mẫu đang xem.'))
+            .catch(() => showToast('Không thể truy cập Clipboard trên trình duyệt này.'));
+        }
+        return;
+      }
+
       const viewTrigger = e.target.closest('[data-view]');
       if (viewTrigger) {
         const targetView = viewTrigger.dataset.view;

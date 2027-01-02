@@ -4489,8 +4489,10 @@
     document.addEventListener('ca4:speak-essay-sample', (e) => {
       const es = e.detail && e.detail.essay;
       if (!es) return;
-      const sampleNodes = document.querySelectorAll('#modal-body .sample-essay-prose p');
-      const sampleBody = Array.from(sampleNodes)
+      const sampleNodes = document.querySelectorAll('#modal-body .sample-essay-panel:not(.hidden) .sample-essay-prose p, #modal-body .sample-essay-prose p');
+      const activeOnly = document.querySelectorAll('#modal-body .sample-essay-panel:not(.hidden) .sample-essay-prose p');
+      const chosenNodes = activeOnly.length ? activeOnly : sampleNodes;
+      const sampleBody = Array.from(chosenNodes)
         .map((p) => p.textContent.trim())
         .filter(Boolean)
         .join('. ');
