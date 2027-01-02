@@ -2857,7 +2857,7 @@
           <h2>Xem lại chi tiết ${evalRes.totalQuestions} câu Trắc nghiệm &amp; Đầy đủ đáp án</h2>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;" class="no-print">
-          <input type="text" id="review-search-input" class="exam-search-input" style="max-width:250px;min-width:180px;padding:7px 11px;font-size:13px;" placeholder="Lọc theo từ khóa, Điều luật..." aria-label="Lọc câu hỏi xem lại" />
+          <input type="text" id="review-search-input" class="exam-search-input review-search-input" placeholder="Lọc theo từ khóa, Điều luật..." aria-label="Lọc câu hỏi xem lại" />
         </div>
       </div>
       <div class="mcq-filter-tabs" id="review-filter-tabs" style="margin-bottom:12px;">

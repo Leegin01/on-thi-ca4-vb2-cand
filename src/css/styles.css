@@ -9373,6 +9373,143 @@ html[data-theme="dark"] .sample-essay-tab.active {
 
   .sample-essay-tab {
     text-align: left;
-    min-height: 40px;
+    min-height: 44px;
+  }
+}
+
+/* ==================== v20270102-10: CROSS-DEVICE UX/UI & APPLE-SMOOTH POLISH ==================== */
+html {
+  scroll-padding-top: 84px;
+  accent-color: #0c2340;
+}
+
+html[data-theme="dark"] {
+  accent-color: #3b82f6;
+}
+
+.review-search-input {
+  max-width: 260px;
+  min-width: 190px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+}
+
+.ca4-scratchpad-area {
+  width: 100%;
+  min-height: 190px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 14.5px;
+  line-height: 1.6;
+  resize: vertical;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ca4-scratchpad-area:focus {
+  outline: none;
+  border-color: #0c2340;
+  box-shadow: 0 0 0 3px rgba(12, 35, 64, 0.12);
+}
+
+html[data-theme="dark"] .ca4-scratchpad-area {
+  background: #0d1117;
+  color: #f1f5f9;
+  border-color: #30363d;
+}
+
+html[data-theme="dark"] .ca4-scratchpad-area:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+}
+
+html[data-theme="dark"] .review-search-input {
+  background: #0d1117;
+  color: #f1f5f9;
+  border-color: #30363d;
+}
+
+/* Prevent iOS Safari / iPadOS auto-zoom when focusing ANY form field */
+@media (max-width: 768px), (pointer: coarse) {
+  input[type="text"],
+  input[type="number"],
+  input[type="search"],
+  input[type="email"],
+  input[type="password"],
+  input[type="date"],
+  input[type="time"],
+  input:not([type]),
+  select,
+  textarea,
+  .exam-search-input,
+  .review-search-input,
+  .short-answer-input,
+  .topic-jump-input,
+  .ca4-scratchpad-area {
+    font-size: 16px !important;
+  }
+
+  /* Apple HIG minimum 44px touch targets on coarse pointers */
+  .filter-tab,
+  .pagination-bar button,
+  .sample-essay-tab,
+  .btn-tool-mini,
+  .topic-reset-btn,
+  .opt-elim-btn {
+    min-height: 44px;
+  }
+
+  .sample-essay-panel,
+  .review-questions-list,
+  .mobile-tab-dropdown-menu {
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Tight small-phone layout safety (iPhone SE / mini <= 390px) */
+@media (max-width: 480px) {
+  .review-search-input {
+    max-width: 100%;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .hero-metrics {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .score-boxes {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .rubric-grid,
+  .calculator-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .topic-jump-box {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .topic-jump-box .topic-jump-input {
+    flex: 0 0 72px;
+  }
+}
+
+/* Smooth Apple-feel keyboard focus rings */
+:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
   }
 }

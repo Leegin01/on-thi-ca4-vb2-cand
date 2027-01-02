@@ -3642,7 +3642,7 @@
     const curText = all[examKey] || '';
     const html = `
       <p style="margin:0 0 8px;font-size:13px;color:var(--ui-text-muted);">Ghi chú nhanh dàn ý Tự luận, từ khóa hoặc nháp phép đếm nhận định (tự động lưu &amp; đồng bộ Google theo mã đề <strong>${B().escapeHtml((active && active.code) || 'CA4')}</strong>).</p>
-      <textarea id="ca4-scratchpad-area" rows="9" style="width:100%;padding:12px;border-radius:8px;border:1.5px solid var(--slate-300);font-family:inherit;font-size:14px;" placeholder="Ghi nháp ý tưởng, dẫn chứng hoặc loại trừ phương án...">${B().escapeHtml(curText)}</textarea>
+      <textarea id="ca4-scratchpad-area" class="ca4-scratchpad-area" rows="9" placeholder="Ghi nháp ý tưởng, dẫn chứng hoặc loại trừ phương án...">${B().escapeHtml(curText)}</textarea>
     `;
     let scratchTimer = null;
     const flushScratch = () => {
