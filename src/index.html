@@ -40,11 +40,11 @@
       }
     } catch (e) {}
   </script>
-  <link rel="preload" as="style" href="css/styles.css?v=20270102-20" fetchpriority="high" />
+  <link rel="preload" as="style" href="css/styles.css?v=20270102-21" fetchpriority="high" />
   <link rel="preload" as="script" href="data/ca4_bank.bundle.js" fetchpriority="high" />
-  <link rel="preload" as="script" href="data/exams.js?v=20270102-20" />
-  <link rel="preload" as="script" href="js/app.js?v=20270102-20" />
-  <link rel="stylesheet" href="css/styles.css?v=20270102-20" />
+  <link rel="preload" as="script" href="data/exams.js?v=20270102-21" />
+  <link rel="preload" as="script" href="js/app.js?v=20270102-21" />
+  <link rel="stylesheet" href="css/styles.css?v=20270102-21" />
 </head>
 <body>
   <a href="#main-content" class="skip-link">Chuyển tới nội dung chính</a>
@@ -247,7 +247,7 @@
               <button type="button" id="btn-open-spotlight-toolbar" class="btn btn-outline toolbar-search-trigger" title="Tìm nhanh 5.038 câu hỏi, 800 đề Tự luận &amp; tính năng (Ctrl+K)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg> Tìm nhanh <kbd class="kbd-hint">⌘K</kbd></button>
             </div>
             <div class="exam-filter-meta">
-              <span id="exam-count-summary">Hiển thị 60 đề cố định • Mỗi lần vào thi tạo ngẫu nhiên 60 câu TN + 1 Tự luận</span>
+              <span id="exam-count-summary" class="hidden"></span>
             </div>
           </div>
 
@@ -955,12 +955,12 @@
           <div class="section-heading" style="margin-bottom:14px;">
             <div>
               <h1>Trung Tâm Ôn Luyện Thông Minh &amp; Phân Tích Năng Lực CA4</h1>
-              <p>Tổng hợp câu hay sai toàn hệ thống, Flashcard 1.000 câu chuẩn Đề 6/2026 BCA, tra cứu nhanh 5.038 câu hỏi và biểu đồ tiến bộ cá nhân.</p>
+              <p>Tổng hợp câu hay sai toàn hệ thống, Flashcard toàn bộ 5.038 câu hỏi, tra cứu nhanh và biểu đồ tiến bộ cá nhân.</p>
             </div>
           </div>
           <div id="smart-hub-tabs" class="mcq-filter-tabs smart-hub-tabs" role="tablist">
             <button type="button" class="filter-tab active" data-hub-tab="mistakes">Kho câu hay sai (<span id="hub-mistake-count">0</span>)</button>
-            <button type="button" class="filter-tab" data-hub-tab="flashcards">Flashcard (1.000 câu BCA)</button>
+            <button type="button" class="filter-tab" data-hub-tab="flashcards">Flashcard (5.038 câu)</button>
             <button type="button" class="filter-tab" data-hub-tab="cheatsheet">Mẹo nhớ nhanh</button>
             <button type="button" class="filter-tab" data-hub-tab="search">Tra cứu 5.038 câu</button>
             <button type="button" class="filter-tab" data-hub-tab="analytics">Phân tích năng lực</button>
@@ -1070,19 +1070,19 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="data/ca4_bank.bundle.js" defer></script>
-  <script src="data/hlu_5chapters_extra.js?v=20270102-20" defer></script>
-  <script src="data/docs_2025_2026_extra.js?v=20270102-20" defer></script>
-  <script src="data/hlu_ch4_expand.js?v=20270102-20" defer></script>
-  <script src="data/docs_2025_expand.js?v=20270102-20" defer></script>
-  <script src="data/mod1_expand_520.js?v=20270102-20" defer></script>
-  <script src="data/count_short_expand.js?v=20270102-20" defer></script>
-  <script src="data/groups_expand_1000.js?v=20270102-20" defer></script>
-  <script src="data/essays_expand_800.js?v=20270102-20" defer></script>
-  <script src="data/exams.js?v=20270102-20" defer></script>
-  <script src="js/app.js?v=20270102-20" defer></script>
-  <script src="js/upgrades.js?v=20270102-20" defer></script>
-  <script src="js/auth-sync.js?v=20270102-20" defer></script>
-  <script src="js/google-sync.js?v=20270102-20" defer></script>
+  <script src="data/hlu_5chapters_extra.js?v=20270102-21" defer></script>
+  <script src="data/docs_2025_2026_extra.js?v=20270102-21" defer></script>
+  <script src="data/hlu_ch4_expand.js?v=20270102-21" defer></script>
+  <script src="data/docs_2025_expand.js?v=20270102-21" defer></script>
+  <script src="data/mod1_expand_520.js?v=20270102-21" defer></script>
+  <script src="data/count_short_expand.js?v=20270102-21" defer></script>
+  <script src="data/groups_expand_1000.js?v=20270102-21" defer></script>
+  <script src="data/essays_expand_800.js?v=20270102-21" defer></script>
+  <script src="data/exams.js?v=20270102-21" defer></script>
+  <script src="js/app.js?v=20270102-21" defer></script>
+  <script src="js/upgrades.js?v=20270102-21" defer></script>
+  <script src="js/auth-sync.js?v=20270102-21" defer></script>
+  <script src="js/google-sync.js?v=20270102-21" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', function () {

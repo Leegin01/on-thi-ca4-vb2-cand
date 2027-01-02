@@ -1321,14 +1321,19 @@
     const summaryEl = $('exam-count-summary');
     if (summaryEl) {
       if (archiveMode) {
+        summaryEl.classList.remove('hidden');
         summaryEl.textContent = filtered.length
           ? `Lưu trữ tổng hợp ${filtered.length}/${rep.totalCodes} mã đề (ghép cố định từ ${totalUniqueMcq.toLocaleString('vi-VN')} câu) • Trang ${state.currentPage}/${totalPages}`
           : 'Không tìm thấy mã đề lưu trữ phù hợp';
       } else {
         const shownTotal = filtered.length + (showRefInDisjoint ? 1 : 0);
-        summaryEl.textContent = shownTotal
-          ? `Hiển thị ${shownTotal}/${totalDisjointWithRef} đề cố định (mỗi lần vào thi tạo ngẫu nhiên mới • ưu tiên câu chưa gặp) • Trang ${state.currentPage}/${totalPages}`
-          : 'Không tìm thấy đề cố định phù hợp';
+        if (shownTotal) {
+          summaryEl.textContent = '';
+          summaryEl.classList.add('hidden');
+        } else {
+          summaryEl.textContent = 'Không tìm thấy đề cố định phù hợp';
+          summaryEl.classList.remove('hidden');
+        }
       }
     }
 

@@ -51,7 +51,7 @@
     mistakeLimit: typeof window !== 'undefined' && window.innerWidth <= 720 ? 20 : 40,
     mistakeDrill: null, // { items, idx, wrongAttempts, shortAttempts, passedCurrent, revealedAnswer, userVal }
     // Flashcard state
-    fcDeck: 'bca2026_1000',
+    fcDeck: 'all_5038',
     fcFilter: 'all',
     fcSubFilter: 'all',
     fcSessionQueue: null,
@@ -1406,7 +1406,7 @@
     }
   }
 
-  // ==================== FLASHCARD ENGINE (1.000 CÂU CHUẨN 6/2026 BCA) ====================
+  // ==================== FLASHCARD ENGINE (TOÀN BỘ 5.038 CÂU HỎI CHUẨN BCA) ====================
   function fcMulberry32(seed) {
     let t = seed >>> 0;
     return function () {
@@ -1436,11 +1436,10 @@
     if (!bank) return [];
 
     const usedKeys = new Set();
+    const refPicked = [];
     const singlePicked = [];
     const groupPicked = [];
     const shortPicked = [];
-    const levelCounts = { 'Nhận biết': 0, 'Thông hiểu': 0, 'Vận dụng': 0 };
-    const singleTarget = { 'Nhận biết': 160, 'Thông hiểu': 240, 'Vận dụng': 400 }; // 20% - 30% - 50% of 800
 
     const pushUnique = (targetArr, q, extra) => {
       if (!q || !q.prompt) return false;
@@ -1456,50 +1455,27 @@
     // 1. Anchor with the 60 official questions from Đề tham khảo BCA 6/2026
     const refQuestions = (window.CA4_OFFICIAL_REF_2026 && window.CA4_OFFICIAL_REF_2026.questions) || [];
     refQuestions.forEach((rq, idx) => {
-      const extra = { _isRef2026: true, _uid: 'FC-REF-' + idx };
-      if (rq.type === 'short') {
-        pushUnique(shortPicked, rq, extra);
-      } else if (rq.type === 'group') {
-        pushUnique(groupPicked, rq, extra);
-      } else {
-        if (pushUnique(singlePicked, rq, extra)) {
-          if (levelCounts[rq.level] !== undefined) levelCounts[rq.level]++;
-        }
-      }
+      pushUnique(refPicked, rq, { _isRef2026: true, _uid: 'FC-REF-' + idx });
     });
 
-    // 2. Fill Single-choice up to 800 (160 Nhận biết, 240 Thông hiểu, 400 Vận dụng)
-    // Prioritize 2025-2026 updates first, then deterministically balance Nhà nước học & Pháp luật học
+    // 2. Include ALL unique Single-choice questions (2025-2026 updates first)
     const shuffledSingles = fcDeterministicShuffle(bank.singlePool || [], 20260601);
-    const single2025 = shuffledSingles.filter((q) => q.is2025Update);
-    const singleRegular = shuffledSingles.filter((q) => !q.is2025Update);
-    const orderedSingles = single2025.concat(singleRegular);
-
-    ['Nhận biết', 'Thông hiểu', 'Vận dụng'].forEach((lv) => {
-      for (let i = 0; i < orderedSingles.length && levelCounts[lv] < singleTarget[lv]; i++) {
-        const q = orderedSingles[i];
-        if (q.level !== lv) continue;
-        if (pushUnique(singlePicked, q, { type: 'single', _uid: 'FC-S-' + i })) {
-          levelCounts[lv]++;
-        }
-      }
-    });
-
-    // Fallback if any level came short
-    for (let i = 0; i < orderedSingles.length && singlePicked.length < 800; i++) {
-      pushUnique(singlePicked, orderedSingles[i], { type: 'single', _uid: 'FC-SF-' + i });
+    const orderedSingles = shuffledSingles
+      .filter((q) => q.is2025Update)
+      .concat(shuffledSingles.filter((q) => !q.is2025Update));
+    for (let i = 0; i < orderedSingles.length; i++) {
+      pushUnique(singlePicked, orderedSingles[i], { type: 'single', _uid: 'FC-S-' + i });
     }
 
-    // 3. Fill Group-passage up to 100 (10%) keeping passage questions grouped together
+    // 3. Include ALL unique Group-passage questions keeping passages together
     const shuffledGroups = fcDeterministicShuffle(bank.groupPool || [], 20260602);
     const orderedGroups = shuffledGroups
       .filter((g) => g.is2025Update)
       .concat(shuffledGroups.filter((g) => !g.is2025Update));
-
-    for (let gi = 0; gi < orderedGroups.length && groupPicked.length < 100; gi++) {
+    for (let gi = 0; gi < orderedGroups.length; gi++) {
       const g = orderedGroups[gi];
       const gQs = g.questions || [];
-      for (let qi = 0; qi < gQs.length && groupPicked.length < 100; qi++) {
+      for (let qi = 0; qi < gQs.length; qi++) {
         pushUnique(groupPicked, gQs[qi], {
           type: 'group',
           groupTitle: g.groupTitle,
@@ -1510,25 +1486,17 @@
       }
     }
 
-    // 4. Fill Short-answer up to 100 (10%), prioritizing 2025-2026 updates & "nhận định đúng" items
+    // 4. Include ALL unique Short-answer questions (2025-2026 updates & counting items first)
     const shuffledShort = fcDeterministicShuffle(bank.shortPool || [], 20260603);
     const isCountPattern = (q) => /bao nhiêu nhận định|nhận định đúng/i.test(q.prompt || '');
     const orderedShort = shuffledShort
       .filter((q) => q.is2025Update || isCountPattern(q))
       .concat(shuffledShort.filter((q) => !q.is2025Update && !isCountPattern(q)));
-
-    for (let si = 0; si < orderedShort.length && shortPicked.length < 100; si++) {
+    for (let si = 0; si < orderedShort.length; si++) {
       pushUnique(shortPicked, orderedShort[si], { type: 'short', _uid: 'FC-T-' + si });
     }
 
-    // Order cards cleanly: 60 official BCA 6/2026 anchor cards first, then structured remaining cards
-    const allPicked = singlePicked.concat(groupPicked, shortPicked);
-    const refFirst = allPicked.filter((q) => q._isRef2026);
-    const restSingle = singlePicked.filter((q) => !q._isRef2026);
-    const restGroup = groupPicked.filter((q) => !q._isRef2026);
-    const restShort = shortPicked.filter((q) => !q._isRef2026);
-
-    bca1000DeckCache = refFirst.concat(restSingle, restGroup, restShort);
+    bca1000DeckCache = refPicked.concat(singlePicked, groupPicked, shortPicked);
     return bca1000DeckCache;
   }
 
@@ -1571,7 +1539,7 @@
   function getFlashcardDeckItems(deckId) {
     ensureBankIndexes();
     const list = allQuestionsCache || [];
-    if (deckId === 'bca2026_1000') return buildBca2026Deck1000();
+    if (deckId === 'all_5038' || deckId === 'bca2026_1000') return buildBca2026Deck1000();
     if (deckId === 'docs_key') return list.filter((q) => Boolean(q.docTag));
     if (deckId === 'hlu5ch') return list.filter((q) => Boolean(q.hluChapter));
     if (deckId === 'hlu_ch4') {
@@ -1654,7 +1622,7 @@
     }).length;
     const todoCount = subFiltered.filter((q) => getFlashcardEntry(progMap, q._qKey).status !== 'mastered').length;
     const masterPct = rawItems.length ? Math.round((masteredAllCount / rawItems.length) * 100) : 0;
-    const isBca1000 = upState.fcDeck === 'bca2026_1000';
+    const isAll5038 = upState.fcDeck === 'all_5038' || upState.fcDeck === 'bca2026_1000';
 
     let cardHtml = '';
     if (!filtered.length) {
@@ -1775,8 +1743,8 @@
       `;
     }
 
-    const deckMetaText = isBca1000
-      ? `Chuẩn cấu trúc <strong>Đề 6/2026 BCA</strong>: <strong>800 câu 4 lựa chọn</strong> (20% Biết • 30% Hiểu • 50% Vận dụng) + <strong>100 câu nhóm ngữ liệu</strong> + <strong>100 câu trả lời ngắn</strong> • Đã thuộc: <strong>${masteredAllCount}/${rawItems.length}</strong> (${masterPct}%)`
+    const deckMetaText = isAll5038
+      ? `Toàn bộ <strong>${rawItems.length.toLocaleString('vi-VN')} câu hỏi duy nhất</strong> (60 câu Đề gốc 6/2026 BCA + 2.857 đơn + 1.005 ngữ liệu + 1.116 trả lời ngắn) • Đã thuộc: <strong>${masteredAllCount}/${rawItems.length}</strong> (${masterPct}%)`
       : `Bộ hiện tại: <strong>${masteredAllCount}/${rawItems.length}</strong> thẻ đã thuộc (${masterPct}%).`;
 
     stage.innerHTML = `
@@ -1794,7 +1762,7 @@
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;">
           <div class="mcq-filter-tabs" style="margin:0;">
-            <button class="filter-tab ${upState.fcDeck === 'bca2026_1000' ? 'active' : ''}" data-fc-deck="bca2026_1000">1.000 câu Chuẩn 6/2026 BCA</button>
+            <button class="filter-tab ${isAll5038 ? 'active' : ''}" data-fc-deck="all_5038">Toàn bộ 5.038 câu hỏi</button>
             <button class="filter-tab ${upState.fcDeck === 'docs_key' ? 'active' : ''}" data-fc-deck="docs_key">NQ 27, NQ 66, VBQPPL &amp; ĐH XIV (36)</button>
             <button class="filter-tab ${upState.fcDeck === 'hlu5ch' ? 'active' : ''}" data-fc-deck="hlu5ch">ĐH Luật HN (50 câu mới)</button>
             <button class="filter-tab ${upState.fcDeck === 'hlu_ch4' ? 'active' : ''}" data-fc-deck="hlu_ch4">Ý thức &amp; Văn hóa PL</button>
@@ -5553,7 +5521,7 @@
         { icon: '02', label: 'Ôn Trắc nghiệm — 3 Dạng thức (48 / 2×3 / 6)', sub: '5.038 câu duy nhất, 0% trùng lặp', act: 'view:topic-practice' },
         { icon: '03', label: 'Kho 800 đề Tự luận', sub: 'Đếm từ thời gian thực & 2 bài văn mẫu chuẩn BCA', act: 'view:essay-bank' },
         { icon: '04', label: 'Kho câu hay sai', sub: `${getMistakeStats().unresolvedCount} câu chưa khắc phục`, act: 'hub:mistakes' },
-        { icon: '05', label: 'Flashcard ghi nhớ (Spaced Repetition)', sub: '1.000 câu BCA • gợi ý & đọc giọng AI', act: 'hub:flashcards' },
+        { icon: '05', label: 'Flashcard ghi nhớ (Spaced Repetition)', sub: 'Toàn bộ 5.038 câu duy nhất • gợi ý & đọc giọng AI', act: 'hub:flashcards' },
         { icon: '06', label: 'Bảng Mẹo nhớ nhanh & Che đáp án', sub: '36 mốc số, cặp dễ nhầm & câu thần chú', act: 'hub:cheatsheet' },
         { icon: '07', label: 'Tra cứu nhanh 5.038 câu hỏi', sub: 'Tìm theo từ khóa, số hiệu điều luật', act: 'hub:search' },
         { icon: '08', label: 'Phân tích năng lực & Biểu đồ', sub: 'Dự báo ĐXT, tỷ lệ đúng & tiến độ', act: 'hub:analytics' },
