@@ -899,6 +899,7 @@
 
   // ==================== VIEW ROUTER ====================
   function switchView(viewName) {
+    cancelPendingAutoAdvance();
     const allViews = document.querySelectorAll('.view');
     allViews.forEach((v) => {
       v.classList.add('hidden');
@@ -1582,30 +1583,42 @@
 
   let phaseEndTimeMs = 0;
   let lastTimerSyncSec = null;
+  let autoAdvanceTimer = null;
+
+  function cancelPendingAutoAdvance() {
+    if (autoAdvanceTimer) {
+      clearTimeout(autoAdvanceTimer);
+      autoAdvanceTimer = null;
+    }
+  }
+
+  function syncTimerNow() {
+    if (!phaseEndTimeMs || !state.timerInterval) return;
+    const nextRem = Math.max(0, Math.round((phaseEndTimeMs - Date.now()) / 1000));
+    const delta = Math.max(0, (lastTimerSyncSec == null ? nextRem : lastTimerSyncSec) - nextRem);
+    state.remainingSeconds = nextRem;
+    lastTimerSyncSec = nextRem;
+    if (state.examPhase === 'essay') state.essayElapsedSeconds += delta;
+    if (state.examPhase === 'mcq') state.mcqElapsedSeconds += delta;
+    updateTimerDisplay();
+    emitCA4Event('ca4:timer-tick', { remainingSeconds: state.remainingSeconds, examPhase: state.examPhase });
+    if (state.remainingSeconds > 0 && state.remainingSeconds % 10 === 0 && delta > 0) saveDraft();
+    if (state.remainingSeconds <= 0) {
+      stopTimer();
+      handleTimeUp();
+    }
+  }
 
   function startTimer() {
     stopTimer();
     phaseEndTimeMs = Date.now() + Math.max(0, state.remainingSeconds) * 1000;
     lastTimerSyncSec = state.remainingSeconds;
     updateTimerDisplay();
-    state.timerInterval = setInterval(() => {
-      const nextRem = Math.max(0, Math.round((phaseEndTimeMs - Date.now()) / 1000));
-      const delta = Math.max(0, (lastTimerSyncSec == null ? nextRem : lastTimerSyncSec) - nextRem);
-      state.remainingSeconds = nextRem;
-      lastTimerSyncSec = nextRem;
-      if (state.examPhase === 'essay') state.essayElapsedSeconds += delta;
-      if (state.examPhase === 'mcq') state.mcqElapsedSeconds += delta;
-      updateTimerDisplay();
-      emitCA4Event('ca4:timer-tick', { remainingSeconds: state.remainingSeconds, examPhase: state.examPhase });
-      if (state.remainingSeconds > 0 && state.remainingSeconds % 10 === 0 && delta > 0) saveDraft();
-      if (state.remainingSeconds <= 0) {
-        stopTimer();
-        handleTimeUp();
-      }
-    }, 500);
+    state.timerInterval = setInterval(syncTimerNow, 500);
   }
 
   function stopTimer() {
+    cancelPendingAutoAdvance();
     if (state.timerInterval) {
       clearInterval(state.timerInterval);
       state.timerInterval = null;
@@ -2186,27 +2199,56 @@
         });
       });
 
+      const updateMcqCountsInPlace = () => {
+        const qsAll = state.activeExam.questions;
+        const ansCount = qsAll.filter(isQuestionAnswered).length;
+        const flaggedCount = qsAll.filter((item) => Boolean(state.flagged[item.id])).length;
+        const ansEl = $('mcq-answered-count');
+        if (ansEl) ansEl.textContent = String(ansCount);
+        const unansBadge = $('mcq-unanswered-badge');
+        if (unansBadge) unansBadge.textContent = String(qsAll.length - ansCount);
+        const flagBadge = $('mcq-flagged-badge');
+        if (flagBadge) flagBadge.textContent = String(flaggedCount);
+        const navBtn = document.querySelector(`[data-jump-idx="${state.currentQuestionIndex}"]`);
+        if (navBtn) navBtn.classList.toggle('done', isQuestionAnswered(q));
+      };
+
       const selectOpt = (idx) => {
+        cancelPendingAutoAdvance();
         state.answers[q.id] = idx;
         triggerHaptic(8);
         emitCA4Event('ca4:answer-selected', { source: 'exam-mcq', questionId: q.id });
         if (state.eliminated[q.id]) {
           state.eliminated[q.id] = state.eliminated[q.id].filter((x) => x !== idx);
         }
-        saveDraft();
-        renderMcqPhase();
+        // Instant Apple-fast in-place DOM update (no full 60-btn navigator rebuild!)
+        stage.querySelectorAll('.option-item').forEach((el) => {
+          const oi = parseInt(el.dataset.optIdx, 10);
+          el.classList.toggle('selected', oi === idx);
+          if (oi === idx) {
+            el.classList.remove('is-eliminated');
+            const eb = el.querySelector('.opt-elim-btn');
+            if (eb) {
+              eb.classList.remove('active');
+              eb.textContent = '✕ Loại';
+            }
+          }
+        });
+        updateMcqCountsInPlace();
+        scheduleSaveDraft();
         if (state.autoAdvance) {
           const filtered = getFilteredQuestionIndices();
           const pos = filtered.indexOf(state.currentQuestionIndex);
           if (pos >= 0 && pos < filtered.length - 1) {
             const nextIdx = filtered[pos + 1];
             const prevCur = state.currentQuestionIndex;
-            setTimeout(() => {
+            autoAdvanceTimer = setTimeout(() => {
+              autoAdvanceTimer = null;
               if (state.currentView === 'exam-mcq' && state.currentQuestionIndex === prevCur) {
                 state.currentQuestionIndex = nextIdx;
                 renderMcqPhase();
               }
-            }, 220);
+            }, 180);
           }
         }
       };
@@ -4082,6 +4124,7 @@
 
       const jumpBtn = e.target.closest('[data-jump-idx]');
       if (jumpBtn) {
+        cancelPendingAutoAdvance();
         state.currentQuestionIndex = parseInt(jumpBtn.dataset.jumpIdx, 10);
         state.mcqFilter = 'all';
         renderMcqPhase();
@@ -4090,6 +4133,7 @@
 
       const filterTab = e.target.closest('.mcq-filter-tabs [data-part]');
       if (filterTab) {
+        cancelPendingAutoAdvance();
         state.mcqFilter = filterTab.dataset.part;
         const filtered = getFilteredQuestionIndices();
         if (filtered.length && !filtered.includes(state.currentQuestionIndex)) {
@@ -4309,6 +4353,7 @@
 
     // MCQ navigation controls
     $('btn-prev-q').addEventListener('click', () => {
+      cancelPendingAutoAdvance();
       const filtered = getFilteredQuestionIndices();
       const pos = filtered.indexOf(state.currentQuestionIndex);
       if (pos > 0) {
@@ -4318,6 +4363,7 @@
     });
 
     $('btn-next-q').addEventListener('click', () => {
+      cancelPendingAutoAdvance();
       const filtered = getFilteredQuestionIndices();
       const pos = filtered.indexOf(state.currentQuestionIndex);
       if (pos >= 0 && pos < filtered.length - 1) {
@@ -4327,6 +4373,7 @@
     });
 
     $('btn-clear-q').addEventListener('click', () => {
+      cancelPendingAutoAdvance();
       const curQ = state.activeExam.questions[state.currentQuestionIndex];
       delete state.answers[curQ.id];
       renderMcqPhase();
@@ -4493,8 +4540,10 @@
             }
             if (parsed.topicProgress && typeof parsed.topicProgress === 'object') {
               const mergedTopics = Object.assign({}, getTopicProgressMap(), parsed.topicProgress);
+              topicProgressCache = mergedTopics;
               localStorage.setItem(STORAGE_TOPIC_PROGRESS_KEY, JSON.stringify(mergedTopics));
             }
+            if (typeof invalidateCaches === 'function') invalidateCaches();
             if (parsed.extraData && typeof parsed.extraData === 'object') {
               emitCA4Event('ca4:restore-import', { extraData: parsed.extraData });
             }
@@ -4566,6 +4615,18 @@
       }
     });
 
+    // Instant timer resync when iPhone Safari wakes up from background / app switcher
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && phaseEndTimeMs && state.timerInterval) {
+        syncTimerNow();
+      }
+    });
+    window.addEventListener('pageshow', () => {
+      if (phaseEndTimeMs && state.timerInterval) {
+        syncTimerNow();
+      }
+    });
+
     $('modal-close-x').addEventListener('click', hideModal);
     $('modal-backdrop').addEventListener('click', (e) => {
       if (e.target === $('modal-backdrop')) hideModal();
@@ -4599,26 +4660,19 @@
             const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
             const oi = keyMap[String(e.key).toLowerCase()];
             if (typeof oi === 'number' && curQ.options && oi < curQ.options.length) {
-              state.answers[curQ.id] = oi;
-              emitCA4Event('ca4:answer-selected', { source: 'exam-mcq-key', questionId: curQ.id });
-              if (state.eliminated[curQ.id]) {
-                state.eliminated[curQ.id] = state.eliminated[curQ.id].filter((x) => x !== oi);
-              }
-              saveDraft();
-              renderMcqPhase();
-              if (state.autoAdvance) {
-                const filtered = getFilteredQuestionIndices();
-                const pos = filtered.indexOf(state.currentQuestionIndex);
-                if (pos >= 0 && pos < filtered.length - 1) {
-                  const nextIdx = filtered[pos + 1];
-                  const prevCur = state.currentQuestionIndex;
-                  setTimeout(() => {
-                    if (state.currentView === 'exam-mcq' && state.currentQuestionIndex === prevCur) {
-                      state.currentQuestionIndex = nextIdx;
-                      renderMcqPhase();
-                    }
-                  }, 220);
+              cancelPendingAutoAdvance();
+              const optEl = document.querySelector(`#mcq-question-stage .option-item[data-opt-idx="${oi}"]`);
+              if (optEl) {
+                optEl.click();
+              } else {
+                state.answers[curQ.id] = oi;
+                triggerHaptic(8);
+                emitCA4Event('ca4:answer-selected', { source: 'exam-mcq-key', questionId: curQ.id });
+                if (state.eliminated[curQ.id]) {
+                  state.eliminated[curQ.id] = state.eliminated[curQ.id].filter((x) => x !== oi);
                 }
+                scheduleSaveDraft();
+                renderMcqPhase();
               }
             }
           }

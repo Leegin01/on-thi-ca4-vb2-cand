@@ -453,7 +453,7 @@ window.CA4_UPDATES_2025_BATCH_1 = [
     "type": "single",
     "topic": "Pháp luật học",
     "level": "Nhận biết",
-    "prompt": "Theo Luật Ban hành VBQPPL số 64/2025/QH15 (và Luật 87/2025/QH15), hình thức \"Quyết định của Tổng Kiểm toán nhà nước\" thuộc thẩm quyền ban hành của chủ thể nào?",
+    "prompt": "Theo Luật Ban hành VBQPPL số 64/2025/QH15 (và Luật 87/2025/QH15), hình thức \"Thông tư của Tổng Kiểm toán nhà nước\" thuộc thẩm quyền ban hành của chủ thể nào?",
     "options": [
       "Tòa án nhân dân khu vực.",
       "Tổng Kiểm toán nhà nước.",
@@ -461,7 +461,7 @@ window.CA4_UPDATES_2025_BATCH_1 = [
       "Ủy ban nhân dân cấp huyện cũ."
     ],
     "answer": 1,
-    "explanation": "Quyết định của Tổng Kiểm toán nhà nước do Tổng Kiểm toán nhà nước ban hành (quy định chuẩn mực kiểm toán nhà nước và quy trình kiểm toán công).",
+    "explanation": "Theo Điều 4 Luật Ban hành VBQPPL số 64/2025/QH15 (sửa đổi bởi Luật 87/2025/QH15), hình thức VBQPPL của Tổng Kiểm toán nhà nước đã được chuẩn hóa thành Thông tư (chuyển từ Quyết định trước đây), quy định chuẩn mực kiểm toán nhà nước và quy trình kiểm toán công.",
     "is2025Update": true
   },
   {
@@ -1473,7 +1473,7 @@ window.CA4_UPDATES_2025_BATCH_1 = [
     "type": "single",
     "topic": "Pháp luật học",
     "level": "Thông hiểu",
-    "prompt": "Đặc trưng chức năng pháp lý của \"Quyết định của Tổng Kiểm toán nhà nước\" trong hệ thống 25 hình thức VBQPPL hiện hành là gì?",
+    "prompt": "Đặc trưng chức năng pháp lý của \"Thông tư của Tổng Kiểm toán nhà nước\" trong hệ thống 25 hình thức VBQPPL hiện hành là gì?",
     "options": [
       "Là văn bản do Tổng Kiểm toán nhà nước ban hành, mang nội dung quy định chuẩn mực kiểm toán nhà nước và quy trình kiểm toán công.",
       "Là văn bản cá biệt chỉ áp dụng một lần cho một cá nhân.",

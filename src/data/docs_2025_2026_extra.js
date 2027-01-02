@@ -1,7 +1,7 @@
 (function () {
   // 36 câu hỏi chuyên sâu về:
   // - Nghị quyết 27-NQ/TW (09/11/2022): 12 câu
-  // - Văn kiện Đại hội XIV của Đảng (19–25/01/2026): 12 câu
+  // - Văn kiện Đại hội XIV của Đảng (19–23/01/2026): 12 câu
   // - Luật Ban hành VBQPPL 64/2025/QH15 & sửa đổi 87/2025/QH15: 6 câu
   // - Hiến pháp 2013 (sửa đổi NQ 203/2025/QH15) & Nghị quyết 66-NQ/TW: 6 câu
   // Format: [topic, level, prompt, options, answerIdx, explanation, docTag]
@@ -182,13 +182,13 @@
       'Nhận biết',
       'Đại hội đại biểu toàn quốc lần thứ XIV của Đảng Cộng sản Việt Nam diễn ra trong thời gian nào và tại đâu?',
       [
-        'Từ ngày 19 đến ngày 25/01/2026 tại Thủ đô Hà Nội.',
+        'Từ ngày 19 đến ngày 23/01/2026 tại Thủ đô Hà Nội.',
         'Tháng 05/2025 tại Thành phố Hồ Chí Minh.',
         'Tháng 09/2026 tại Thành phố Đà Nẵng.',
         'Tháng 12/2024 tại Thủ đô Hà Nội.'
       ],
       0,
-      'Đại hội XIV của Đảng diễn ra từ ngày 19 đến 25/01/2026 tại Hà Nội, đánh dấu bước ngoặt đưa đất nước bước vào kỷ nguyên vươn mình của dân tộc.',
+      'Đại hội XIV của Đảng diễn ra từ ngày 19 đến 23/01/2026 tại Hà Nội (rút ngắn 1,5 ngày so với kế hoạch dự kiến ban đầu 19–25/01/2026), đánh dấu bước ngoặt đưa đất nước bước vào kỷ nguyên vươn mình của dân tộc.',
       'dh14'
     ],
     [
