@@ -845,7 +845,7 @@ window.CA4_UPDATES_2025_SHORT_2 = [
     "type": "short",
     "topic": "Pháp luật học",
     "level": "Nhận biết",
-    "prompt": "Số hiệu của Nghị quyết sửa đổi, bổ sung một số điều của Hiến pháp 2013 thông qua ngày 16/6/2025 là bao nhiêu? (Gợi ý: 203/2025/QH15)",
+    "prompt": "Số hiệu của Nghị quyết sửa đổi, bổ sung một số điều của Hiến pháp 2013 thông qua ngày 16/6/2025 là bao nhiêu? (Định dạng: XXX/2025/QH15)",
     "placeholder": "Nhập số Nghị quyết",
     "acceptedAnswers": [
       "203/2025/qh15",
@@ -860,7 +860,7 @@ window.CA4_UPDATES_2025_SHORT_2 = [
     "type": "short",
     "topic": "Nhà nước học",
     "level": "Nhận biết",
-    "prompt": "Số hiệu của Nghị quyết sắp xếp đơn vị hành chính cấp tỉnh giảm còn 34 tỉnh/TP thông qua ngày 12/6/2025 là bao nhiêu? (Gợi ý: 202/2025/QH15)",
+    "prompt": "Số hiệu của Nghị quyết sắp xếp đơn vị hành chính cấp tỉnh giảm còn 34 tỉnh/TP thông qua ngày 12/6/2025 là bao nhiêu? (Định dạng: XXX/2025/QH15)",
     "placeholder": "Nhập số Nghị quyết",
     "acceptedAnswers": [
       "202/2025/qh15",
@@ -875,7 +875,7 @@ window.CA4_UPDATES_2025_SHORT_2 = [
     "type": "short",
     "topic": "Nhà nước học",
     "level": "Nhận biết",
-    "prompt": "Số hiệu của Luật Tổ chức chính quyền địa phương (quy định mô hình 2 cấp) thông qua ngày 16/6/2025 là bao nhiêu? (Gợi ý: 72/2025/QH15)",
+    "prompt": "Số hiệu của Luật Tổ chức chính quyền địa phương (quy định mô hình 2 cấp) thông qua ngày 16/6/2025 là bao nhiêu? (Định dạng: XX/2025/QH15)",
     "placeholder": "Nhập số Luật",
     "acceptedAnswers": [
       "72/2025/qh15",
@@ -890,7 +890,7 @@ window.CA4_UPDATES_2025_SHORT_2 = [
     "type": "short",
     "topic": "Pháp luật học",
     "level": "Nhận biết",
-    "prompt": "Số hiệu của Luật Ban hành văn bản quy phạm pháp luật năm 2025 có hiệu lực từ 01/4/2025 là bao nhiêu? (Gợi ý: 64/2025/QH15)",
+    "prompt": "Số hiệu của Luật Ban hành văn bản quy phạm pháp luật năm 2025 có hiệu lực từ 01/4/2025 là bao nhiêu? (Định dạng: XX/2025/QH15)",
     "placeholder": "Nhập số Luật",
     "acceptedAnswers": [
       "64/2025/qh15",
@@ -905,7 +905,7 @@ window.CA4_UPDATES_2025_SHORT_2 = [
     "type": "short",
     "topic": "Pháp luật học",
     "level": "Nhận biết",
-    "prompt": "Số hiệu của Luật Bảo vệ dữ liệu cá nhân thông qua ngày 26/6/2025 và có hiệu lực từ 01/01/2026 là bao nhiêu? (Gợi ý: 91/2025/QH15)",
+    "prompt": "Số hiệu của Luật Bảo vệ dữ liệu cá nhân thông qua ngày 26/6/2025 và có hiệu lực từ 01/01/2026 là bao nhiêu? (Định dạng: XX/2025/QH15)",
     "placeholder": "Nhập số Luật",
     "acceptedAnswers": [
       "91/2025/qh15",
@@ -920,7 +920,7 @@ window.CA4_UPDATES_2025_SHORT_2 = [
     "type": "short",
     "topic": "Pháp luật học",
     "level": "Thông hiểu",
-    "prompt": "Theo Khoản 3 Điều 10 Luật TTATGTĐB 2024 (áp dụng từ 2026), trẻ em dưới 10 tuổi và chiều cao dưới bao nhiêu mét không được ngồi cùng hàng ghế với người lái xe ô tô (trừ xe chỉ có một hàng ghế)? (Nhập chiều cao, ví dụ 1.35)",
+    "prompt": "Theo Khoản 3 Điều 10 Luật TTATGTĐB 2024 (áp dụng từ 2026), trẻ em dưới 10 tuổi và chiều cao dưới bao nhiêu mét không được ngồi cùng hàng ghế với người lái xe ô tô (trừ xe chỉ có một hàng ghế)? (Nhập chiều cao theo đơn vị mét, dạng X,XX)",
     "placeholder": "Nhập chiều cao (m)",
     "acceptedAnswers": [
       "1.35",

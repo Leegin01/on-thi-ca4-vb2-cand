@@ -107,9 +107,21 @@
 
   function normalizeShortAnswer(str) {
     return String(str || '')
+      .normalize('NFC')
       .trim()
       .toLowerCase()
-      .replace(/\s+/g, ' ');
+      .replace(/^[“”"'`«»]+|[“”"'`«»]+$/g, '')
+      .replace(/\s*\/\s*/g, '/')
+      .replace(/(\d)\s*-\s*(\d)/g, '$1-$2')
+      .replace(/[.,;:!?]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function normalizeDateVariant(str) {
+    const m = String(str || '').match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (!m) return '';
+    return `${parseInt(m[1], 10)}/${parseInt(m[2], 10)}/${m[3]}`;
   }
 
   function isShortAnswerCorrect(question, userVal) {
@@ -117,9 +129,21 @@
     const normUser = normalizeShortAnswer(userVal);
     if (!normUser) return false;
     const normUserNoAccent = stripVietnameseAccents(normUser);
+    const normUserDate = normalizeDateVariant(normUser);
+    const normUserDecDot = /^(\d+)[.,](\d+)(\s*(?:m|met|%))?$/.test(normUserNoAccent)
+      ? normUserNoAccent.replace(/^(\d+)[.,](\d+)\s*/, '$1.$2')
+      : '';
     return (question.acceptedAnswers || []).some((acc) => {
       const normAcc = normalizeShortAnswer(acc);
-      return normUser === normAcc || normUserNoAccent === stripVietnameseAccents(normAcc);
+      if (!normAcc) return false;
+      const normAccNoAccent = stripVietnameseAccents(normAcc);
+      if (normUser === normAcc || normUserNoAccent === normAccNoAccent) return true;
+      if (normUserDate && normUserDate === normalizeDateVariant(normAcc)) return true;
+      if (normUserDecDot && /^(\d+)[.,](\d+)(\s*(?:m|met|%))?$/.test(normAccNoAccent)) {
+        const normAccDecDot = normAccNoAccent.replace(/^(\d+)[.,](\d+)\s*/, '$1.$2');
+        if (normUserDecDot === normAccDecDot) return true;
+      }
+      return false;
     });
   }
 
@@ -2436,6 +2460,20 @@
     const displayTotal = typeof ctx.savedMcqTotal === 'number' ? ctx.savedMcqTotal : evalRes.totalQuestions;
     const displayMcqScore = typeof ctx.savedMcqScore === 'number' ? ctx.savedMcqScore : evalRes.mcqScore;
     const accPct = displayTotal ? Math.round((displayCorrect / displayTotal) * 100) : 0;
+    const unansweredCount = hasSavedAnswers
+      ? evalRes.details.filter((d) =>
+          d.question.type === 'short'
+            ? typeof d.userVal !== 'string' || !d.userVal.trim()
+            : typeof d.userVal !== 'number'
+        ).length
+      : 0;
+    const readinessBadgeHtml = hasBreakdown
+      ? accPct >= 80
+        ? '<span class="badge badge-emerald">🎯 Sẵn sàng thi tốt</span>'
+        : accPct >= 65
+        ? '<span class="badge badge-gold">💪 Khá tốt — cần chốt câu sai</span>'
+        : '<span class="badge badge-crimson">📌 Cần củng cố thêm</span>'
+      : '';
 
     const topActionHtml = isPracticeMode
       ? `
@@ -2515,7 +2553,7 @@
 
       <div class="result-hero">
         <div>
-          <span class="badge badge-gold">${escapeHtml(exam.code)}${exam.isDynamicSlot && exam.attemptCode ? ` • PHIÊN #${escapeHtml(exam.attemptCode)}` : ''} • ${isHistoryReview ? 'XEM LẠI LỊCH SỬ' : isPracticeMode ? 'HOÀN THÀNH LUYỆN TẬP' : 'ĐÃ NỘP BÀI'}</span>
+          <span class="badge badge-gold">${escapeHtml(exam.code)}${exam.isDynamicSlot && exam.attemptCode ? ` • PHIÊN #${escapeHtml(exam.attemptCode)}` : ''} • ${isHistoryReview ? 'XEM LẠI LỊCH SỬ' : isPracticeMode ? 'HOÀN THÀNH LUYỆN TẬP' : 'ĐÃ NỘP BÀI'}</span> ${readinessBadgeHtml}
           <h1 style="margin:10px 0 6px;font-size:24px;">${isMcqOnly ? 'Kết quả luyện Trắc nghiệm' : 'Kết quả bài thi Tổ hợp CA4'}</h1>
           <p class="result-hero-sub">
             ${
@@ -2575,6 +2613,26 @@
               .join('')}
           </div>
         </div>
+        ${(() => {
+          const topicMap = ctx.savedByTopic || evalRes.byTopic || {};
+          const entries = Object.keys(topicMap)
+            .map((k) => {
+              const st = topicMap[k] || { correct: 0, total: 0 };
+              const pct = hasBreakdown && st.total ? Math.round((st.correct / st.total) * 100) : 0;
+              return { label: k, stat: st, pct };
+            })
+            .filter((x) => x.stat.total > 0)
+            .sort((a, b) => a.pct - b.pct || (b.stat.total - b.stat.correct) - (a.stat.total - a.stat.correct));
+          if (!entries.length) return '';
+          const rowsHtml = entries
+            .map((row) => {
+              const clr = row.pct >= 80 ? '#059669' : row.pct >= 60 ? '#f59e0b' : '#dc2626';
+              const tag = hasBreakdown && row.pct < 65 ? ' • Ưu tiên ôn' : '';
+              return `<div class="res-breakdown-row"><div class="res-breakdown-head"><span>${escapeHtml(row.label)}${tag}</span><strong>${formatStatCell(row.stat)}${hasBreakdown ? ` (${row.pct}%)` : ''}</strong></div><div class="mastery-track"><div class="mastery-fill" style="width:${row.pct}%;background:${clr};"></div></div></div>`;
+            })
+            .join('');
+          return `<div class="struct-box" style="margin-top:14px;"><h4 style="margin-top:0;">Theo mảng kiến thức (sắp xếp từ yếu nhất → vững nhất)</h4>${rowsHtml}</div>`;
+        })()}
       </div>
 
       <div class="rubric-box ${isMcqOnly ? 'hidden' : ''}">
@@ -2632,6 +2690,7 @@
             hasSavedAnswers
               ? `
             <button class="filter-tab" data-rev-filter="wrong">Chỉ câu sai (${evalRes.totalQuestions - evalRes.totalCorrect})</button>
+            ${unansweredCount > 0 ? `<button class="filter-tab" data-rev-filter="blank">Bỏ trống (${unansweredCount})</button>` : ''}
             <button class="filter-tab" data-rev-filter="correct">Câu đúng (${evalRes.totalCorrect})</button>
             ${ctx.savedFlagged && Object.values(ctx.savedFlagged).some(Boolean) ? `<button class="filter-tab" data-rev-filter="flagged">Đã đánh dấu ⚑ (${evalRes.details.filter((d) => ctx.savedFlagged[d.question.id]).length})</button>` : ''}
             ${evalRes.totalQuestions - evalRes.totalCorrect > 0 ? `<button class="btn btn-outline btn-sm no-print" id="btn-star-all-wrong" title="Lưu toàn bộ câu sai của đề này vào bộ Flashcard đã lưu">☆ Lưu câu sai vào Flashcard</button>` : ''}
@@ -2802,6 +2861,11 @@
       const filtered = evalRes.details.filter((d) => {
         if (!hasSavedAnswers) return true;
         if (filterMode === 'wrong') return !d.isCorrect;
+        if (filterMode === 'blank') {
+          return d.question.type === 'short'
+            ? typeof d.userVal !== 'string' || !d.userVal.trim()
+            : typeof d.userVal !== 'number';
+        }
         if (filterMode === 'correct') return d.isCorrect;
         if (filterMode === 'flagged') return Boolean(ctx.savedFlagged && ctx.savedFlagged[d.question.id]);
         return true;
@@ -2913,12 +2977,8 @@
     emitCA4Event('ca4:result-rendered', { exam, evalRes, essayText, essayWordCount, isMcqOnly });
   }
 
-  function openHistoryFullReview(historyIndex) {
-    const hist = getHistory()[historyIndex];
-    if (!hist) return;
-    if (typeof window.getCA4ExamById !== 'function') return;
-
-    let exam = null;
+  function resolveExamFromHistoryRecord(hist) {
+    if (!hist) return null;
     if (hist.isDynamicSlot && hist.attemptSeed && typeof window.generateRandomCA4Exam === 'function') {
       const rebuilt = window.generateRandomCA4Exam(hist.examId, {
         seed: hist.attemptSeed,
@@ -2926,10 +2986,13 @@
         ignoreUnseen: true
       });
       if (rebuilt) {
-        exam = hist.mcqOnly ? Object.assign({}, rebuilt, { code: `${rebuilt.code} #${rebuilt.attemptCode} (Chỉ TN)`, mcqOnly: true }) : rebuilt;
+        return hist.mcqOnly
+          ? Object.assign({}, rebuilt, { code: `${rebuilt.code} #${rebuilt.attemptCode} (Chỉ TN)`, mcqOnly: true })
+          : rebuilt;
       }
-    } else if (hist.isQuickExam && Array.isArray(hist.customQuestions)) {
-      exam = {
+    }
+    if (hist.isQuickExam && Array.isArray(hist.customQuestions)) {
+      return {
         id: hist.examId,
         code: hist.examCode,
         title: hist.examCode + ' — ' + (hist.essayTitle || 'Đề thi nhanh'),
@@ -2939,20 +3002,32 @@
         essay: null,
         questions: hist.customQuestions
       };
-    } else {
-      exam = window.getCA4ExamById(hist.examId || 1);
-      if ((!exam || (String(hist.examId || '').startsWith('custom-') && exam.id !== hist.examId)) && Array.isArray(hist.customQuestions)) {
-        exam = {
-          id: hist.examId,
-          code: hist.examCode,
-          title: hist.examCode + ' — ' + (hist.essayTitle || 'Đề tùy chỉnh'),
-          mcqOnly: Boolean(hist.mcqOnly),
-          mcqMaxScore: 70,
-          essay: hist.customEssay || null,
-          questions: hist.customQuestions
-        };
+    }
+    if (typeof window.getCA4ExamById === 'function') {
+      const exam = window.getCA4ExamById(hist.examId || 1);
+      if (exam && !(String(hist.examId || '').startsWith('custom-') && exam.id !== hist.examId)) {
+        return exam;
       }
     }
+    if (Array.isArray(hist.customQuestions)) {
+      return {
+        id: hist.examId,
+        code: hist.examCode,
+        title: hist.examCode + ' — ' + (hist.essayTitle || 'Đề tùy chỉnh'),
+        mcqOnly: Boolean(hist.mcqOnly),
+        mcqMaxScore: 70,
+        essay: hist.customEssay || null,
+        questions: hist.customQuestions
+      };
+    }
+    return null;
+  }
+
+  function openHistoryFullReview(historyIndex) {
+    const hist = getHistory()[historyIndex];
+    if (!hist) return;
+    if (typeof window.getCA4ExamById !== 'function' && typeof window.generateRandomCA4Exam !== 'function') return;
+    const exam = resolveExamFromHistoryRecord(hist);
     if (!exam) return;
 
     const hasSavedAnswers = Boolean(hist.answers && typeof hist.answers === 'object');
@@ -2982,7 +3057,8 @@
       savedMcqTotal: !hasSavedAnswers && typeof hist.mcqTotal === 'number' ? hist.mcqTotal : undefined,
       savedMcqScore: !hasSavedAnswers && typeof hist.mcqScore === 'number' ? hist.mcqScore : undefined,
       savedByType: !hasSavedAnswers && hist.byType ? hist.byType : undefined,
-      savedByLevel: !hasSavedAnswers && hist.byLevel ? hist.byLevel : undefined
+      savedByLevel: !hasSavedAnswers && hist.byLevel ? hist.byLevel : undefined,
+      savedByTopic: !hasSavedAnswers && hist.byTopic ? hist.byTopic : undefined
     });
     switchView('exam-result');
   }
@@ -4625,6 +4701,8 @@
       scheduleSaveDraft: scheduleSaveDraft,
       renderMcqPhase: renderMcqPhase,
       evaluateExamMcq: evaluateExamMcq,
+      resolveExamFromHistoryRecord: resolveExamFromHistoryRecord,
+      getRecentUnseenSets: getRecentUnseenSets,
       renderExamDirectory: renderExamDirectory,
       renderEssayBankView: renderEssayBankView,
       renderTopicCards: renderTopicCards,

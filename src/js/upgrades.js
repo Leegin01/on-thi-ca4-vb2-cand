@@ -963,11 +963,15 @@
       if (ts > entry.lastMissedAt) entry.lastMissedAt = ts;
     };
 
-    // 1. Scan all submitted exam history
+    // 1. Scan all submitted exam history (rebuild dynamic random slots accurately!)
     history.forEach((h) => {
       if (!h || !h.answers || typeof h.answers !== 'object') return;
       let exam = null;
-      if (h.isQuickExam && Array.isArray(h.customQuestions)) {
+      if (typeof B().resolveExamFromHistoryRecord === 'function') {
+        exam = B().resolveExamFromHistoryRecord(h);
+      } else if (h.isDynamicSlot && h.attemptSeed && typeof window.generateRandomCA4Exam === 'function') {
+        exam = window.generateRandomCA4Exam(h.examId, { seed: h.attemptSeed, essayIdx: h.essayIdx, ignoreUnseen: true });
+      } else if (Array.isArray(h.customQuestions)) {
         exam = { questions: h.customQuestions };
       } else if (typeof window.getCA4ExamById === 'function') {
         exam = window.getCA4ExamById(h.examId || 1);
@@ -3246,8 +3250,15 @@
     const hist = B().getHistory() || [];
     hist.forEach((h) => {
       let qs = Array.isArray(h.customQuestions) ? h.customQuestions : null;
-      if (!qs && h.examId && typeof window.getCA4ExamById === 'function') {
-        const ex = window.getCA4ExamById(h.examId);
+      if (!qs) {
+        let ex = null;
+        if (typeof B().resolveExamFromHistoryRecord === 'function') {
+          ex = B().resolveExamFromHistoryRecord(h);
+        } else if (h.isDynamicSlot && h.attemptSeed && typeof window.generateRandomCA4Exam === 'function') {
+          ex = window.generateRandomCA4Exam(h.examId, { seed: h.attemptSeed, essayIdx: h.essayIdx, ignoreUnseen: true });
+        } else if (h.examId && typeof window.getCA4ExamById === 'function') {
+          ex = window.getCA4ExamById(h.examId);
+        }
         if (ex && Array.isArray(ex.questions)) qs = ex.questions;
       }
       if (!qs) return;
@@ -3310,7 +3321,8 @@
         const djPool = (window.CA4_OFFICIAL_REF_2026 ? ['exam-ref-2026'] : []).concat(djList.map((d) => d.id));
         targetId = djPool.length ? djPool[Math.floor(Math.random() * djPool.length)] : 'exam-ref-2026';
         if (typeof window.generateRandomCA4Exam === 'function') {
-          const dyn = window.generateRandomCA4Exam(targetId);
+          const unseenOpts = typeof B().getRecentUnseenSets === 'function' ? B().getRecentUnseenSets() : undefined;
+          const dyn = window.generateRandomCA4Exam(targetId, unseenOpts);
           if (dyn) {
             return Object.assign({}, dyn, {
               code: `${dyn.code} #${dyn.attemptCode} (Chỉ TN)`,
@@ -4515,6 +4527,7 @@
     });
 
     document.addEventListener('ca4:data-synced', () => {
+      mistakeStatsCache = null;
       invalidateUpgradeStorageCache();
       renderDailyGoalStrip();
       updateMistakeBadges();
