@@ -1108,7 +1108,7 @@
                   <strong>Giải thích:</strong> ${esc(q.explanation)}
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-outline btn-sm" data-speak-qkey="${esc(it.qKey)}">🔊 Đọc câu &amp; đáp án</button>
+                  <button type="button" class="btn btn-outline btn-sm" data-speak-qkey="${esc(it.qKey)}">Đọc câu &amp; đáp án</button>
                   ${
                     it.isResolved
                       ? `<button class="btn btn-outline btn-sm" data-unresolve-mistake="${esc(it.qKey)}">Đưa lại vào danh sách cần ôn</button>`
@@ -1292,7 +1292,7 @@
           <div class="question-meta-row">
             <span class="q-number">${esc(q.topic || 'CA4')} • ${esc(q.level || '')}</span>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <button type="button" id="btn-md-speak" class="btn btn-outline btn-sm">🔊 ${md.passedCurrent ? 'Đọc câu &amp; đáp án' : 'Đọc câu hỏi'}</button>
+              <button type="button" id="btn-md-speak" class="btn btn-outline btn-sm">${md.passedCurrent ? 'Đọc câu &amp; đáp án' : 'Đọc câu hỏi'}</button>
               ${q.is2025Update ? '<span class="badge badge-gold">2025–2026</span>' : ''}
             </div>
           </div>
@@ -1638,17 +1638,17 @@
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--ui-text-muted);">
                   <div>${anchors.length ? 'Từ khóa neo: ' + anchors.map((a) => `<span class="memory-tag">${esc(a)}</span>`).join(' ') : 'Nhấn để xem đáp án &amp; giải thích pháp lý'}</div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                    <button type="button" id="btn-fc-hint" class="btn btn-outline btn-sm">${upState.fcShowHint ? '🙈 Ẩn gợi ý' : '💡 Gợi ý'}</button>
+                    <button type="button" id="btn-fc-hint" class="btn btn-outline btn-sm">${upState.fcShowHint ? 'Ẩn gợi ý' : 'Gợi ý'}</button>
                     ${
                       q.type !== 'short'
-                        ? `<button type="button" id="btn-fc-toggle-opts" class="btn btn-outline btn-sm">${upState.fcShowOptions ? '🙈 Ẩn A/B/C/D' : '👁 4 phương án'}</button>`
+                        ? `<button type="button" id="btn-fc-toggle-opts" class="btn btn-outline btn-sm">${upState.fcShowOptions ? 'Ẩn A/B/C/D' : '4 phương án'}</button>`
                         : ''
                     }
                   </div>
                 </div>
                 ${
                   upState.fcShowHint
-                    ? `<div class="fc-hint-pill">💡 <strong>Gợi ý nhớ nhanh:</strong> ${esc(buildFcHintText(q, coreAns, anchors))}</div>`
+                    ? `<div class="fc-hint-pill"><strong>Gợi ý nhớ nhanh:</strong> ${esc(buildFcHintText(q, coreAns, anchors))}</div>`
                     : ''
                 }
               </div>
@@ -1671,9 +1671,9 @@
           <div class="flashcard-controls">
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button id="btn-fc-prev" class="btn btn-outline btn-sm">← Trước</button>
-              <button id="btn-fc-flip" class="btn btn-outline btn-sm">🔄 Lật thẻ</button>
-              <button id="btn-fc-speak" class="btn btn-outline btn-sm" title="Đọc câu hỏi &amp; đáp án bằng giọng nói">🔊 Đọc</button>
-              <button id="btn-fc-autoplay" class="btn ${upState.fcAutoPlay ? 'btn-danger' : 'btn-outline'} btn-sm" title="Tự động đọc câu hỏi → chờ 2.2s tự nhẩm → lật thẻ đọc đáp án → chuyển thẻ tiếp">${upState.fcAutoPlay ? '⏹ Dừng tự học' : '🎧 Tự học'}</button>
+              <button id="btn-fc-flip" class="btn btn-outline btn-sm">Lật thẻ</button>
+              <button id="btn-fc-speak" class="btn btn-outline btn-sm" title="Đọc câu hỏi &amp; đáp án bằng giọng nói">Đọc</button>
+              <button id="btn-fc-autoplay" class="btn ${upState.fcAutoPlay ? 'btn-danger' : 'btn-outline'} btn-sm" title="Tự động đọc câu hỏi → chờ 2.2s tự nhẩm → lật thẻ đọc đáp án → chuyển thẻ tiếp">${upState.fcAutoPlay ? 'Dừng tự học' : 'Tự học'}</button>
               <button id="btn-fc-next" class="btn btn-outline btn-sm">Sau →</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1839,7 +1839,7 @@
                     ${q.is2025Update ? '<span class="badge badge-gold">Cập nhật 2025–2026</span>' : ''}
                   </div>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="btn btn-outline btn-sm" data-speak-qkey="${esc(q._qKey)}">🔊 Đọc câu &amp; đáp án</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-speak-qkey="${esc(q._qKey)}">Đọc câu &amp; đáp án</button>
                     <button class="btn btn-outline btn-sm" data-star-q="${esc(q._qKey)}">
                       ${isStarredQuestion(q._qKey) ? '★ Đã lưu Flashcard' : '☆ Lưu Flashcard'}
                     </button>
@@ -1905,7 +1905,7 @@
             </label>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="btn-search-reset-filters" class="btn btn-outline btn-sm">↺ Xóa bộ lọc</button>
-              <button type="button" id="btn-search-print" class="btn btn-outline btn-sm no-print">🖨 In phiếu ôn</button>
+              <button type="button" id="btn-search-print" class="btn btn-outline btn-sm no-print">In phiếu ôn</button>
               <button type="button" id="btn-search-launch-quiz" class="btn btn-secondary btn-sm">Luyện nhanh kết quả (≤30 câu)</button>
               <span id="hub-search-meta" class="exam-filter-meta"></span>
             </div>
@@ -2194,8 +2194,8 @@
 
       <div class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
-          <h3 style="margin:0;">🧭 Đề xuất lộ trình ôn tập ưu tiên</h3>
-          <button type="button" class="btn btn-outline btn-sm no-print" id="btn-ana-print">🖨 In báo cáo phân tích</button>
+          <h3 style="margin:0;">Đề xuất lộ trình ôn tập ưu tiên</h3>
+          <button type="button" class="btn btn-outline btn-sm no-print" id="btn-ana-print">In báo cáo phân tích</button>
         </div>
         <p style="margin:0 0 10px;font-size:13px;color:var(--ui-text-secondary);">
           <strong>Điểm TN cao nhất:</strong> ${history.length ? bestMcqScore.toFixed(2) + '/70' : '—'} •
@@ -2277,7 +2277,8 @@
     return txt ? txt.split(/[.;]/)[0].slice(0, 110) + '…' : 'Hãy nhớ lại khái niệm cốt lõi trước khi lật thẻ.';
   }
 
-  function renderCheatSheetTab(stage) {
+  function updateCheatSheetDom(stage) {
+    if (!stage) return;
     const esc = B().escapeHtml;
     const masteredMap = getCheatMasteredMap();
     const totalAll = FAST_MEMORY_ITEMS.length;
@@ -2300,7 +2301,39 @@
       unlearned: totalAll - masteredTotal
     };
 
-    const cardsHtml = filtered.length
+    const summaryEl = $('cs-summary-line');
+    if (summaryEl) {
+      summaryEl.innerHTML = `Tổng hợp cô đọng <strong>${totalAll} kiến thức vàng</strong> hay ra nhất trong đề CA4 • Đã thuộc: <strong>${masteredTotal}/${totalAll}</strong> (${pct}%).`;
+    }
+
+    const blindBtn = $('btn-cs-blind-toggle');
+    if (blindBtn) {
+      blindBtn.textContent = upState.csBlind ? 'Hiện lại tất cả đáp án' : 'Che đáp án (Tự nhẩm)';
+      blindBtn.classList.toggle('btn-primary', Boolean(upState.csBlind));
+      blindBtn.classList.toggle('btn-outline', !upState.csBlind);
+    }
+
+    const catLabels = {
+      all: `Tất cả (${catCounts.all})`,
+      numbers: `Mốc số (${catCounts.numbers})`,
+      compare: `So sánh dễ nhầm (${catCounts.compare})`,
+      mnemonics: `Thần chú (${catCounts.mnemonics})`,
+      unlearned: `Chưa thuộc (${catCounts.unlearned})`
+    };
+    stage.querySelectorAll('[data-cs-cat]').forEach((btn) => {
+      const cat = btn.dataset.csCat || 'all';
+      btn.classList.toggle('active', upState.csCat === cat);
+      if (catLabels[cat]) btn.textContent = catLabels[cat];
+    });
+
+    const progWrap = $('cs-progress-wrap');
+    if (progWrap) progWrap.title = `Tiến độ thuộc lòng (${pct}%)`;
+    const progFill = $('cs-progress-fill');
+    if (progFill) progFill.style.width = `${pct}%`;
+
+    const gridEl = $('cs-grid');
+    if (!gridEl) return;
+    gridEl.innerHTML = filtered.length
       ? filtered
           .map((it) => {
             const isMastered = Boolean(masteredMap[it.id]);
@@ -2314,61 +2347,85 @@
                 <h3 class="cs-q">${esc(it.q)}</h3>
                 <div class="cs-answer-wrap ${isMasked ? 'is-blind' : ''}" data-cs-reveal="${esc(it.id)}" role="button" tabindex="0" title="${isMasked ? 'Chạm để mở đáp án' : ''}">
                   <div class="cs-a">${esc(it.a)}</div>
-                  <div class="cs-tip">💡 ${esc(it.tip)}</div>
-                  ${isMasked ? '<span class="cs-blind-overlay">👁 Chạm để kiểm tra trí nhớ</span>' : ''}
+                  <div class="cs-tip"><strong>Ghi nhớ:</strong> ${esc(it.tip)}</div>
+                  ${isMasked ? '<span class="cs-blind-overlay">Chạm để kiểm tra trí nhớ</span>' : ''}
                 </div>
               </article>
             `;
           })
           .join('')
-      : `<div class="panel" style="grid-column:1/-1;text-align:center;">Không có mẹo nhớ nào khớp bộ lọc.</div>`;
+      : `<div class="panel" style="grid-column:1/-1;text-align:center;">
+          <p style="margin:0 0 10px;">Không có mẹo nhớ nào khớp bộ lọc.</p>
+          <button type="button" class="btn btn-outline btn-sm" data-cs-reset-filter="1">Xóa bộ lọc</button>
+        </div>`;
+  }
 
-    stage.innerHTML = `
-      <div class="panel" style="margin-bottom:16px;">
-        <div class="section-heading" style="margin-bottom:12px;">
-          <div>
-            <h2 style="margin:0 0 4px;">Bảng Mẹo Nhớ Nhanh &amp; Tự Kiểm Tra (Active Recall)</h2>
-            <p style="margin:0;">Tổng hợp cô đọng <strong>${totalAll} kiến thức vàng</strong> hay ra nhất trong đề CA4 • Đã thuộc: <strong>${masteredTotal}/${totalAll}</strong> (${pct}%).</p>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" id="btn-cs-blind-toggle" class="btn ${upState.csBlind ? 'btn-primary' : 'btn-outline'} btn-sm">${upState.csBlind ? '👁 Hiện lại tất cả đáp án' : '🙈 Che đáp án (Tự nhẩm)'}</button>
-            <button type="button" id="btn-cs-quick-drill" class="btn btn-secondary btn-sm">Test nhanh 10 câu mốc số</button>
-          </div>
-        </div>
-        <div class="cs-toolbar">
-          <input type="search" id="cs-search-input" class="exam-search-input" value="${esc(upState.csQuery)}" placeholder="Tìm nhanh: tuổi, 34 tỉnh, 45 ngày, lỗi, đại xá, NQ 66..." />
-          <div class="mcq-filter-tabs" style="margin:0;">
-            <button class="filter-tab ${upState.csCat === 'all' ? 'active' : ''}" data-cs-cat="all">Tất cả (${catCounts.all})</button>
-            <button class="filter-tab ${upState.csCat === 'numbers' ? 'active' : ''}" data-cs-cat="numbers">🔢 Mốc số (${catCounts.numbers})</button>
-            <button class="filter-tab ${upState.csCat === 'compare' ? 'active' : ''}" data-cs-cat="compare">⚖ So sánh dễ nhầm (${catCounts.compare})</button>
-            <button class="filter-tab ${upState.csCat === 'mnemonics' ? 'active' : ''}" data-cs-cat="mnemonics">🧠 Thần chú (${catCounts.mnemonics})</button>
-            <button class="filter-tab ${upState.csCat === 'unlearned' ? 'active' : ''}" data-cs-cat="unlearned">Chưa thuộc (${catCounts.unlearned})</button>
-          </div>
-        </div>
-        <div class="fc-progress-wrap" style="margin-top:10px;" title="Tiến độ thuộc lòng (${pct}%)">
-          <div class="fc-progress-fill" style="width:${pct}%;"></div>
-        </div>
-      </div>
-      <div class="cs-grid">${cardsHtml}</div>
-    `;
-
-    const sInp = $('cs-search-input');
-    if (sInp) {
-      let csTimer = null;
-      sInp.addEventListener('input', () => {
-        clearTimeout(csTimer);
-        csTimer = setTimeout(() => {
-          upState.csQuery = sInp.value;
-          const pos = sInp.selectionStart || sInp.value.length;
-          renderCheatSheetTab(stage);
-          const nextInp = $('cs-search-input');
-          if (nextInp) {
-            nextInp.focus();
-            try { nextInp.setSelectionRange(pos, pos); } catch (e) {}
-          }
-        }, 120);
-      });
+  function toggleCheatSheetRevealEl(el) {
+    if (!el || !upState.csBlind) return;
+    const id = el.dataset.csReveal;
+    upState.csRevealed[id] = !upState.csRevealed[id];
+    const isMasked = !upState.csRevealed[id];
+    el.classList.toggle('is-blind', isMasked);
+    el.title = isMasked ? 'Chạm để mở đáp án' : '';
+    const existing = el.querySelector('.cs-blind-overlay');
+    if (isMasked && !existing) {
+      const span = document.createElement('span');
+      span.className = 'cs-blind-overlay';
+      span.textContent = 'Chạm để kiểm tra trí nhớ';
+      el.appendChild(span);
+    } else if (!isMasked && existing) {
+      existing.remove();
     }
+  }
+
+  function renderCheatSheetTab(stage) {
+    if (!stage) return;
+    const esc = B().escapeHtml;
+    const hasShell = Boolean($('cs-search-input') && $('cs-grid'));
+    if (!hasShell) {
+      stage.innerHTML = `
+        <div class="panel" style="margin-bottom:16px;">
+          <div class="section-heading" style="margin-bottom:12px;">
+            <div>
+              <h2 style="margin:0 0 4px;">Bảng Mẹo Nhớ Nhanh &amp; Tự Kiểm Tra (Active Recall)</h2>
+              <p id="cs-summary-line" style="margin:0;"></p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="btn-cs-blind-toggle" class="btn btn-outline btn-sm"></button>
+              <button type="button" id="btn-cs-quick-drill" class="btn btn-secondary btn-sm">Test nhanh 10 câu mốc số</button>
+            </div>
+          </div>
+          <div class="cs-toolbar">
+            <input type="search" id="cs-search-input" class="exam-search-input" value="${esc(upState.csQuery)}" placeholder="Tìm nhanh: tuổi, 34 tỉnh, 45 ngày, lỗi, đại xá, NQ 66..." autocomplete="off" />
+            <div class="mcq-filter-tabs" style="margin:0;">
+              <button type="button" class="filter-tab" data-cs-cat="all"></button>
+              <button type="button" class="filter-tab" data-cs-cat="numbers"></button>
+              <button type="button" class="filter-tab" data-cs-cat="compare"></button>
+              <button type="button" class="filter-tab" data-cs-cat="mnemonics"></button>
+              <button type="button" class="filter-tab" data-cs-cat="unlearned"></button>
+            </div>
+          </div>
+          <div id="cs-progress-wrap" class="fc-progress-wrap" style="margin-top:10px;">
+            <div id="cs-progress-fill" class="fc-progress-fill" style="width:0%;"></div>
+          </div>
+        </div>
+        <div id="cs-grid" class="cs-grid"></div>
+      `;
+
+      const sInp = $('cs-search-input');
+      if (sInp) {
+        let csTimer = null;
+        sInp.addEventListener('input', () => {
+          upState.csQuery = sInp.value;
+          clearTimeout(csTimer);
+          csTimer = setTimeout(() => {
+            updateCheatSheetDom(stage);
+          }, 90);
+        });
+      }
+    }
+
+    updateCheatSheetDom(stage);
   }
 
   let fcAutoPlayTimer = null;
@@ -2380,7 +2437,7 @@
     }
     const btn = $('btn-fc-autoplay');
     if (btn) {
-      btn.textContent = '🎧 Tự học';
+      btn.textContent = 'Tự học';
       btn.classList.remove('btn-danger');
       btn.classList.add('btn-outline');
     }
@@ -2404,7 +2461,7 @@
     if (cardEl) cardEl.classList.remove('is-flipped');
 
     // Step 1: speak Question
-    startVietnameseSpeech(buildQuestionSpeechText(q, 'question'), 'Đang tự học — Câu hỏi ' + (upState.fcIdx + 1));
+    speakVietnameseText(buildQuestionSpeechText(q, 'question'), 'Đang tự học — Câu hỏi ' + (upState.fcIdx + 1));
     const waitForSpeechDone = (cb) => {
       const poll = () => {
         if (!upState.fcAutoPlay) return;
@@ -2422,7 +2479,7 @@
       upState.fcFlipped = true;
       const el = $('fc-card-el');
       if (el) el.classList.add('is-flipped');
-      startVietnameseSpeech(buildQuestionSpeechText(q, 'answer'), 'Đáp án — Thẻ ' + (upState.fcIdx + 1));
+      speakVietnameseText(buildQuestionSpeechText(q, 'answer'), 'Đáp án — Thẻ ' + (upState.fcIdx + 1));
       const waitAns = () => {
         if (!upState.fcAutoPlay) return;
         if (!ttsState.active) {
@@ -2564,7 +2621,7 @@
           <span class="ana-chip ${res.hasBody ? 'is-ok' : 'is-miss'}">${res.hasBody ? '✓' : '○'} Thân bài</span>
           <span class="ana-chip ${res.hasConclusion ? 'is-ok' : 'is-miss'}">${res.hasConclusion ? '✓' : '○'} Kết bài</span>
           <span class="ana-chip ${res.paras >= 3 ? 'is-ok' : 'is-warn'}">${res.paras} đoạn văn</span>
-          ${res.repeated.length ? `<span class="ana-chip is-warn">⚠ Lặp từ: ${esc(res.repeated.join(', '))}</span>` : ''}
+          ${res.repeated.length ? `<span class="ana-chip is-warn">Lặp từ: ${esc(res.repeated.join(', '))}</span>` : ''}
         </div>
         <span class="badge badge-gold" title="Điểm gợi ý tự động dựa trên dung lượng, bố cục và từ khóa chuyên ngành">
           Gợi ý sơ bộ: ~${res.estTotal.toFixed(1)}/30đ
@@ -2739,7 +2796,7 @@
               </div>
               <div style="display:flex;gap:6px;">
                 ${!locked ? `<button type="button" class="btn btn-primary btn-sm" data-insert-citation="${i}">+ Chèn vào bài</button>` : ''}
-                <button type="button" class="btn btn-outline btn-sm" data-copy-citation="${i}">📋 Chép</button>
+                <button type="button" class="btn btn-outline btn-sm" data-copy-citation="${i}">Chép</button>
               </div>
             </div>
             <p style="margin:0;font-size:13.5px;line-height:1.6;">${esc(c.text)}</p>
@@ -2748,7 +2805,7 @@
         ).join('')}
       </div>
     `;
-    B().showModal('📚 Kho dẫn chứng & Mốc pháp luật 2025–2026 (Tự luận CA4)', html, [{ label: 'Đóng', className: 'btn btn-outline' }], true);
+    B().showModal('Kho dẫn chứng & Mốc pháp luật 2025–2026 (Tự luận CA4)', html, [{ label: 'Đóng', className: 'btn btn-outline' }], true);
 
     const mb = $('modal-body');
     if (mb) {
@@ -2765,8 +2822,11 @@
       mb.querySelectorAll('[data-copy-citation]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const item = CAND_CITATIONS[parseInt(btn.dataset.copyCitation, 10)];
-          if (item && navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(item.text).then(() => B().showToast('Đã sao chép dẫn chứng!')).catch(() => {});
+          if (!item) return;
+          if (B().copyTextSafe) {
+            B().copyTextSafe(item.text, 'Đã sao chép dẫn chứng.');
+          } else if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(item.text).then(() => B().showToast('Đã sao chép dẫn chứng.')).catch(() => {});
           }
         });
       });
@@ -3201,7 +3261,7 @@
     ttsState.active = true;
     ttsState.paused = false;
     ttsState.queue = chunks.slice();
-    setTtsBarVisible(true, label || '🔊 Đang đọc bằng Giọng AI Tự nhiên...');
+    setTtsBarVisible(true, label || 'Đang đọc bằng Giọng AI Tự nhiên...');
 
     if (typeof Audio === 'undefined') {
       speakViaLocalSynthesis(ttsState.queue, myRun);
@@ -3915,7 +3975,7 @@
       if (e.target.closest('#btn-exam-speak-q')) {
         const active = B().state.activeExam;
         const q = active && active.questions && active.questions[B().state.currentQuestionIndex];
-        if (q) speakVietnameseText(buildQuestionSpeechText(q, 'question'), `🔊 Đang đọc Câu ${q.id}...`);
+        if (q) speakVietnameseText(buildQuestionSpeechText(q, 'question'), `Đang đọc Câu ${q.id}...`);
         return;
       }
 
@@ -3923,7 +3983,7 @@
         const es = B().state.activeExam && B().state.activeExam.essay;
         if (es) {
           const text = `Đề bài tự luận: ${es.title}. Ngữ liệu: ${es.stimulus || ''}. Yêu cầu: ${es.question || ''}`;
-          speakVietnameseText(text, '🔊 Đang đọc đề Tự luận...');
+          speakVietnameseText(text, 'Đang đọc đề Tự luận...');
         }
         return;
       }
@@ -3936,7 +3996,7 @@
         if (!q && window.CA4_OFFICIAL_REF_2026) {
           q = (window.CA4_OFFICIAL_REF_2026.questions || []).find((x) => x.id === qid);
         }
-        if (q) speakVietnameseText(buildQuestionSpeechText(q, 'full'), `🔊 Đang đọc Câu ${q.id} & đáp án...`);
+        if (q) speakVietnameseText(buildQuestionSpeechText(q, 'full'), `Đang đọc Câu ${q.id} & đáp án...`);
         return;
       }
 
@@ -3946,14 +4006,14 @@
         const key = speakKeyBtn.dataset.speakQkey;
         const q = (questionByKeyCache && questionByKeyCache.get(key)) ||
           (getMistakeStats().all.find((m) => m.qKey === key) || {}).question;
-        if (q) speakVietnameseText(buildQuestionSpeechText(q, 'full'), '🔊 Đang đọc câu hỏi & đáp án...');
+        if (q) speakVietnameseText(buildQuestionSpeechText(q, 'full'), 'Đang đọc câu hỏi & đáp án...');
         return;
       }
 
       if (e.target.closest('#btn-md-speak') && upState.mistakeDrill) {
         const md = upState.mistakeDrill;
         const q = md.items[md.idx];
-        if (q) speakVietnameseText(buildQuestionSpeechText(q, md.passedCurrent ? 'full' : 'question'), '🔊 Đang đọc câu ôn sai...');
+        if (q) speakVietnameseText(buildQuestionSpeechText(q, md.passedCurrent ? 'full' : 'question'), 'Đang đọc câu ôn sai...');
         return;
       }
 
@@ -3964,7 +4024,7 @@
           const speech = upState.fcFlipped
             ? buildQuestionSpeechText(q, 'full')
             : buildQuestionSpeechText(q, 'question');
-          speakVietnameseText(speech, upState.fcFlipped ? '🔊 Đang đọc câu & đáp án...' : '🔊 Đang đọc câu hỏi...');
+          speakVietnameseText(speech, upState.fcFlipped ? 'Đang đọc câu & đáp án...' : 'Đang đọc câu hỏi...');
         }
         return;
       }
@@ -3975,7 +4035,7 @@
         if (q) {
           speakVietnameseText(
             buildQuestionSpeechText(q, tq.passedCurrent ? 'full' : 'question'),
-            tq.passedCurrent ? '🔊 Đang đọc câu & đáp án...' : '🔊 Đang đọc câu hỏi...'
+            tq.passedCurrent ? 'Đang đọc câu & đáp án...' : 'Đang đọc câu hỏi...'
           );
         }
         return;
@@ -4208,7 +4268,7 @@
         } else {
           upState.fcAutoPlay = true;
           renderSmartHub();
-          B().showToast('🎧 Bật chế độ Tự học: Đọc câu hỏi → 2.2s tự nhẩm → Lật đáp án → Chuyển thẻ!');
+          B().showToast('Bật chế độ Tự học: Đọc câu hỏi → 2.2s tự nhẩm → Lật đáp án → Chuyển thẻ.');
           runFcAutoPlayStep();
         }
         return;
@@ -4223,25 +4283,32 @@
         return;
       }
 
+      if (e.target.closest('[data-cs-reset-filter]')) {
+        upState.csCat = 'all';
+        upState.csQuery = '';
+        const inp = $('cs-search-input');
+        if (inp) inp.value = '';
+        updateCheatSheetDom($('smart-hub-stage'));
+        return;
+      }
+
       const csCatBtn = e.target.closest('[data-cs-cat]');
       if (csCatBtn) {
         upState.csCat = csCatBtn.dataset.csCat || 'all';
-        renderCheatSheetTab($('smart-hub-stage'));
+        updateCheatSheetDom($('smart-hub-stage'));
         return;
       }
 
       if (e.target.closest('#btn-cs-blind-toggle')) {
         upState.csBlind = !upState.csBlind;
         upState.csRevealed = {};
-        renderCheatSheetTab($('smart-hub-stage'));
+        updateCheatSheetDom($('smart-hub-stage'));
         return;
       }
 
       const csRevealEl = e.target.closest('[data-cs-reveal]');
       if (csRevealEl && upState.csBlind) {
-        const id = csRevealEl.dataset.csReveal;
-        upState.csRevealed[id] = !upState.csRevealed[id];
-        renderCheatSheetTab($('smart-hub-stage'));
+        toggleCheatSheetRevealEl(csRevealEl);
         return;
       }
 
@@ -4254,7 +4321,7 @@
         writeJsonStorage(STORAGE_CHEATSHEET_MASTERED_KEY, m);
         recordDailyActivity('flashcard', m[id] ? 1 : 0);
         B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'cheatsheet' });
-        renderCheatSheetTab($('smart-hub-stage'));
+        updateCheatSheetDom($('smart-hub-stage'));
         return;
       }
 
@@ -4502,7 +4569,7 @@
         es.question ? `Yêu cầu: ${es.question}.` : '',
         sampleBody ? `Bài văn mẫu tham khảo: ${sampleBody}` : ''
       ].filter(Boolean);
-      speakVietnameseText(parts.join(' '), '🔊 Đang đọc đề & bài mẫu tự luận...');
+      speakVietnameseText(parts.join(' '), 'Đang đọc đề & bài mẫu tự luận...');
     });
 
     document.addEventListener('ca4:view-changed', (e) => {
@@ -4830,7 +4897,7 @@
           const pct = Math.max(0, Math.min(100, Math.round((ans / Math.max(1, tot)) * 100)));
           examProgressFill.style.width = pct + '%';
           if (mobileGridBtnEl) {
-            mobileGridBtnEl.textContent = `📋 ${ans}/${tot}`;
+            mobileGridBtnEl.textContent = `Lưới ${ans}/${tot}`;
           }
         } else {
           examProgressFill.style.width = '0%';
@@ -5528,10 +5595,7 @@
     document.addEventListener('keydown', (ev) => {
       if ((ev.key === 'Enter' || ev.key === ' ') && upState.csBlind && ev.target && ev.target.closest && ev.target.closest('[data-cs-reveal]')) {
         ev.preventDefault();
-        const el = ev.target.closest('[data-cs-reveal]');
-        const id = el.dataset.csReveal;
-        upState.csRevealed[id] = !upState.csRevealed[id];
-        renderCheatSheetTab($('smart-hub-stage'));
+        toggleCheatSheetRevealEl(ev.target.closest('[data-cs-reveal]'));
         return;
       }
       if ((ev.metaKey || ev.ctrlKey) && String(ev.key).toLowerCase() === 'k') {

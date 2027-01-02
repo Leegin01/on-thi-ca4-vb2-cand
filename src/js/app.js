@@ -70,6 +70,40 @@
     return document.getElementById(id);
   }
 
+  function copyTextSafe(text, successMsg) {
+    const val = String(text || '');
+    const doneMsg = successMsg || 'Đã sao chép vào bộ nhớ tạm.';
+    const fallbackCopy = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = val;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        ta.style.left = '-9999px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, val.length);
+        const ok = document.execCommand && document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (ok) {
+          showToast(doneMsg);
+        } else {
+          showToast('Không thể sao chép tự động trên trình duyệt này.');
+        }
+      } catch {
+        showToast('Không thể truy cập Clipboard trên trình duyệt này.');
+      }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(val).then(() => showToast(doneMsg)).catch(fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+  }
+
   function showToast(msg) {
     const container = $('toast-container');
     if (!container) return;
@@ -2795,11 +2829,11 @@
       ${
         hasSavedAnswers
           ? `<div class="result-quick-bar no-print">
-              <button type="button" id="btn-copy-result" class="btn btn-outline btn-sm">📋 Sao chép kết quả</button>
+              <button type="button" id="btn-copy-result" class="btn btn-outline btn-sm">Sao chép kết quả</button>
               ${
                 evalRes.totalQuestions - evalRes.totalCorrect > 0
-                  ? `<button type="button" id="btn-retry-wrong-result" class="btn btn-primary btn-sm">🔁 Luyện lại ${evalRes.totalQuestions - evalRes.totalCorrect} câu sai</button>`
-                  : `<span class="badge badge-emerald">🏆 Xuất sắc: Đúng 100% câu hỏi!</span>`
+                  ? `<button type="button" id="btn-retry-wrong-result" class="btn btn-primary btn-sm">Luyện lại ${evalRes.totalQuestions - evalRes.totalCorrect} câu sai</button>`
+                  : `<span class="badge badge-emerald">Xuất sắc: Đúng 100% câu hỏi</span>`
               }
             </div>`
           : ''
@@ -2945,25 +2979,17 @@
     if (copyResBtn) {
       copyResBtn.addEventListener('click', () => {
         const lines = [
-          `📊 Kết quả ôn thi CA4 — ${exam.code}${exam.isDynamicSlot && exam.attemptCode ? ` (Phiên #${exam.attemptCode})` : ''}`,
-          `✅ Trắc nghiệm: ${displayCorrect}/${displayTotal} câu (${accPct}%) • ${Number(displayMcqScore).toFixed(2)}/70đ`
+          `Kết quả ôn thi CA4 — ${exam.code}${exam.isDynamicSlot && exam.attemptCode ? ` (Phiên #${exam.attemptCode})` : ''}`,
+          `Trắc nghiệm: ${displayCorrect}/${displayTotal} câu (${accPct}%) • ${Number(displayMcqScore).toFixed(2)}/70đ`
         ];
         if (!isMcqOnly) {
           const eScore = $('res-essay-score') ? $('res-essay-score').textContent : '0.00';
           const dxtScore = $('res-dxt-score') ? $('res-dxt-score').textContent : '0.00';
-          lines.push(`✍️ Tự luận: ${essayWordCount} từ (tự chấm ${eScore}/30đ)`);
-          lines.push(`🎯 Dự báo ĐXT: ${dxtScore}/30đ`);
+          lines.push(`Tự luận: ${essayWordCount} từ (tự chấm ${eScore}/30đ)`);
+          lines.push(`Dự báo ĐXT: ${dxtScore}/30đ`);
         }
-        lines.push(`🕒 Thời gian: ${submittedTimeStr}`);
-        const summary = lines.join('\n');
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard
-            .writeText(summary)
-            .then(() => showToast('Đã sao chép kết quả — sẵn sàng dán gửi Zalo/nhóm học!'))
-            .catch(() => showToast('Không thể truy cập Clipboard trên trình duyệt này.'));
-        } else {
-          showToast('Trình duyệt không hỗ trợ sao chép tự động.');
-        }
+        lines.push(`Thời gian: ${submittedTimeStr}`);
+        copyTextSafe(lines.join('\n'), 'Đã sao chép kết quả — sẵn sàng dán gửi Zalo/nhóm học.');
       });
     }
 
@@ -3402,7 +3428,10 @@
       `;
           })
           .join('')
-      : '<div class="panel" style="grid-column:1/-1;text-align:center;">Không tìm thấy đề Tự luận phù hợp từ khóa.</div>';
+      : `<div class="panel" style="grid-column:1/-1;text-align:center;">
+          <p style="margin:0 0 10px;">Không tìm thấy đề Tự luận phù hợp bộ lọc.</p>
+          <button type="button" class="btn btn-outline btn-sm" data-reset-essay-filter="1">Xóa bộ lọc</button>
+        </div>`;
 
     renderPaginationBar($('essay-bank-pagination'), state.essayBankPage, totalPages, 'data-essay-page');
   }
@@ -4158,12 +4187,7 @@
           .map((p) => p.textContent.replace(/^\[[^\]]+\]\s*/, '').trim())
           .filter(Boolean)
           .join('\n\n');
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard
-            .writeText(text)
-            .then(() => showToast('Đã sao chép bài văn mẫu đang xem.'))
-            .catch(() => showToast('Không thể truy cập Clipboard trên trình duyệt này.'));
-        }
+        copyTextSafe(text, 'Đã sao chép bài văn mẫu đang xem.');
         return;
       }
 
@@ -4351,6 +4375,19 @@
       if (essayTopicTab) {
         state.essayTopicFilter = essayTopicTab.dataset.essayTopic || 'all';
         state.essayBankPage = 1;
+        renderEssayBankView();
+        return;
+      }
+
+      if (e.target.closest('[data-reset-essay-filter]')) {
+        state.essayBankQuery = '';
+        state.essayTopicFilter = 'all';
+        state.essayStatusFilter = 'all';
+        state.essayBankPage = 1;
+        const sEl = $('essay-bank-search');
+        if (sEl) sEl.value = '';
+        const stEl = $('essay-status-filter');
+        if (stEl) stEl.value = 'all';
         renderEssayBankView();
         return;
       }
@@ -4997,6 +5034,7 @@
       normalizeShortAnswer: normalizeShortAnswer,
       escapeHtml: escapeHtml,
       formatTimer: formatTimer,
+      copyTextSafe: copyTextSafe,
       showToast: showToast,
       showModal: showModal,
       hideModal: hideModal,
