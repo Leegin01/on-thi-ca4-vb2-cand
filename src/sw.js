@@ -1,22 +1,22 @@
-const CACHE_NAME = 'ca4-vb2-cache-v20270102-11';
+const CACHE_NAME = 'ca4-vb2-cache-v20270102-12';
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './css/styles.css?v=20270102-11',
+  './css/styles.css?v=20270102-12',
   './data/ca4_bank.bundle.js',
-  './data/hlu_5chapters_extra.js?v=20270102-11',
-  './data/docs_2025_2026_extra.js?v=20270102-11',
-  './data/hlu_ch4_expand.js?v=20270102-11',
-  './data/docs_2025_expand.js?v=20270102-11',
-  './data/mod1_expand_520.js?v=20270102-11',
-  './data/count_short_expand.js?v=20270102-11',
-  './data/groups_expand_1000.js?v=20270102-11',
-  './data/essays_expand_800.js?v=20270102-11',
-  './data/exams.js?v=20270102-11',
-  './js/app.js?v=20270102-11',
-  './js/upgrades.js?v=20270102-11',
-  './js/auth-sync.js?v=20270102-11',
-  './js/google-sync.js?v=20270102-11',
+  './data/hlu_5chapters_extra.js?v=20270102-12',
+  './data/docs_2025_2026_extra.js?v=20270102-12',
+  './data/hlu_ch4_expand.js?v=20270102-12',
+  './data/docs_2025_expand.js?v=20270102-12',
+  './data/mod1_expand_520.js?v=20270102-12',
+  './data/count_short_expand.js?v=20270102-12',
+  './data/groups_expand_1000.js?v=20270102-12',
+  './data/essays_expand_800.js?v=20270102-12',
+  './data/exams.js?v=20270102-12',
+  './js/app.js?v=20270102-12',
+  './js/upgrades.js?v=20270102-12',
+  './js/auth-sync.js?v=20270102-12',
+  './js/google-sync.js?v=20270102-12',
   './manifest.webmanifest'
 ];
 
@@ -95,7 +95,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML navigation & unversioned JS/CSS: network-first with cached offline fallback
+  // HTML navigation & unversioned JS/CSS: fast 1.5s network-first with instant cached fallback
   if (
     req.mode === 'navigate' ||
     url.pathname.endsWith('/') ||
@@ -104,15 +104,41 @@ self.addEventListener('fetch', (event) => {
     url.pathname.includes('/css/')
   ) {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
+      new Promise((resolve) => {
+        let settled = false;
+        const fallbackFromCache = () =>
+          caches
+            .match(req)
+            .then((r) => r || (req.mode === 'navigate' ? caches.match('./index.html') : undefined));
+        const timeoutId = setTimeout(() => {
+          if (settled) return;
+          fallbackFromCache().then((cached) => {
+            if (cached && !settled) {
+              settled = true;
+              resolve(cached);
+            }
+          });
+        }, 1500);
+        fetch(req)
+          .then((res) => {
+            clearTimeout(timeoutId);
+            if (res && res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+            }
+            if (!settled) {
+              settled = true;
+              resolve(res);
+            }
+          })
+          .catch(() => {
+            clearTimeout(timeoutId);
+            if (!settled) {
+              settled = true;
+              resolve(fallbackFromCache());
+            }
+          });
+      })
     );
     return;
   }

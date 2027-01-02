@@ -9557,3 +9557,38 @@ html[data-theme="dark"] .spotlight-item.is-active .spot-ico {
 .spotlight-item {
   border-radius: 8px;
 }
+
+/* ==================== v20270102-12: ULTRA-LIGHT 60/120FPS MOBILE COMPOSITING ==================== */
+@media (max-width: 960px), (pointer: coarse) {
+  .metric-item,
+  .toast-item,
+  .tts-floating-bar,
+  .sw-update-banner,
+  .btn-back-to-top,
+  .mobile-bottom-nav,
+  .exam-topbar {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .mobile-bottom-nav {
+    background: rgba(8, 22, 42, 0.98) !important;
+  }
+
+  .exam-topbar {
+    background: rgba(12, 35, 64, 0.98) !important;
+  }
+
+  html[data-theme="dark"] .mobile-bottom-nav,
+  html[data-theme="dark"] .exam-topbar {
+    background: rgba(13, 17, 23, 0.98) !important;
+  }
+
+  .btn-back-to-top {
+    background: rgba(255, 255, 255, 0.96);
+  }
+
+  html[data-theme="dark"] .btn-back-to-top {
+    background: rgba(33, 38, 45, 0.96);
+  }
+}

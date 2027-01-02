@@ -95,11 +95,14 @@
     return copy;
   }
 
+  const _sampleSwapMap = new Map();
+
   function sampleWithRng(arr, k, rng) {
     const n = arr.length;
     const count = Math.min(k, n);
     if (count <= 0) return [];
-    const swapped = new Map();
+    const swapped = _sampleSwapMap;
+    swapped.clear();
     const out = new Array(count);
     for (let i = 0; i < count; i++) {
       const j = i + Math.floor(rng() * (n - i));
@@ -269,27 +272,52 @@
 
   const builtExamCache = new Map();
 
+  const _normStrCache = new Map();
+  const _nonAsciiRe = /[^\x00-\x7f]/;
+  const _accentMarksRe = /[\u0300-\u036f]/g;
+  const _nonAlnumRe = /[^a-z0-9]+/g;
+  const _optionsSortedKeyCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+
   function normPromptKey(s) {
-    return String(s || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/đ/g, 'd')
-      .replace(/Đ/g, 'D')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, ' ')
-      .trim();
+    if (!s) return '';
+    const str = typeof s === 'string' ? s : String(s);
+    const hit = _normStrCache.get(str);
+    if (hit !== undefined) return hit;
+    const base = _nonAsciiRe.test(str)
+      ? str.normalize('NFD').replace(_accentMarksRe, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+      : str;
+    const out = base.toLowerCase().replace(_nonAlnumRe, ' ').trim();
+    if (_normStrCache.size < 40000) _normStrCache.set(str, out);
+    return out;
   }
 
   function normQuestionFullKey(q) {
     if (!q) return '';
     const p = normPromptKey(q.prompt);
-    const tail =
-      q.type === 'short'
-        ? normPromptKey(q.displayAnswer || '')
-        : Array.isArray(q.options)
-        ? q.options.map((o) => normPromptKey(o)).sort().join('|')
-        : '';
+    let tail = '';
+    if (q.type === 'short') {
+      tail = normPromptKey(q.displayAnswer || '');
+    } else if (Array.isArray(q.options)) {
+      if (_optionsSortedKeyCache && _optionsSortedKeyCache.has(q.options)) {
+        tail = _optionsSortedKeyCache.get(q.options);
+      } else {
+        const len = q.options.length;
+        const normed = new Array(len);
+        for (let i = 0; i < len; i++) normed[i] = normPromptKey(q.options[i]);
+        normed.sort();
+        tail = normed.join('|');
+        if (_optionsSortedKeyCache) _optionsSortedKeyCache.set(q.options, tail);
+      }
+    }
     return p + '||' + tail;
+  }
+
+  function countRegexHits(rx, str) {
+    if (!str) return 0;
+    rx.lastIndex = 0;
+    let c = 0;
+    while (rx.exec(str) !== null) c++;
+    return c;
   }
 
   // ==================== 5 STRICTLY DISJOINT CORE MODULES (ZERO OVERLAP) ====================
@@ -354,18 +382,18 @@
   const unassigned = [];
   uniqueFlatAll.forEach((q) => {
     const pNorm = normPromptKey(q.prompt);
-    const fullNorm = normPromptKey(`${q.prompt || ''} ${q.explanation || ''}`);
+    const eNorm = q.explanation ? normPromptKey(q.explanation) : '';
+    const fullNorm = eNorm ? pNorm + ' ' + eNorm : pNorm;
     let bestId = null;
     let bestScore = 0;
-    DISJOINT_MODULE_DEFS.forEach((def) => {
-      const pMatches = pNorm.match(def.re);
-      const fMatches = fullNorm.match(def.re);
-      let score = (pMatches ? pMatches.length * 4 : 0) + (fMatches ? fMatches.length : 0);
+    for (let di = 0; di < DISJOINT_MODULE_DEFS.length; di++) {
+      const def = DISJOINT_MODULE_DEFS[di];
+      let score = countRegexHits(def.re, pNorm) * 4 + countRegexHits(def.re, fullNorm);
       if (q.hluChapter === 'hlu_ch1' && def.id === 'mod1') score += 60;
-      if (q.hluChapter === 'hlu_ch2' && def.id === 'mod2') score += 60;
-      if (q.hluChapter === 'hlu_ch3' && def.id === 'mod3') score += 60;
-      if (q.hluChapter === 'hlu_ch4' && def.id === 'mod4') score += 60;
-      if (q.hluChapter === 'hlu_ch5' && def.id === 'mod5') score += 60;
+      else if (q.hluChapter === 'hlu_ch2' && def.id === 'mod2') score += 60;
+      else if (q.hluChapter === 'hlu_ch3' && def.id === 'mod3') score += 60;
+      else if (q.hluChapter === 'hlu_ch4' && def.id === 'mod4') score += 60;
+      else if (q.hluChapter === 'hlu_ch5' && def.id === 'mod5') score += 60;
       if ((q.docTag === 'nq27' || q.docTag === 'dh14' || q.docTag === 'hp_nq66') && def.id === 'mod2') score += 50;
       if (q.docTag === 'vbqppl' && def.id === 'mod3') score += 50;
       if (
@@ -375,7 +403,7 @@
         bestScore = score;
         bestId = def.id;
       }
-    });
+    }
     if (bestId && bestScore > 0) {
       q._moduleId = bestId;
       disjointModulesMap[bestId].push(q);
@@ -464,7 +492,10 @@
 
   const topicLeftover = [];
   remTopicItems.forEach((q) => {
-    const hay = normPromptKey(`${q.prompt || ''} ${q.explanation || ''} ${q.passage || ''}`);
+    const pNorm = normPromptKey(q.prompt);
+    const eNorm = q.explanation ? normPromptKey(q.explanation) : '';
+    const fNorm = eNorm ? pNorm + ' ' + eNorm : pNorm;
+    const hay = q.passage ? fNorm + ' ' + normPromptKey(q.passage) : fNorm;
     // Keep hlu_ch4 items cleanly in mod4 (thực hiện/áp dụng PL) or mod5 (ý thức/văn hóa PL)
     if (q.hluChapter === 'hlu_ch4') {
       if (ch4ConsciousRe.test(hay)) topicBuckets.mod5.push(q);
@@ -475,18 +506,15 @@
       topicBuckets.docs_2025_2026.push(q);
       return;
     }
-    const pNorm = normPromptKey(q.prompt);
-    const fNorm = normPromptKey(`${q.prompt || ''} ${q.explanation || ''}`);
     let bestId = null;
     let bestScore = 0;
-    DISJOINT_MODULE_DEFS.forEach((def) => {
-      const pm = pNorm.match(def.re);
-      const fm = fNorm.match(def.re);
-      let score = (pm ? pm.length * 4 : 0) + (fm ? fm.length : 0);
+    for (let di = 0; di < DISJOINT_MODULE_DEFS.length; di++) {
+      const def = DISJOINT_MODULE_DEFS[di];
+      let score = countRegexHits(def.re, pNorm) * 4 + countRegexHits(def.re, fNorm);
       if (q.hluChapter === 'hlu_ch1' && def.id === 'mod1') score += 60;
-      if (q.hluChapter === 'hlu_ch2' && def.id === 'mod2') score += 60;
-      if (q.hluChapter === 'hlu_ch3' && def.id === 'mod3') score += 60;
-      if (q.hluChapter === 'hlu_ch5' && def.id === 'mod5') score += 60;
+      else if (q.hluChapter === 'hlu_ch2' && def.id === 'mod2') score += 60;
+      else if (q.hluChapter === 'hlu_ch3' && def.id === 'mod3') score += 60;
+      else if (q.hluChapter === 'hlu_ch5' && def.id === 'mod5') score += 60;
       if (
         score > bestScore ||
         (score === bestScore && score > 0 && topicBuckets[def.id].length < (bestId ? topicBuckets[bestId].length : Infinity))
@@ -494,7 +522,7 @@
         bestScore = score;
         bestId = def.id;
       }
-    });
+    }
     if (bestId && bestScore > 0) topicBuckets[bestId].push(q);
     else topicLeftover.push(q);
   });
