@@ -3193,7 +3193,7 @@
             <span class="time-hint">${escapeHtml(countLabel)}</span>
           </div>
           <h3>${escapeHtml(t.title)}</h3>
-          <p>${escapeHtml(t.desc)}</p>
+          ${t.desc ? `<p>${escapeHtml(t.desc)}</p>` : ''}
           ${masteryLine}
         </div>
         <div style="display:grid;gap:8px;">

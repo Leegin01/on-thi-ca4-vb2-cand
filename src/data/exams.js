@@ -902,7 +902,7 @@
       quickCount: 48,
       quickLabel: '⚡ Luyện 1 lượt 48 câu (Câu 1–48)',
       title: 'Dạng thức 1 (Câu 1 – 48): Trắc nghiệm 4 lựa chọn (A, B, C, D)',
-      desc: 'Gộp toàn bộ câu hỏi trắc nghiệm khách quan 4 lựa chọn từ tất cả chuyên đề & Đề 6/2026 BCA (Lý luận NN & PL, Hiến pháp 2013 sửa đổi, NQ 27, NQ 66, VBQPPL 2025, Đại hội XIV, Ý thức – Văn hóa PL). Mỗi lượt thi chuẩn gồm 48 câu.',
+      desc: '',
       items: formatSingleItems,
       count: formatSingleItems.length,
       highlight: false,
