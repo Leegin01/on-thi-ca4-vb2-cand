@@ -1176,7 +1176,7 @@
         let nextAttr = '';
         const unseenSlot = disjointIndexed.find((e) => !bestByExam[e.item.id]);
         if (topicMistakes >= 3) {
-          nextTitle = `🎯 Bạn có ${topicMistakes} câu chuyên đề cần ôn lại ngay`;
+          nextTitle = `Bạn có ${topicMistakes} câu chuyên đề cần ôn lại`;
           nextSub = 'Ôn sớm trong ngày giúp tăng khả năng ghi nhớ dài hạn & tránh lặp lỗi trong phòng thi.';
           nextBtn = 'Mở Kho ôn lỗi →';
           nextAttr = 'data-view="smart-hub"';
@@ -1198,7 +1198,7 @@
         } else {
           nextTitle = `🏆 Bạn đã chinh phục đủ 60 đề cố định (Độ phủ ${seenMcqPct}%)`;
           nextSub = 'Mỗi lần bấm vào thi lại sẽ tạo tổ hợp ngẫu nhiên hoàn toàn mới để duy trì phong độ.';
-          nextBtn = '🎲 Tạo đề ngẫu nhiên mới →';
+          nextBtn = 'Tạo đề ngẫu nhiên mới →';
           nextAttr = 'data-start-exam="exam-ref-2026"';
         }
         smartBar.classList.remove('hidden');
@@ -1241,7 +1241,7 @@
         (refExam && refDone ? 1 : 0) + disjointIndexed.filter((e) => Boolean(bestByExam[e.item.id])).length;
       const djTodoCount = totalDisjointWithRef - djDoneCount;
       statusTabsEl.innerHTML = `
-        <button class="filter-tab ${!archiveMode && (state.examStatusFilter === 'disjoint' || state.examStatusFilter === 'all') ? 'active' : ''}" data-exam-status="disjoint">🎲 Tất cả ${totalDisjointWithRef} đề cố định</button>
+        <button class="filter-tab ${!archiveMode && (state.examStatusFilter === 'disjoint' || state.examStatusFilter === 'all') ? 'active' : ''}" data-exam-status="disjoint">Tất cả ${totalDisjointWithRef} đề cố định</button>
         <button class="filter-tab ${state.examStatusFilter === 'todo' ? 'active' : ''}" data-exam-status="todo">Chưa thi (${djTodoCount})</button>
         <button class="filter-tab ${state.examStatusFilter === 'done' ? 'active' : ''}" data-exam-status="done">Đã hoàn thành (${djDoneCount})</button>
         <button class="filter-tab ${archiveMode ? 'active' : ''}" data-exam-status="archive">Lưu trữ ${indexed.length} mã tổng hợp</button>
@@ -1294,7 +1294,7 @@
             <div class="spotlight-exam-copy">
               <div class="exam-card-top" style="margin-bottom:8px;">
                 ${refBadge}
-                <span class="badge badge-gold">🎲 TẠO NGẪU NHIÊN MỖI LƯỢT THI</span>
+                <span class="badge badge-gold">TẠO NGẪU NHIÊN MỖI LƯỢT THI</span>
                 <span class="time-hint">150 phút (60p + 90p) • 100 điểm</span>
               </div>
               <h3 class="spotlight-exam-title">${escapeHtml(refExam.title)}</h3>
@@ -1304,10 +1304,10 @@
             </div>
             <div class="spotlight-exam-cta">
               <button type="button" class="btn btn-primary btn-lg full-width" data-start-exam="exam-ref-2026">
-                🎲 Vào thi (Tạo ngẫu nhiên) →
+                Vào thi (Tạo ngẫu nhiên) →
               </button>
               <button type="button" class="btn btn-outline full-width" data-start-original="exam-ref-2026">
-                🎯 Thi nguyên văn Đề gốc 6/2026
+                Thi nguyên văn Đề gốc 6/2026
               </button>
             </div>
           </article>
@@ -1339,7 +1339,7 @@
           const statusBadge = done
             ? `<span class="badge badge-emerald">Đã thi ${count} lần • Cao nhất ${done.mcqScore.toFixed(1)}/70đ</span>`
             : item.isDisjoint
-            ? `<span class="badge badge-gold">🎲 ${escapeHtml(item.code)} • MỚI MỖI LƯỢT</span>`
+            ? `<span class="badge badge-gold">${escapeHtml(item.code)} • MỚI MỖI LƯỢT</span>`
             : `<span class="badge badge-navy">${escapeHtml(item.code)}</span>`;
           const cardTitle = item.isDisjoint
             ? `Đề cố định ${escapeHtml(item.code)} (Số ${String(item.index + 1).padStart(2, '0')}/${totalDisjointWithRef})`
@@ -1362,12 +1362,12 @@
                 ${cardBody}
                 ${cardProgressHtml}
                 <div class="exam-meta-pills">
-                  <span class="meta-pill">${item.isDisjoint ? '🎲 Tự động đảo câu & đáp án' : 'P1: Tự luận 60p (≥500 từ)'}</span>
+                  <span class="meta-pill">${item.isDisjoint ? 'Đảo câu &amp; đáp án mỗi lượt' : 'P1: Tự luận 60p (≥500 từ)'}</span>
                   <span class="meta-pill">P2: Trắc nghiệm 90p (60 câu)</span>
                 </div>
               </div>
               <button type="button" class="btn btn-primary full-width" data-start-exam="${escapeHtml(item.id)}">
-                ${item.isDisjoint ? `🎲 Vào thi ${escapeHtml(item.code)} (Tạo mới) →` : `Vào phòng thi ${escapeHtml(item.code)} →`}
+                ${item.isDisjoint ? `Vào thi ${escapeHtml(item.code)} →` : `Vào phòng thi ${escapeHtml(item.code)} →`}
               </button>
             </article>
           `;
@@ -1396,10 +1396,10 @@
     if (rerollBtn) rerollBtn.classList.toggle('hidden', !state.pendingUseRandom || !isDynSlot);
     if (badge) {
       if (exam.isDynamicSlot && exam.attemptCode) {
-        badge.textContent = `🎲 Phiên #${exam.attemptCode}`;
+        badge.textContent = `Phiên #${exam.attemptCode}`;
         badge.classList.remove('hidden');
       } else if (exam.id === 'exam-ref-2026') {
-        badge.textContent = '🎯 Nguyên văn BCA 6/2026';
+        badge.textContent = 'Nguyên văn BCA 6/2026';
         badge.classList.remove('hidden');
       } else {
         badge.classList.add('hidden');
@@ -2469,7 +2469,7 @@
       : 0;
     const readinessBadgeHtml = hasBreakdown
       ? accPct >= 80
-        ? '<span class="badge badge-emerald">🎯 Sẵn sàng thi tốt</span>'
+        ? '<span class="badge badge-emerald">Sẵn sàng thi tốt</span>'
         : accPct >= 65
         ? '<span class="badge badge-gold">💪 Khá tốt — cần chốt câu sai</span>'
         : '<span class="badge badge-crimson">📌 Cần củng cố thêm</span>'
@@ -3824,7 +3824,7 @@
             const rubricBadge = h.essayRubric && typeof h.essayRubric.total === 'number'
               ? ` <span class="badge badge-gold">TL tự chấm: ${Number(h.essayRubric.total).toFixed(1)}/30đ</span>`
               : '';
-            const sessionTag = h.isDynamicSlot && h.attemptCode ? ` <span class="badge badge-navy" style="font-size:11px;">🎲 #${escapeHtml(h.attemptCode)}</span>` : '';
+            const sessionTag = h.isDynamicSlot && h.attemptCode ? ` <span class="badge badge-navy" style="font-size:11px;">#${escapeHtml(h.attemptCode)}</span>` : '';
             return `
               <div class="review-question-item is-correct">
                 <div class="question-meta-row">
@@ -3839,7 +3839,7 @@
                 <div class="history-card-actions">
                   <button class="btn btn-primary btn-sm" data-view-history-full="${origIdx}">Xem lại Trắc nghiệm &amp; Tự luận (Đầy đủ đáp án)</button>
                   <button class="btn btn-outline btn-sm" data-view-history-essay="${origIdx}">Mở nhanh Đáp án Tự luận</button>
-                  ${h.examId ? `<button class="btn btn-outline btn-sm" data-start-exam="${escapeHtml(h.examId)}">${h.isDynamicSlot ? '🎲 Thi lượt mới' : 'Thi lại mã đề này'}</button>` : ''}
+                  ${h.examId ? `<button class="btn btn-outline btn-sm" data-start-exam="${escapeHtml(h.examId)}">${h.isDynamicSlot ? 'Thi lượt mới' : 'Thi lại mã đề này'}</button>` : ''}
                   <button class="btn btn-outline-danger btn-sm" data-delete-history="${origIdx}" data-delete-history-key="${escapeHtml(getExamRecordKey(h))}">Xóa</button>
                 </div>
               </div>
