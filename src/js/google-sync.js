@@ -1188,9 +1188,6 @@
           </div>
           ${errBanner}
           ${buildSyncSummaryGridHtml()}
-          <div class="info-notice-box" style="margin:0;font-size:12.8px;">
-            <strong>Đồng bộ toàn bộ &amp; Siêu nhẹ:</strong> Tự động gộp lịch sử thi (kèm mã phiên ngẫu nhiên), bài Tự luận, tiến độ 3 dạng thức, Flashcard, <strong>Mẹo nhớ thần tốc</strong>, sổ nháp phòng thi, độ phủ kho đề và cài đặt Sáng/Tối/Âm thanh/Tốc độ đọc — lưu đúng 1 file ẩn <code>${SYNC_FILE_NAME}</code> trên Google Drive riêng của bạn.
-          </div>
           ${
             !serverCid
               ? `<details class="gdrive-setup-details">
