@@ -9513,3 +9513,47 @@ html[data-theme="dark"] .review-search-input {
     scroll-behavior: auto !important;
   }
 }
+
+/* ==================== v20270102-11: CALM MONOCHROME SPOTLIGHT BADGES ==================== */
+.spot-ico {
+  width: 30px;
+  height: 26px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #0c2340;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.spotlight-item.is-active .spot-ico {
+  background: #0c2340;
+  border-color: #0c2340;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .spot-ico {
+  background: #21262d;
+  border-color: #30363d;
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .spotlight-item.is-active .spot-ico {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.spotlight-inp {
+  border-radius: 8px;
+}
+
+.spotlight-item {
+  border-radius: 8px;
+}

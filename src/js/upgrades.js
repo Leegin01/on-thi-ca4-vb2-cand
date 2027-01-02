@@ -1706,10 +1706,10 @@
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;">
           <div class="mcq-filter-tabs" style="margin:0;">
-            <button class="filter-tab ${upState.fcDeck === 'bca2026_1000' ? 'active' : ''}" data-fc-deck="bca2026_1000">🎯 1.000 câu Chuẩn 6/2026 BCA</button>
-            <button class="filter-tab ${upState.fcDeck === 'docs_key' ? 'active' : ''}" data-fc-deck="docs_key">📜 NQ 27, NQ 66, VBQPPL &amp; ĐH XIV (36)</button>
-            <button class="filter-tab ${upState.fcDeck === 'hlu5ch' ? 'active' : ''}" data-fc-deck="hlu5ch">📚 ĐH Luật HN (50 câu mới)</button>
-            <button class="filter-tab ${upState.fcDeck === 'hlu_ch4' ? 'active' : ''}" data-fc-deck="hlu_ch4">🧠 Ý thức &amp; Văn hóa PL</button>
+            <button class="filter-tab ${upState.fcDeck === 'bca2026_1000' ? 'active' : ''}" data-fc-deck="bca2026_1000">1.000 câu Chuẩn 6/2026 BCA</button>
+            <button class="filter-tab ${upState.fcDeck === 'docs_key' ? 'active' : ''}" data-fc-deck="docs_key">NQ 27, NQ 66, VBQPPL &amp; ĐH XIV (36)</button>
+            <button class="filter-tab ${upState.fcDeck === 'hlu5ch' ? 'active' : ''}" data-fc-deck="hlu5ch">ĐH Luật HN (50 câu mới)</button>
+            <button class="filter-tab ${upState.fcDeck === 'hlu_ch4' ? 'active' : ''}" data-fc-deck="hlu_ch4">Ý thức &amp; Văn hóa PL</button>
             <button class="filter-tab ${upState.fcDeck === 'updates2025' ? 'active' : ''}" data-fc-deck="updates2025">Pháp luật 2025–2026</button>
             <button class="filter-tab ${upState.fcDeck === 'short' ? 'active' : ''}" data-fc-deck="short">Trả lời ngắn (55–60)</button>
             <button class="filter-tab ${upState.fcDeck === 'mistakes' ? 'active' : ''}" data-fc-deck="mistakes">Từ Kho câu sai</button>
@@ -5367,18 +5367,18 @@
       const esc = B().escapeHtml;
       const djCount = (window.CA4_DISJOINT_EXAMS || []).length;
       const quickItems = [
-        { icon: '🏠', label: `Trang chủ — ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + djCount} đề chuẩn 0% trùng`, sub: `Đề 6/2026 + ${djCount} đề CA4-NT (${((window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + djCount) * 60} câu độc lập)`, act: 'view:home' },
-        { icon: '⚖️', label: 'Ôn Trắc nghiệm — 3 Dạng thức (48 / 2×3 / 6)', sub: '5.038 câu duy nhất, 0% trùng lặp', act: 'view:topic-practice' },
-        { icon: '✍️', label: 'Kho 800 đề Tự luận', sub: 'Đếm từ thời gian thực & bài văn mẫu', act: 'view:essay-bank' },
-        { icon: '🔥', label: 'Kho câu hay sai', sub: `${getMistakeStats().unresolvedCount} câu chưa khắc phục`, act: 'hub:mistakes' },
-        { icon: '🃏', label: 'Flashcard ghi nhớ (Spaced Repetition)', sub: '1.000 câu BCA • có Gợi ý & Tự học bằng giọng nói', act: 'hub:flashcards' },
-        { icon: '⚡', label: 'Bảng Mẹo nhớ thần tốc & Che đáp án', sub: '36 mốc số, cặp dễ nhầm & câu thần chú', act: 'hub:cheatsheet' },
-        { icon: '🔍', label: 'Tra cứu nhanh 5.038 câu hỏi', sub: 'Tìm theo từ khóa, số hiệu điều luật', act: 'hub:search' },
-        { icon: '📈', label: 'Phân tích năng lực & Biểu đồ', sub: 'Dự báo ĐXT, tỷ lệ đúng & tiến độ', act: 'hub:analytics' },
-        { icon: '📊', label: 'Lịch sử bài thi & Tự luận đã lưu', sub: 'Đồng bộ đa thiết bị', act: 'view:history' },
-        { icon: '⚡', label: 'Thi nhanh / Đề chưa gặp / Tùy chỉnh', sub: '15–30 câu hoặc trọn đề 60 câu', act: 'quick-exam' },
-        { icon: '📅', label: 'Nhắc nhở giờ học vào Google Calendar', sub: 'Mở Lịch Google hoặc tải file .ics', act: 'calendar' },
-        { icon: '🌓', label: 'Chuyển chế độ Sáng / Tối', sub: 'Giao diện Apple dịu mắt', act: 'theme' }
+        { icon: '01', label: `Trang chủ — ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + djCount} đề cố định`, sub: 'Mỗi lượt vào thi tạo ngẫu nhiên mới từ 5.038 câu TN & 800 Tự luận', act: 'view:home' },
+        { icon: '02', label: 'Ôn Trắc nghiệm — 3 Dạng thức (48 / 2×3 / 6)', sub: '5.038 câu duy nhất, 0% trùng lặp', act: 'view:topic-practice' },
+        { icon: '03', label: 'Kho 800 đề Tự luận', sub: 'Đếm từ thời gian thực & 2 bài văn mẫu chuẩn BCA', act: 'view:essay-bank' },
+        { icon: '04', label: 'Kho câu hay sai', sub: `${getMistakeStats().unresolvedCount} câu chưa khắc phục`, act: 'hub:mistakes' },
+        { icon: '05', label: 'Flashcard ghi nhớ (Spaced Repetition)', sub: '1.000 câu BCA • gợi ý & đọc giọng AI', act: 'hub:flashcards' },
+        { icon: '06', label: 'Bảng Mẹo nhớ nhanh & Che đáp án', sub: '36 mốc số, cặp dễ nhầm & câu thần chú', act: 'hub:cheatsheet' },
+        { icon: '07', label: 'Tra cứu nhanh 5.038 câu hỏi', sub: 'Tìm theo từ khóa, số hiệu điều luật', act: 'hub:search' },
+        { icon: '08', label: 'Phân tích năng lực & Biểu đồ', sub: 'Dự báo ĐXT, tỷ lệ đúng & tiến độ', act: 'hub:analytics' },
+        { icon: '09', label: 'Lịch sử bài thi & Tự luận đã lưu', sub: 'Đồng bộ với Google Drive', act: 'view:history' },
+        { icon: '10', label: 'Thi nhanh / Đề chưa gặp / Tùy chỉnh', sub: '15–30 câu hoặc trọn đề 60 câu', act: 'quick-exam' },
+        { icon: '11', label: 'Nhắc nhở giờ học vào Google Calendar', sub: 'Mở Lịch Google hoặc tải file .ics', act: 'calendar' },
+        { icon: '12', label: 'Chuyển chế độ Sáng / Tối', sub: 'Giao diện dịu mắt, tương phản rõ', act: 'theme' }
       ];
 
       const renderListHtml = (query) => {
@@ -5391,20 +5391,20 @@
           const n = parseInt(numMatch[2], 10);
           if (isNt && n >= 1 && n <= djCount) {
             rows.push({
-              icon: '💎',
-              label: `Vào thi CA4-NT-${String(n).padStart(2, '0')} (0% trùng)`,
-              sub: 'Đề độc lập 60 câu + Tự luận',
+              icon: 'NT',
+              label: `Vào thi CA4-NT-${String(n).padStart(2, '0')} (tạo ngẫu nhiên)`,
+              sub: 'Đề 60 câu TN + 1 Tự luận chuẩn BCA',
               act: `exam:disjoint-${n}`
             });
           } else if (!isNt && n >= 1 && n <= 800) {
             rows.push({
-              icon: '📝',
+              icon: 'ĐỀ',
               label: `Vào thi Mã đề CA4-${String(n).padStart(3, '0')}`,
               sub: '150 phút • Tự luận + 60 câu TN',
               act: `exam:exam-${n}`
             });
             rows.push({
-              icon: '✍️',
+              icon: 'TL',
               label: `Luyện Tự luận Đề #${String(n).padStart(3, '0')}`,
               sub: 'Phòng viết đếm từ real-time',
               act: `essay:${n - 1}`
@@ -5414,7 +5414,7 @@
         // Direct jump to Đề tham khảo BCA 6/2026
         if (q && (q.includes('6/2026') || q.includes('2026') || q.includes('tham khao') || q.includes('de 6'))) {
           rows.push({
-            icon: '🎯',
+            icon: '26',
             label: 'Vào thi Đề Tham Khảo Chính Thức BCA 6/2026',
             sub: 'Đề số 01/60 • Tự luận + 60 câu nguyên văn',
             act: 'exam:exam-ref-2026'
@@ -5428,9 +5428,9 @@
             const t = eBank[ei] && eBank[ei].title;
             if (t && B().stripVietnameseAccents(t.toLowerCase()).includes(q)) {
               rows.push({
-                icon: '✍️',
+                icon: 'TL',
                 label: `Tự luận #${String(ei + 1).padStart(3, '0')}: ${t}`,
-                sub: 'Mở phòng viết đếm từ real-time & bài mẫu',
+                sub: 'Mở phòng viết đếm từ real-time & 2 bài văn mẫu',
                 act: `essay:${ei}`
               });
               eHits++;
@@ -5459,7 +5459,7 @@
       };
 
       B().showModal(
-        '⌘ Spotlight — Đi nhanh toàn hệ thống',
+        'Tìm nhanh — Điều hướng toàn hệ thống',
         `<div class="spotlight-wrap">
           <input type="text" id="spotlight-search-inp" class="spotlight-inp" placeholder="Gõ tên chức năng hoặc số mã đề (vd: 120, nt-5, flashcard)..." autocomplete="off" />
           <div id="spotlight-results" class="spotlight-results">${renderListHtml('')}</div>

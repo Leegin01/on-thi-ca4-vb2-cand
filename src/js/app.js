@@ -1602,6 +1602,13 @@
     if (state.examPhase === 'mcq') state.mcqElapsedSeconds += delta;
     updateTimerDisplay();
     emitCA4Event('ca4:timer-tick', { remainingSeconds: state.remainingSeconds, examPhase: state.examPhase });
+    if (
+      (state.examPhase === 'essay' || state.examPhase === 'essay-practice') &&
+      state.remainingSeconds > 0 &&
+      state.remainingSeconds % 60 === 0
+    ) {
+      updateEssayWordStatusBadge(state.essayWordCount, (state.activeExam && state.activeExam.essay && state.activeExam.essay.minWords) || 500);
+    }
     if (state.remainingSeconds > 0 && state.remainingSeconds % 10 === 0 && delta > 0) saveDraft();
     if (state.remainingSeconds <= 0) {
       stopTimer();
@@ -1721,6 +1728,37 @@
     updateWordCounterUI();
   }
 
+  function getShortInputMode(q) {
+    if (!q) return 'text';
+    const disp = String(q.displayAnswer || '').trim();
+    if (/^\d+$/.test(disp)) return 'numeric';
+    if (/^\d+[.,]\d+/.test(disp)) return 'decimal';
+    if (/\(nhập\s+số|\(nhập\s+\d+\s+chữ\s+số|bao\s+nhiêu\s+nhận\s+định\s+đúng/i.test(String(q.prompt || ''))) {
+      return 'numeric';
+    }
+    return 'text';
+  }
+
+  function updateEssayWordStatusBadge(words, minWords) {
+    const badge = $('word-status-badge');
+    if (!badge) return;
+    const remMins = Math.max(1, Math.ceil((state.remainingSeconds || 0) / 60));
+    const showPace = state.examPhase === 'essay' || state.examPhase === 'essay-practice';
+    if (words >= minWords) {
+      badge.className = 'word-status-badge status-ok';
+      badge.textContent = showPace && state.remainingSeconds > 0
+        ? `Đạt chuẩn (${words}/${minWords} từ) • còn ${remMins}p rà soát`
+        : `Đạt chuẩn tối thiểu (${words}/${minWords} từ)`;
+    } else {
+      const deficit = minWords - words;
+      const pace = showPace && state.remainingSeconds > 60 ? Math.max(1, Math.ceil(deficit / remMins)) : 0;
+      badge.className = 'word-status-badge status-warn';
+      badge.textContent = pace
+        ? `Thiếu ${deficit} từ • cần ~${pace} từ/phút (${remMins}p còn lại)`
+        : `Còn thiếu ${deficit} từ để đạt mốc ${minWords} từ`;
+    }
+  }
+
   function updateWordCounterUI() {
     const area = $('essay-textarea');
     if (!area) return;
@@ -1750,16 +1788,7 @@
       const fillEl = $('word-progress-fill');
       if (fillEl) fillEl.style.width = pct + '%';
 
-      const badge = $('word-status-badge');
-      if (badge) {
-        if (words >= minWords) {
-          badge.className = 'word-status-badge status-ok';
-          badge.textContent = `Đạt chuẩn tối thiểu (${words}/${minWords} từ)`;
-        } else {
-          badge.className = 'word-status-badge status-warn';
-          badge.textContent = `Còn thiếu ${minWords - words} từ để đạt mốc ${minWords} từ`;
-        }
-      }
+      updateEssayWordStatusBadge(words, minWords);
       emitCA4Event('ca4:essay-input', {
         text: curText,
         words: words,
@@ -2255,6 +2284,7 @@
 
     if (q.type === 'short') {
       const currentVal = typeof state.answers[q.id] === 'string' ? state.answers[q.id] : '';
+      const mode = getShortInputMode(q);
       html += `
         <div class="short-answer-box">
           <input
@@ -2263,9 +2293,13 @@
             class="short-answer-input"
             value="${escapeHtml(currentVal)}"
             placeholder="${escapeHtml(q.placeholder || 'Nhập câu trả lời ngắn chính xác...')}"
+            inputmode="${mode}"
+            enterkeyhint="next"
             autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
           />
-          <span class="short-answer-hint">Nhập từ khóa, thuật ngữ hoặc con số chính xác (không phân biệt chữ hoa/thường).</span>
+          <span class="short-answer-hint">${mode === 'numeric' ? 'Bàn phím số tự động mở trên điện thoại — chỉ cần nhập con số chính xác.' : 'Nhập từ khóa, thuật ngữ hoặc con số chính xác (không phân biệt chữ hoa/thường).'}</span>
         </div>
       `;
     } else {
@@ -3643,9 +3677,10 @@
     `;
 
     if (isShort) {
+      const mode = getShortInputMode(q);
       bodyHtml += `
         <div class="short-answer-box">
-          <input type="text" id="topic-short-input" class="short-answer-input" value="${escapeHtml(tq.userVal || '')}" placeholder="${escapeHtml(q.placeholder || 'Nhập câu trả lời...')}" ${tq.passedCurrent ? 'disabled' : ''} autocomplete="off" />
+          <input type="text" id="topic-short-input" class="short-answer-input" value="${escapeHtml(tq.userVal || '')}" placeholder="${escapeHtml(q.placeholder || 'Nhập câu trả lời...')}" inputmode="${mode}" enterkeyhint="done" autocapitalize="off" spellcheck="false" ${tq.passedCurrent ? 'disabled' : ''} autocomplete="off" />
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${!tq.passedCurrent ? '<button class="btn btn-secondary" id="btn-topic-check-short">Kiểm tra đáp án</button>' : ''}
             ${!tq.passedCurrent && tq.shortAttempts > 0 && !tq.revealedAnswer ? '<button class="btn btn-outline btn-sm" id="btn-topic-reveal-short">Quên hẳn — Hiện đáp án để gõ lại nhớ</button>' : ''}
