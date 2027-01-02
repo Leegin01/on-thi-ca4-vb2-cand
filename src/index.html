@@ -4,8 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Ôn Thi CA4" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#0c2340" />
+  <meta name="format-detection" content="telephone=no" />
+  <meta name="theme-color" id="ca4-theme-color" content="#0c2340" />
   <meta name="description" content="Website ôn thi Văn bằng 2 Công an nhân dân Tổ hợp CA4 chuẩn cấu trúc Bộ Công an: 60 đề 60 câu 0% trùng lặp (Đề tham khảo BCA 6/2026 + 59 đề CA4-NT), 800 đề Tự luận riêng biệt và hơn 5.000 câu Trắc nghiệm cập nhật pháp luật 2025-2026." />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="vi_VN" />
@@ -17,9 +19,12 @@
   <meta name="twitter:description" content="Phòng thi mô phỏng chuẩn Bộ Công an: 60 đề 0% trùng (Đề 6/2026 + CA4-NT-01..59), 800 đề Tự luận &amp; 5.000+ câu Trắc nghiệm." />
   <title>Ôn Thi Tổ Hợp CA4 — Văn Bằng 2 Công An Nhân Dân (Chuẩn Cấu Trúc BCA)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c2340'/%3E%3Crect x='5' y='5' width='54' height='54' rx='10' fill='%23dc2626' stroke='%23f59e0b' stroke-width='3'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='Arial,sans-serif' font-weight='800' font-size='22' fill='%23fde68a'%3ECA4%3C/text%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230c2340'/%3E%3Crect x='14' y='14' width='152' height='152' rx='28' fill='%23dc2626' stroke='%23f59e0b' stroke-width='8'/%3E%3Ctext x='90' y='112' text-anchor='middle' font-family='Arial,sans-serif' font-weight='800' font-size='60' fill='%23fde68a'%3ECA4%3C/text%3E%3C/svg%3E" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://accounts.google.com" crossorigin />
+  <link rel="preconnect" href="https://www.googleapis.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
   <script>
@@ -28,13 +33,17 @@
       var useDark = savedThemeRaw
         ? JSON.parse(savedThemeRaw) === 'dark'
         : Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-      if (useDark) document.documentElement.setAttribute('data-theme', 'dark');
+      if (useDark) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        var tc = document.getElementById('ca4-theme-color');
+        if (tc) tc.setAttribute('content', '#070d18');
+      }
     } catch (e) {}
   </script>
-  <link rel="preload" as="style" href="css/styles.css?v=20270101-5" />
+  <link rel="preload" as="style" href="css/styles.css?v=20270102-1" />
   <link rel="preload" as="script" href="data/ca4_bank.bundle.js" />
-  <link rel="preload" as="script" href="data/exams.js?v=20270101-5" />
-  <link rel="stylesheet" href="css/styles.css?v=20270101-5" />
+  <link rel="preload" as="script" href="data/exams.js?v=20270102-1" />
+  <link rel="stylesheet" href="css/styles.css?v=20270102-1" />
 </head>
 <body>
   <a href="#main-content" class="skip-link">Chuyển tới nội dung chính</a>
@@ -1064,19 +1073,19 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="data/ca4_bank.bundle.js" defer></script>
-  <script src="data/hlu_5chapters_extra.js?v=20270101-5" defer></script>
-  <script src="data/docs_2025_2026_extra.js?v=20270101-5" defer></script>
-  <script src="data/hlu_ch4_expand.js?v=20270101-5" defer></script>
-  <script src="data/docs_2025_expand.js?v=20270101-5" defer></script>
-  <script src="data/mod1_expand_520.js?v=20270101-5" defer></script>
-  <script src="data/count_short_expand.js?v=20270101-5" defer></script>
-  <script src="data/groups_expand_1000.js?v=20270101-5" defer></script>
-  <script src="data/essays_expand_800.js?v=20270101-5" defer></script>
-  <script src="data/exams.js?v=20270101-5" defer></script>
-  <script src="js/app.js?v=20270101-5" defer></script>
-  <script src="js/upgrades.js?v=20270101-5" defer></script>
-  <script src="js/auth-sync.js?v=20270101-5" defer></script>
-  <script src="js/google-sync.js?v=20270101-5" defer></script>
+  <script src="data/hlu_5chapters_extra.js?v=20270102-1" defer></script>
+  <script src="data/docs_2025_2026_extra.js?v=20270102-1" defer></script>
+  <script src="data/hlu_ch4_expand.js?v=20270102-1" defer></script>
+  <script src="data/docs_2025_expand.js?v=20270102-1" defer></script>
+  <script src="data/mod1_expand_520.js?v=20270102-1" defer></script>
+  <script src="data/count_short_expand.js?v=20270102-1" defer></script>
+  <script src="data/groups_expand_1000.js?v=20270102-1" defer></script>
+  <script src="data/essays_expand_800.js?v=20270102-1" defer></script>
+  <script src="data/exams.js?v=20270102-1" defer></script>
+  <script src="js/app.js?v=20270102-1" defer></script>
+  <script src="js/upgrades.js?v=20270102-1" defer></script>
+  <script src="js/auth-sync.js?v=20270102-1" defer></script>
+  <script src="js/google-sync.js?v=20270102-1" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', function () {

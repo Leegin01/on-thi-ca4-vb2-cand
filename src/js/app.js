@@ -184,7 +184,19 @@
   let deletedEssaysCache = null;
   let topicProgressCache = null;
   let activeDraftCache = undefined;
+  let unseenSetsCache = null;
+  let unseenSetsCacheKey = '';
   let examSearchCache = null;
+
+  function triggerHaptic(ms) {
+    try {
+      if (navigator && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(ms || 8);
+      }
+    } catch {
+      // Ignore on unsupported browsers (iOS Safari)
+    }
+  }
   let essaySearchCache = null;
   let draftSaveTimer = null;
   let wordCounterRafId = null;
@@ -689,10 +701,15 @@
   }
 
   function getRecentUnseenSets() {
+    const hist = getHistory();
+    const first = hist[0];
+    const cacheKey = `${hist.length}:${(first && first.id) || ''}:${(first && first.completedAt) || ''}`;
+    if (unseenSetsCache && unseenSetsCacheKey === cacheKey) {
+      return unseenSetsCache;
+    }
     const promptSet = new Set();
     const essaySet = new Set();
     const normFn = typeof window.CA4_NORM_PROMPT_KEY === 'function' ? window.CA4_NORM_PROMPT_KEY : (x) => String(x || '').toLowerCase().trim();
-    const hist = getHistory();
     // Collect essay indices from all submitted history so essays rarely repeat
     hist.forEach((h) => {
       if (h && typeof h.essayIdx === 'number' && h.essayIdx >= 0) essaySet.add(h.essayIdx);
@@ -712,7 +729,9 @@
         counted++;
       }
     }
-    return { preferUnseenPrompts: promptSet, preferUnseenEssays: essaySet };
+    unseenSetsCacheKey = cacheKey;
+    unseenSetsCache = { preferUnseenPrompts: promptSet, preferUnseenEssays: essaySet };
+    return unseenSetsCache;
   }
 
   function resumeDraftExam() {
@@ -2145,6 +2164,7 @@
 
       const selectOpt = (idx) => {
         state.answers[q.id] = idx;
+        triggerHaptic(8);
         emitCA4Event('ca4:answer-selected', { source: 'exam-mcq', questionId: q.id });
         if (state.eliminated[q.id]) {
           state.eliminated[q.id] = state.eliminated[q.id].filter((x) => x !== idx);
@@ -4127,7 +4147,6 @@
       scheduleSaveDraft();
     });
     $('essay-textarea').addEventListener('blur', flushDraftSave);
-    window.addEventListener('beforeunload', flushDraftSave);
 
     $('btn-toggle-outline').addEventListener('click', () => {
       $('essay-outline-box').classList.toggle('hidden');
@@ -4444,7 +4463,7 @@
       }
       showModal(
         'Xóa toàn bộ lịch sử thi & bài viết?',
-        `<p>Thao tác này sẽ xóa <strong>${exCnt} lượt thi</strong> và <strong>${esCnt} bài Tự luận đã lưu</strong> trên thiết bị này <strong>và đồng bộ xóa trên đám mây</strong>.</p>`,
+        `<p>Thao tác này sẽ xóa <strong>${exCnt} lượt thi</strong> và <strong>${esCnt} bài Tự luận đã lưu</strong> trên thiết bị này <strong>và đồng bộ xóa với Google Drive</strong>.</p>`,
         [
           { label: 'Hủy', className: 'btn btn-outline' },
           {
@@ -4552,6 +4571,8 @@
     deletedEssaysCache = null;
     topicProgressCache = null;
     activeDraftCache = undefined;
+    unseenSetsCache = null;
+    unseenSetsCacheKey = '';
     lastWordCounterText = null;
   }
 

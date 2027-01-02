@@ -153,6 +153,8 @@
   function applyTheme(theme) {
     const isDark = theme === 'dark';
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    const tc = document.getElementById('ca4-theme-color');
+    if (tc) tc.setAttribute('content', isDark ? '#070d18' : '#0c2340');
     writeJsonStorage(STORAGE_THEME_KEY, isDark ? 'dark' : 'light');
     const mainBtn = $('btn-theme-toggle');
     if (mainBtn) mainBtn.textContent = isDark ? '☀️ Sáng' : '🌙 Tối';
@@ -5129,17 +5131,36 @@
       });
     }
 
-    // Fluid horizontal touch swipe gestures for Flashcard, Exam MCQ, and Topic Quiz
+    // Live Apple-style touch swipe with damped finger tracking & iOS edge-swipe safety
     (function bindSwipeGestures() {
       let startX = 0;
       let startY = 0;
       let startTime = 0;
       let activeZone = null;
+      let activeEl = null;
+      let draggingH = false;
+
+      const resetSwipeEl = () => {
+        if (!activeEl) return;
+        const el = activeEl;
+        el.classList.remove('is-swipe-tracking');
+        el.style.transform = '';
+        activeEl = null;
+        draggingH = false;
+      };
 
       document.addEventListener(
         'touchstart',
         (ev) => {
           if (!ev.touches || ev.touches.length !== 1) {
+            resetSwipeEl();
+            activeZone = null;
+            return;
+          }
+          const touchX = ev.touches[0].clientX;
+          // Preserve iPhone Safari native edge-swipe back/forward navigation
+          if (touchX < 22 || touchX > window.innerWidth - 22) {
+            resetSwipeEl();
             activeZone = null;
             return;
           }
@@ -5148,37 +5169,81 @@
             activeZone = null;
             return;
           }
-          if (t.closest('input, textarea, select, .table-wrap, .admin-table-wrap, .mcq-filter-tabs, .main-nav')) {
+          if (t.closest('input, textarea, select, .table-wrap, .admin-table-wrap, .mcq-filter-tabs, .main-nav, .svg-chart-wrap')) {
             activeZone = null;
             return;
           }
-          if (t.closest('#fc-card-el')) activeZone = 'fc';
-          else if (t.closest('#mcq-question-stage')) activeZone = 'mcq';
-          else if (t.closest('#topic-quiz-container')) activeZone = 'topic';
-          else {
+          if (t.closest('#fc-card-el')) {
+            activeZone = 'fc';
+            activeEl = t.closest('#fc-card-el');
+          } else if (t.closest('#mcq-question-stage')) {
+            activeZone = 'mcq';
+            activeEl = t.closest('#mcq-question-stage').querySelector('.question-card');
+          } else if (t.closest('#topic-quiz-container')) {
+            activeZone = 'topic';
+            activeEl = t.closest('#topic-quiz-container').querySelector('.question-card');
+          } else {
             activeZone = null;
+            activeEl = null;
             return;
           }
-          startX = ev.touches[0].clientX;
+          startX = touchX;
           startY = ev.touches[0].clientY;
           startTime = Date.now();
+          draggingH = false;
         },
         { passive: true }
       );
 
       document.addEventListener(
+        'touchmove',
+        (ev) => {
+          if (!activeZone || !activeEl || !ev.touches || ev.touches.length !== 1) return;
+          const dx = ev.touches[0].clientX - startX;
+          const dy = ev.touches[0].clientY - startY;
+          if (!draggingH) {
+            if (Math.abs(dy) > Math.abs(dx) + 8) {
+              resetSwipeEl();
+              activeZone = null;
+              return;
+            }
+            if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+              draggingH = true;
+              activeEl.classList.add('is-swipe-tracking');
+            }
+          }
+          if (draggingH) {
+            // Damped Apple rubber-band resistance
+            const clamped = Math.max(-72, Math.min(72, dx * 0.36));
+            activeEl.style.transform = `translate3d(${clamped.toFixed(1)}px, 0, 0)`;
+          }
+        },
+        { passive: true }
+      );
+
+      document.addEventListener('touchcancel', () => {
+        resetSwipeEl();
+        activeZone = null;
+      }, { passive: true });
+
+      document.addEventListener(
         'touchend',
         (ev) => {
-          if (!activeZone || !ev.changedTouches || !ev.changedTouches.length) return;
+          if (!activeZone || !ev.changedTouches || !ev.changedTouches.length) {
+            resetSwipeEl();
+            return;
+          }
           const zone = activeZone;
-          activeZone = null;
-          if (Date.now() - startTime > 550) return;
-          const sel = window.getSelection && window.getSelection();
-          if (sel && String(sel.toString()).trim().length > 0) return;
-
+          const elapsed = Date.now() - startTime;
           const dx = ev.changedTouches[0].clientX - startX;
           const dy = ev.changedTouches[0].clientY - startY;
-          if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+          activeZone = null;
+          resetSwipeEl();
+
+          if (elapsed > 600) return;
+          const sel = window.getSelection && window.getSelection();
+          if (sel && String(sel.toString()).trim().length > 0) return;
+          if (Math.abs(dx) < 62 || Math.abs(dx) < Math.abs(dy) * 1.7) return;
 
           const goNext = dx < 0;
           if (zone === 'fc') {
@@ -5197,21 +5262,27 @@
     })();
 
     const topBtn = $('btn-back-to-top');
-    if (topBtn) {
+    const mainHeaderEl = $('main-header');
+    if (topBtn || mainHeaderEl) {
       let ticking = false;
-      const syncTopBtn = () => {
+      const syncScrollChrome = () => {
         ticking = false;
-        topBtn.classList.toggle('hidden', (window.scrollY || document.documentElement.scrollTop || 0) < 420);
+        const y = window.scrollY || document.documentElement.scrollTop || 0;
+        if (topBtn) topBtn.classList.toggle('hidden', y < 420);
+        if (mainHeaderEl) mainHeaderEl.classList.toggle('is-scrolled', y > 24);
       };
       window.addEventListener('scroll', () => {
         if (!ticking) {
           ticking = true;
-          window.requestAnimationFrame ? window.requestAnimationFrame(syncTopBtn) : syncTopBtn();
+          window.requestAnimationFrame ? window.requestAnimationFrame(syncScrollChrome) : syncScrollChrome();
         }
       }, { passive: true });
-      topBtn.addEventListener('click', () => {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
+      if (topBtn) {
+        topBtn.addEventListener('click', () => {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      }
+      syncScrollChrome();
     }
 
     document.addEventListener('ca4:timer-tick', (e) => {

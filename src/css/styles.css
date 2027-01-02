@@ -8837,3 +8837,179 @@ html[data-theme="dark"] .study-stat-card strong {
 .site-footer {
   color: #e2e8f0;
 }
+
+/* ==================== v20270102-1: APPLE MOTION SYSTEM & iPHONE SAFARI SPEED PASS ==================== */
+:root {
+  --apple-spring-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+  --apple-sheet-spring: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Crisp scroll-linked header glass condensation */
+.site-header {
+  transition: background-color 0.24s var(--apple-spring-snappy), box-shadow 0.24s var(--apple-spring-snappy);
+}
+
+.site-header.is-scrolled {
+  box-shadow: 0 10px 34px rgba(6, 19, 38, 0.28);
+}
+
+html[data-theme="dark"] .site-header.is-scrolled {
+  background: rgba(5, 10, 20, 0.92);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
+}
+
+/* Prevent accidental text selection during rapid taps on iPhone */
+.btn,
+.nav-btn,
+.filter-tab,
+.q-nav-btn,
+.mbn-item,
+.page-btn,
+.gsi-blue-btn,
+.account-nav-pill,
+.opt-elim-btn {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Smooth Apple press-scale feedback (GPU transform only) */
+.btn:active:not(:disabled),
+.mbn-item:active,
+.exam-card .btn:active:not(:disabled),
+.gsi-blue-btn:active,
+.account-nav-pill:active,
+.page-btn:active:not(:disabled),
+.q-nav-btn:active {
+  transform: scale(0.965);
+  transition-duration: 0.08s;
+}
+
+/* Eliminate sticky :hover states on touch-only iPhone & iPad Safari */
+@media (hover: none) {
+  .exam-card:hover,
+  .metric-item:hover,
+  .btn:hover:not(:disabled),
+  .btn-primary:hover:not(:disabled),
+  .btn-secondary:hover:not(:disabled),
+  .btn-danger:hover:not(:disabled),
+  .gsi-blue-btn:hover,
+  .btn-back-to-top:hover {
+    transform: none !important;
+    filter: none !important;
+  }
+}
+
+/* Prevent WebKit content-visibility hit-test freezes on ALL touch devices (iPhone & iPad) */
+@media (pointer: coarse) {
+  .exam-card,
+  .review-question-item,
+  .history-card,
+  .essay-bank-card,
+  .toast-item {
+    content-visibility: visible !important;
+    contain-intrinsic-size: none !important;
+  }
+}
+
+/* Live damped finger-tracking during horizontal swipe on Flashcard / MCQ / Topic Quiz */
+.is-swipe-tracking {
+  transition: none !important;
+  will-change: transform;
+}
+
+#mcq-question-stage .question-card,
+#topic-quiz-container .question-card,
+#fc-card-el {
+  transition: transform 0.24s var(--apple-spring-snappy);
+}
+
+/* Apple-style smooth bottom sheet modal on iPhone / compact mobile */
+@keyframes appleSheetRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 36px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@media (max-width: 640px) {
+  #modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  #modal-backdrop .modal-card {
+    border-radius: 24px 24px 0 0;
+    max-height: min(92dvh, 92%);
+    padding-top: 8px;
+    animation: appleSheetRise 0.28s var(--apple-sheet-spring);
+  }
+
+  #modal-backdrop .modal-card::before {
+    content: "";
+    display: block;
+    width: 38px;
+    height: 4.5px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.55);
+    margin: 2px auto 6px;
+    flex: 0 0 auto;
+  }
+
+  html[data-theme="dark"] #modal-backdrop .modal-card::before {
+    background: rgba(203, 213, 225, 0.35);
+  }
+
+  #modal-backdrop .modal-footer {
+    padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Crisp hardware-accelerated back-to-top spring */
+.btn-back-to-top {
+  transition: transform 0.22s var(--apple-spring-snappy), opacity 0.2s ease, background-color 0.16s ease;
+}
+
+/* Smoother iPhone momentum scrolling on scrollable exam panes */
+.essay-prompt-pane,
+.essay-editor-pane,
+.modal-body,
+.table-wrap,
+.svg-chart-wrap {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Subtle Apple-like view fade + gentle lift */
+@keyframes appleProViewIn {
+  from {
+    opacity: 0.01;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.view.active {
+  animation: appleProViewIn 0.24s var(--apple-spring-snappy);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #modal-backdrop .modal-card,
+  .view.active,
+  .question-card.is-q-enter,
+  .sync-dot.is-syncing {
+    animation: none !important;
+  }
+
+  #mcq-question-stage .question-card,
+  #topic-quiz-container .question-card,
+  #fc-card-el {
+    transition: none !important;
+  }
+}
