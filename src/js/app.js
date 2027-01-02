@@ -1234,22 +1234,22 @@
           nextBtn = 'Mở Kho ôn lỗi →';
           nextAttr = 'data-view="smart-hub"';
         } else if (history.length === 0) {
-          nextTitle = '✨ Gợi ý bắt đầu: Thử sức Đề Tham Khảo BCA 6/2026';
+          nextTitle = 'Gợi ý bắt đầu: Thử sức Đề Tham Khảo BCA 6/2026';
           nextSub = 'Hoàn chỉnh 150 phút (Tự luận + 60 câu TN) để hệ thống đo mức nền và lập lộ trình.';
           nextBtn = 'Bắt đầu ngay →';
           nextAttr = 'data-start-original="exam-ref-2026"';
         } else if (avgMcq > 0 && avgMcq < 45) {
-          nextTitle = `📈 Điểm TB hiện tại ${avgMcq.toFixed(1)}/70đ — Củng cố 3 dạng thức BCA`;
+          nextTitle = `Điểm TB hiện tại ${avgMcq.toFixed(1)}/70đ — Củng cố 3 dạng thức BCA`;
           nextSub = 'Luyện nhanh theo từng dạng thức (48 / 2×3 / 6 câu) để tăng tốc độ & chắc mốc điểm.';
           nextBtn = 'Luyện 3 dạng thức →';
           nextAttr = 'data-view="topic-practice"';
         } else if (unseenSlot) {
-          nextTitle = `🚀 Đề xuất tiếp theo: ${unseenSlot.item.code} (Tạo ngẫu nhiên mới)`;
+          nextTitle = `Đề xuất tiếp theo: ${unseenSlot.item.code} (Tạo ngẫu nhiên mới)`;
           nextSub = `Độ phủ kho đề đạt ${seenMcqPct}% (${seenStats.mcqHashes.length.toLocaleString('vi-VN')}/${poolStats.totalMcq.toLocaleString('vi-VN')} câu TN). Tiếp tục mở rộng câu chưa gặp!`;
           nextBtn = `Vào thi ${unseenSlot.item.code} →`;
           nextAttr = `data-start-exam="${escapeHtml(unseenSlot.item.id)}"`;
         } else {
-          nextTitle = `🏆 Bạn đã chinh phục đủ 60 đề cố định (Độ phủ ${seenMcqPct}%)`;
+          nextTitle = `Bạn đã chinh phục đủ 60 đề cố định (Độ phủ ${seenMcqPct}%)`;
           nextSub = 'Mỗi lần bấm vào thi lại sẽ tạo tổ hợp ngẫu nhiên hoàn toàn mới để duy trì phong độ.';
           nextBtn = 'Tạo đề ngẫu nhiên mới →';
           nextAttr = 'data-start-exam="exam-ref-2026"';
@@ -2154,7 +2154,7 @@
 
     const buttons = [
       {
-        label: '🔊 Đọc đề & bài mẫu',
+        label: 'Đọc đề & bài mẫu',
         className: 'btn btn-outline',
         keepOpen: true,
         onClick: () => emitCA4Event('ca4:speak-essay-sample', { essay: essay })
@@ -2325,7 +2325,7 @@
       <div class="question-meta-row">
         <span class="q-number">Câu ${q.id} / ${state.activeExam.questions.length}</span>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-          <button type="button" class="btn btn-outline btn-sm" id="btn-exam-speak-q" title="Đọc câu hỏi và các phương án (phím R)">🔊 Đọc câu hỏi</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-exam-speak-q" title="Đọc câu hỏi và các phương án (phím R)">Đọc câu hỏi</button>
           <button type="button" class="btn btn-outline btn-sm" id="btn-exam-star" title="Lưu câu hỏi vào Flashcard cá nhân (phím S)">☆ Lưu thẻ</button>
           <span class="q-level">${escapeHtml(q.topic)}</span>
           <span class="q-level">${escapeHtml(q.level)}</span>
@@ -2729,8 +2729,8 @@
       ? accPct >= 80
         ? '<span class="badge badge-emerald">Sẵn sàng thi tốt</span>'
         : accPct >= 65
-        ? '<span class="badge badge-gold">💪 Khá tốt — cần chốt câu sai</span>'
-        : '<span class="badge badge-crimson">📌 Cần củng cố thêm</span>'
+        ? '<span class="badge badge-gold">Khá tốt — cần chốt câu sai</span>'
+        : '<span class="badge badge-crimson">Cần củng cố thêm</span>'
       : '';
 
     const topActionHtml = isPracticeMode
@@ -2741,7 +2741,7 @@
             <button class="link-btn" id="btn-back-home-result">← Về trang chủ chọn đề khác (60 đề 0% trùng)</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">
-            <button id="btn-print-result" class="btn btn-outline btn-sm">🖨 In / Xuất PDF</button>
+            <button id="btn-print-result" class="btn btn-outline btn-sm">In / Xuất PDF</button>
             ${
               isHistoryReview
                 ? `<button id="btn-retake-history-exam" class="btn btn-primary btn-sm">Luyện lại ${escapeHtml(exam.code)}</button>`
@@ -2766,7 +2766,7 @@
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;" class="no-print">
-            <button id="btn-print-result" class="btn btn-outline btn-sm">🖨 In / Xuất PDF</button>
+            <button id="btn-print-result" class="btn btn-outline btn-sm">In / Xuất PDF</button>
             ${
               isHistoryReview
                 ? `<button id="btn-retake-history-exam" class="btn btn-primary btn-sm">Thi lại mã đề ${escapeHtml(exam.code)}</button>`
@@ -3215,7 +3215,7 @@
               <div class="question-meta-row">
                 <span class="q-number">Câu ${q.id} (${escapeHtml(q.topic)} • ${escapeHtml(q.level)})</span>
                 <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-outline btn-sm" data-speak-review-qid="${q.id}" title="Đọc câu hỏi, đáp án đúng và giải thích">🔊 Đọc câu &amp; đáp án</button>
+                  <button type="button" class="btn btn-outline btn-sm" data-speak-review-qid="${q.id}" title="Đọc câu hỏi, đáp án đúng và giải thích">Đọc câu &amp; đáp án</button>
                   ${badgeHtml}
                 </div>
               </div>
@@ -3714,7 +3714,7 @@
         <div class="question-meta-row">
           <span class="q-number">Câu ${tq.idx + 1} / ${activeItems.length}${tq.mistakeMode ? ' (Ôn câu từng sai)' : ''}</span>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="btn-topic-speak" title="Đọc câu hỏi bằng giọng nói">🔊 Đọc</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-topic-speak" title="Đọc câu hỏi bằng giọng nói">Đọc</button>
             <button type="button" class="btn btn-outline btn-sm" id="btn-topic-star" title="Lưu vào Flashcard cá nhân">☆ Lưu thẻ</button>
             ${q.is2025Update ? '<span class="badge badge-gold">Cập nhật 2025–2026</span>' : ''}
             <span class="q-level">${escapeHtml(q.level)}</span>
@@ -3768,7 +3768,7 @@
       bodyHtml += `
         <div class="retry-banner">
           <strong>✗ Chưa chính xác${isShort ? ` (lần thử ${tq.shortAttempts})` : ''} — Bắt buộc làm lại cho đúng mới được sang câu tiếp theo!</strong>
-          <div class="retry-hint-text"><strong>💡 Gợi ý nhớ nhanh:</strong> ${escapeHtml(hintText)}</div>
+          <div class="retry-hint-text"><strong>Gợi ý nhớ nhanh:</strong> ${escapeHtml(hintText)}</div>
           ${revealNotice}
         </div>
       `;
@@ -3836,7 +3836,7 @@
             <label for="topic-jump-input">Đến câu:</label>
             <input type="number" id="topic-jump-input" class="topic-jump-input" min="1" max="${activeItems.length}" value="${tq.idx + 1}" />
             <button class="btn btn-outline btn-sm" id="btn-topic-jump">Đi</button>
-            <button class="btn btn-outline btn-sm" id="btn-topic-shuffle" title="Trộn ngẫu nhiên thứ tự câu hỏi hiện tại">🔀 Trộn</button>
+            <button class="btn btn-outline btn-sm" id="btn-topic-shuffle" title="Trộn ngẫu nhiên thứ tự câu hỏi hiện tại">Trộn</button>
             <button class="btn btn-outline-danger btn-sm" id="btn-topic-reset" title="Đặt lại tiến độ chuyên đề về câu 1">↺ Làm lại</button>
           </div>
         </div>
@@ -4599,13 +4599,7 @@
           showToast('Chưa có nội dung bài viết để sao chép.');
           return;
         }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(txt).then(() => showToast('Đã sao chép bài viết vào Clipboard!')).catch(() => {});
-        } else {
-          $('essay-textarea').select && $('essay-textarea').select();
-          document.execCommand && document.execCommand('copy');
-          showToast('Đã sao chép bài viết!');
-        }
+        copyTextSafe(txt, 'Đã sao chép bài viết vào bộ nhớ tạm.');
       });
     }
 

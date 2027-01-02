@@ -4828,6 +4828,14 @@
       mistakeStatsCache = null;
       renderDailyGoalStrip();
       updateMistakeBadges();
+      if (B().state.currentView === 'smart-hub' && !upState.mistakeDrill) {
+        const stage = $('smart-hub-stage');
+        if (stage) {
+          if (upState.hubTab === 'mistakes' && $('mistake-list-container')) updateMistakeBankDom(stage);
+          else if (upState.hubTab === 'cheatsheet' && $('cs-grid')) updateCheatSheetDom(stage);
+          else if (upState.hubTab === 'analytics') renderAnalyticsTab(stage);
+        }
+      }
     });
 
     document.addEventListener('ca4:star-batch', (e) => {

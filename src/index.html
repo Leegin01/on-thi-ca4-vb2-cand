@@ -40,11 +40,11 @@
       }
     } catch (e) {}
   </script>
-  <link rel="preload" as="style" href="css/styles.css?v=20270102-19" fetchpriority="high" />
+  <link rel="preload" as="style" href="css/styles.css?v=20270102-20" fetchpriority="high" />
   <link rel="preload" as="script" href="data/ca4_bank.bundle.js" fetchpriority="high" />
-  <link rel="preload" as="script" href="data/exams.js?v=20270102-19" />
-  <link rel="preload" as="script" href="js/app.js?v=20270102-19" />
-  <link rel="stylesheet" href="css/styles.css?v=20270102-19" />
+  <link rel="preload" as="script" href="data/exams.js?v=20270102-20" />
+  <link rel="preload" as="script" href="js/app.js?v=20270102-20" />
+  <link rel="stylesheet" href="css/styles.css?v=20270102-20" />
 </head>
 <body>
   <a href="#main-content" class="skip-link">Chuyển tới nội dung chính</a>
@@ -645,9 +645,9 @@
               <p>Xem lại toàn bộ bài Tự luận, 60 câu Trắc nghiệm, đáp án chuẩn và giải thích pháp lý của các lần thi đã nộp.</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" id="btn-export-history-csv" class="btn btn-outline btn-sm">📊 Xuất bảng điểm (.csv)</button>
-              <button type="button" id="btn-export-history" class="btn btn-outline btn-sm">⬇ Xuất sao lưu (.json)</button>
-              <button type="button" id="btn-import-history" class="btn btn-outline btn-sm">⬆ Nhập khôi phục (.json)</button>
+              <button type="button" id="btn-export-history-csv" class="btn btn-outline btn-sm">Xuất bảng điểm (.csv)</button>
+              <button type="button" id="btn-export-history" class="btn btn-outline btn-sm">Xuất sao lưu (.json)</button>
+              <button type="button" id="btn-import-history" class="btn btn-outline btn-sm">Nhập khôi phục (.json)</button>
               <input type="file" id="import-history-file" accept=".json,application/json" class="hidden" />
               <button type="button" id="btn-clear-history" class="btn btn-outline-danger btn-sm">Xóa tất cả</button>
             </div>
@@ -715,7 +715,7 @@
                   <div class="assigned-code-box">
                     <div class="assigned-code-top">
                       <span>MÃ ĐỀ THI CỐ ĐỊNH</span>
-                      <span id="chk-attempt-badge" class="badge badge-gold hidden">🎲 Phiên #------</span>
+                      <span id="chk-attempt-badge" class="badge badge-gold hidden">Phiên #------</span>
                     </div>
                     <strong id="chk-exam-code">CA4-NT-01</strong>
                     <small id="chk-exam-essay-title">Nghị luận xã hội + Lý luận Nhà nước &amp; Pháp luật</small>
@@ -726,7 +726,7 @@
                       <input type="checkbox" id="chk-random-toggle" checked />
                       <span>Tạo ngẫu nhiên mới từ toàn kho (tắt để thi nguyên văn Đề gốc BCA 6/2026)</span>
                     </label>
-                    <button type="button" id="btn-reroll-checkin" class="btn btn-outline btn-sm">🔀 Đổi tổ hợp câu hỏi &amp; Tự luận khác</button>
+                    <button type="button" id="btn-reroll-checkin" class="btn btn-outline btn-sm">Đổi tổ hợp câu hỏi &amp; Tự luận khác</button>
                   </div>
                   <ul class="checkin-rules">
                     <li><strong>Phần I — Tự luận bắt buộc (30 điểm):</strong> Thời gian tối đa <strong>60 phút</strong>. Gõ trực tiếp trên máy tính, yêu cầu <strong>tối thiểu 500 chữ</strong>. Hết 60 phút hoặc bấm nộp, Phần I sẽ khóa tự động.</li>
@@ -761,7 +761,7 @@
               <div class="pane-header">
                 <span class="badge badge-crimson">PHẦN I: TỰ LUẬN BẮT BUỘC (30 ĐIỂM)</span>
                 <div style="display:flex;gap:8px;align-items:center;">
-                  <button type="button" id="btn-essay-speak-prompt" class="btn btn-outline btn-sm" title="Đọc ngữ liệu và yêu cầu đề bài">🔊 Đọc đề</button>
+                  <button type="button" id="btn-essay-speak-prompt" class="btn btn-outline btn-sm" title="Đọc ngữ liệu và yêu cầu đề bài">Đọc đề</button>
                   <span class="time-hint">Gợi ý: 60 phút</span>
                 </div>
               </div>
@@ -823,14 +823,14 @@
               </div>
 
               <div class="essay-pacing-pill" id="essay-pacing-pill">
-                <span>🎯 Bố cục gợi ý ≥ 500 từ: <strong>Mở bài</strong> (~80 từ) • <strong>Thân bài 3 luận điểm</strong> (~360 từ) • <strong>Kết bài</strong> (~60 từ)</span>
+                <span>Bố cục gợi ý ≥ 500 từ: <strong>Mở bài</strong> (~80 từ) • <strong>Thân bài 3 luận điểm</strong> (~360 từ) • <strong>Kết bài</strong> (~60 từ)</span>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-left:auto;">
-                  <button type="button" id="btn-insert-essay-template" class="btn btn-outline btn-sm hidden">📝 Chèn khung 3 phần</button>
-                  <button type="button" id="btn-essay-citations" class="btn btn-outline btn-sm">📚 Kho dẫn chứng</button>
-                  <button type="button" id="btn-essay-snapshots" class="btn btn-outline btn-sm">🕘 Phiên bản (<span id="snapshot-count-badge">0</span>)</button>
-                  <button type="button" id="btn-copy-essay" class="btn btn-outline btn-sm">📋 Sao chép bài</button>
-                  <button type="button" id="btn-download-essay" class="btn btn-outline btn-sm">⬇ Tải (.txt)</button>
-                  <button type="button" id="btn-print-essay" class="btn btn-outline btn-sm">🖨 In / PDF</button>
+                  <button type="button" id="btn-insert-essay-template" class="btn btn-outline btn-sm hidden">Chèn khung 3 phần</button>
+                  <button type="button" id="btn-essay-citations" class="btn btn-outline btn-sm">Kho dẫn chứng</button>
+                  <button type="button" id="btn-essay-snapshots" class="btn btn-outline btn-sm">Phiên bản (<span id="snapshot-count-badge">0</span>)</button>
+                  <button type="button" id="btn-copy-essay" class="btn btn-outline btn-sm">Sao chép bài</button>
+                  <button type="button" id="btn-download-essay" class="btn btn-outline btn-sm">Tải (.txt)</button>
+                  <button type="button" id="btn-print-essay" class="btn btn-outline btn-sm">In / PDF</button>
                 </div>
               </div>
 
@@ -874,12 +874,12 @@
                 <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
                   <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer;">
                     <input type="checkbox" id="mcq-auto-advance" />
-                    <span>⚡ Tự chuyển câu</span>
+                    <span>Tự chuyển câu</span>
                   </label>
                   <div class="mcq-progress-text">
                     Đã trả lời: <strong id="mcq-answered-count">0</strong> / <strong id="mcq-total-count">60</strong> câu
                   </div>
-                  <button type="button" id="btn-mobile-jump-grid" class="btn btn-outline btn-sm mobile-only-btn" title="Nhảy tới bảng chọn câu hỏi">📋 Bảng câu</button>
+                  <button type="button" id="btn-mobile-jump-grid" class="btn btn-outline btn-sm mobile-only-btn" title="Nhảy tới bảng chọn câu hỏi">Bảng câu</button>
                 </div>
               </div>
 
@@ -959,11 +959,11 @@
             </div>
           </div>
           <div id="smart-hub-tabs" class="mcq-filter-tabs smart-hub-tabs" role="tablist">
-            <button type="button" class="filter-tab active" data-hub-tab="mistakes">🔥 Kho câu hay sai (<span id="hub-mistake-count">0</span>)</button>
-            <button type="button" class="filter-tab" data-hub-tab="flashcards">🃏 Flashcard (1.000 câu BCA)</button>
-            <button type="button" class="filter-tab" data-hub-tab="cheatsheet">⚡ Mẹo nhớ thần tốc</button>
-            <button type="button" class="filter-tab" data-hub-tab="search">🔍 Tra cứu 5.038 câu</button>
-            <button type="button" class="filter-tab" data-hub-tab="analytics">📈 Phân tích năng lực</button>
+            <button type="button" class="filter-tab active" data-hub-tab="mistakes">Kho câu hay sai (<span id="hub-mistake-count">0</span>)</button>
+            <button type="button" class="filter-tab" data-hub-tab="flashcards">Flashcard (1.000 câu BCA)</button>
+            <button type="button" class="filter-tab" data-hub-tab="cheatsheet">Mẹo nhớ nhanh</button>
+            <button type="button" class="filter-tab" data-hub-tab="search">Tra cứu 5.038 câu</button>
+            <button type="button" class="filter-tab" data-hub-tab="analytics">Phân tích năng lực</button>
           </div>
           <div id="smart-hub-stage"></div>
         </div>
@@ -977,16 +977,16 @@
           </div>
           <div class="section-heading" style="margin-bottom:14px;">
             <div>
-              <h1>🛡 Bảng Điều Khiển Quản Trị Hệ Thống (Admin)</h1>
+              <h1>Bảng Điều Khiển Quản Trị Hệ Thống (Admin)</h1>
               <p>Quản lý tài khoản, phân quyền Admin/Thí sinh, theo dõi phiên làm việc đang mở, công bố đề thi và cấu hình hệ thống.</p>
             </div>
-            <button type="button" id="btn-admin-refresh" class="btn btn-outline btn-sm">🔄 Tải lại dữ liệu</button>
+            <button type="button" id="btn-admin-refresh" class="btn btn-outline btn-sm">Tải lại dữ liệu</button>
           </div>
           <div id="admin-tabs" class="mcq-filter-tabs smart-hub-tabs" role="tablist">
-            <button type="button" class="filter-tab active" data-admin-tab="overview">📊 Tổng quan &amp; Lịch sử thí sinh</button>
-            <button type="button" class="filter-tab" data-admin-tab="users">👥 Tài khoản &amp; Phân quyền</button>
-            <button type="button" class="filter-tab" data-admin-tab="exams">📝 Đề thi tùy chỉnh</button>
-            <button type="button" class="filter-tab" data-admin-tab="config">⚙ Cấu hình &amp; Thông báo</button>
+            <button type="button" class="filter-tab active" data-admin-tab="overview">Tổng quan &amp; Lịch sử thí sinh</button>
+            <button type="button" class="filter-tab" data-admin-tab="users">Tài khoản &amp; Phân quyền</button>
+            <button type="button" class="filter-tab" data-admin-tab="exams">Đề thi tùy chỉnh</button>
+            <button type="button" class="filter-tab" data-admin-tab="config">Cấu hình &amp; Thông báo</button>
           </div>
           <div id="admin-stage"></div>
         </div>
@@ -1070,19 +1070,19 @@
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script src="data/ca4_bank.bundle.js" defer></script>
-  <script src="data/hlu_5chapters_extra.js?v=20270102-19" defer></script>
-  <script src="data/docs_2025_2026_extra.js?v=20270102-19" defer></script>
-  <script src="data/hlu_ch4_expand.js?v=20270102-19" defer></script>
-  <script src="data/docs_2025_expand.js?v=20270102-19" defer></script>
-  <script src="data/mod1_expand_520.js?v=20270102-19" defer></script>
-  <script src="data/count_short_expand.js?v=20270102-19" defer></script>
-  <script src="data/groups_expand_1000.js?v=20270102-19" defer></script>
-  <script src="data/essays_expand_800.js?v=20270102-19" defer></script>
-  <script src="data/exams.js?v=20270102-19" defer></script>
-  <script src="js/app.js?v=20270102-19" defer></script>
-  <script src="js/upgrades.js?v=20270102-19" defer></script>
-  <script src="js/auth-sync.js?v=20270102-19" defer></script>
-  <script src="js/google-sync.js?v=20270102-19" defer></script>
+  <script src="data/hlu_5chapters_extra.js?v=20270102-20" defer></script>
+  <script src="data/docs_2025_2026_extra.js?v=20270102-20" defer></script>
+  <script src="data/hlu_ch4_expand.js?v=20270102-20" defer></script>
+  <script src="data/docs_2025_expand.js?v=20270102-20" defer></script>
+  <script src="data/mod1_expand_520.js?v=20270102-20" defer></script>
+  <script src="data/count_short_expand.js?v=20270102-20" defer></script>
+  <script src="data/groups_expand_1000.js?v=20270102-20" defer></script>
+  <script src="data/essays_expand_800.js?v=20270102-20" defer></script>
+  <script src="data/exams.js?v=20270102-20" defer></script>
+  <script src="js/app.js?v=20270102-20" defer></script>
+  <script src="js/upgrades.js?v=20270102-20" defer></script>
+  <script src="js/auth-sync.js?v=20270102-20" defer></script>
+  <script src="js/google-sync.js?v=20270102-20" defer></script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', function () {

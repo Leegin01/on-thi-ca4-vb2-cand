@@ -1170,7 +1170,7 @@
         : '<span class="badge badge-gold">Cần làm mới quyền Google (1 chạm)</span>';
       const dirtyNote = gState.dirty ? '<span class="badge badge-crimson">Có thay đổi chưa đẩy</span>' : '';
       const errBanner = gState.lastError
-        ? `<div class="info-notice-box" style="margin:0;font-size:12.8px;border-left-color:var(--crimson-600);color:var(--ui-crimson-ink);"><strong>⚠ Lưu ý đồng bộ:</strong> ${esc(gState.lastError)}</div>`
+        ? `<div class="info-notice-box" style="margin:0;font-size:12.8px;border-left-color:var(--crimson-600);color:var(--ui-crimson-ink);"><strong>Lưu ý đồng bộ:</strong> ${esc(gState.lastError)}</div>`
         : '';
       const body = `
         <div style="display:grid;gap:14px;">
@@ -1189,12 +1189,12 @@
           ${errBanner}
           ${buildSyncSummaryGridHtml()}
           <div class="info-notice-box" style="margin:0;font-size:12.8px;">
-            <strong>⚡ Đồng bộ toàn bộ &amp; Siêu nhẹ:</strong> Tự động gộp lịch sử thi (kèm mã phiên ngẫu nhiên), bài Tự luận, tiến độ 3 dạng thức, Flashcard, <strong>Mẹo nhớ thần tốc</strong>, sổ nháp phòng thi, độ phủ kho đề và cài đặt Sáng/Tối/Âm thanh/Tốc độ đọc — lưu đúng 1 file ẩn <code>${SYNC_FILE_NAME}</code> trên Google Drive riêng của bạn.
+            <strong>Đồng bộ toàn bộ &amp; Siêu nhẹ:</strong> Tự động gộp lịch sử thi (kèm mã phiên ngẫu nhiên), bài Tự luận, tiến độ 3 dạng thức, Flashcard, <strong>Mẹo nhớ thần tốc</strong>, sổ nháp phòng thi, độ phủ kho đề và cài đặt Sáng/Tối/Âm thanh/Tốc độ đọc — lưu đúng 1 file ẩn <code>${SYNC_FILE_NAME}</code> trên Google Drive riêng của bạn.
           </div>
           ${
             !serverCid
               ? `<details class="gdrive-setup-details">
-                  <summary>⚙ Thay đổi Google OAuth Client ID cá nhân</summary>
+                  <summary>Thay đổi Google OAuth Client ID cá nhân</summary>
                   <div class="form-field" style="margin-top:10px;">
                     <input type="text" id="gdrive-cid-input" value="${esc(cid)}" placeholder="123456789-xxx.apps.googleusercontent.com" />
                     <button type="button" class="btn btn-outline btn-sm" id="btn-gdrive-save-cid" style="margin-top:6px;">Lưu Client ID</button>
@@ -1207,13 +1207,13 @@
       B().showModal('Đồng bộ bằng Tài khoản Google', body, [
         { label: 'Ngắt kết nối', className: 'btn btn-outline-danger', onClick: () => disconnect() },
         {
-          label: '⬇ Sao lưu JSON',
+          label: 'Sao lưu JSON',
           className: 'btn btn-outline',
           onClick: () => downloadLocalBackup()
         },
         { label: 'Đóng', className: 'btn btn-outline' },
         {
-          label: isTokenValid() ? '🔄 Đồng bộ ngay' : '🔗 Kết nối lại & Đồng bộ',
+          label: isTokenValid() ? 'Đồng bộ ngay' : 'Kết nối lại & Đồng bộ',
           className: 'btn btn-primary',
           keepOpen: true,
           onClick: async () => {
