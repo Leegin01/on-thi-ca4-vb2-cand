@@ -410,7 +410,7 @@
     const goals = getGoals();
     const params = new URLSearchParams({
       action: 'TEMPLATE',
-      text: '🎯 Ngày thi VB2 CAND — Tổ hợp CA4',
+      text: 'Ngày thi VB2 CAND — Tổ hợp CA4',
       dates: `${fmtDay(d1)}/${fmtDay(d2)}`,
       ctz: 'Asia/Ho_Chi_Minh',
       details: `Kỳ thi tuyển sinh Đại học chính quy tuyển mới (Văn bằng 2 CAND) — Tổ hợp CA4.\n• Mục tiêu: ${goals.dailyMcq} câu TN/ngày\n• Mở hệ thống ôn thi: ${getReminderAppUrl()}`,
@@ -544,7 +544,7 @@
         ${
           examDateUrl
             ? `<div class="gcal-examdate-row">
-                <span>🎯 Ngày thi mục tiêu đã lưu: <strong>${esc(examDateLabel)}</strong></span>
+                <span>Ngày thi mục tiêu đã lưu: <strong>${esc(examDateLabel)}</strong></span>
                 <a href="${esc(examDateUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">+ Thêm ngày thi vào Lịch Google</a>
               </div>`
             : `<div class="gcal-examdate-row is-muted">
@@ -789,12 +789,12 @@
         </div>
       </div>
       <div class="daily-quick-links">
-        <button type="button" class="btn btn-outline btn-sm" data-open-hub="mistakes">🔥 Câu sai (${mistakeCount})</button>
-        <button type="button" class="btn btn-outline btn-sm" data-open-hub="flashcards">🃏 Flashcard</button>
-        <button type="button" class="btn btn-outline btn-sm" data-open-hub="cheatsheet">⚡ Mẹo nhớ</button>
-        <button type="button" class="btn btn-outline btn-sm" data-open-hub="search">🔍 Tra cứu</button>
-        <button type="button" class="btn btn-outline btn-sm" data-open-hub="analytics">📈 Phân tích</button>
-        <button type="button" class="btn btn-outline btn-sm btn-gcal-strip" id="btn-open-calendar-reminder" title="Thêm nhắc nhở giờ học vào Lịch Google">📅 Nhắc học</button>
+        <button type="button" class="btn btn-outline btn-sm" data-open-hub="mistakes">Câu sai (${mistakeCount})</button>
+        <button type="button" class="btn btn-outline btn-sm" data-open-hub="flashcards">Flashcard</button>
+        <button type="button" class="btn btn-outline btn-sm" data-open-hub="cheatsheet">Mẹo nhớ</button>
+        <button type="button" class="btn btn-outline btn-sm" data-open-hub="search">Tra cứu</button>
+        <button type="button" class="btn btn-outline btn-sm" data-open-hub="analytics">Phân tích</button>
+        <button type="button" class="btn btn-outline btn-sm btn-gcal-strip" id="btn-open-calendar-reminder" title="Thêm nhắc nhở giờ học vào Lịch Google">Nhắc học</button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-open-spotlight" title="Đi nhanh toàn hệ thống (Ctrl+K / Cmd+K)">⌘ Đi nhanh<span class="kbd-hint">Ctrl+K</span></button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-edit-daily-goals" title="Chỉnh mục tiêu ngày">⚙</button>
       </div>
@@ -1136,8 +1136,8 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             ${
               stats.unresolvedCount > 0
-                ? `<button id="btn-start-mistake-drill" class="btn btn-primary">🎯 Ôn sửa ${stats.unresolvedCount} câu sai ngay</button>
-                   <button id="btn-launch-mistake-exam" class="btn btn-secondary">⚡ Tạo đề thi từ câu sai</button>`
+                ? `<button id="btn-start-mistake-drill" class="btn btn-primary">Ôn sửa ${stats.unresolvedCount} câu sai ngay</button>
+                   <button id="btn-launch-mistake-exam" class="btn btn-secondary">Tạo đề thi từ câu sai</button>`
                 : ''
             }
           </div>
@@ -1906,7 +1906,7 @@
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <button type="button" id="btn-search-reset-filters" class="btn btn-outline btn-sm">↺ Xóa bộ lọc</button>
               <button type="button" id="btn-search-print" class="btn btn-outline btn-sm no-print">🖨 In phiếu ôn</button>
-              <button type="button" id="btn-search-launch-quiz" class="btn btn-secondary btn-sm">⚡ Luyện nhanh kết quả (≤30 câu)</button>
+              <button type="button" id="btn-search-launch-quiz" class="btn btn-secondary btn-sm">Luyện nhanh kết quả (≤30 câu)</button>
               <span id="hub-search-meta" class="exam-filter-meta"></span>
             </div>
           </div>
@@ -2085,9 +2085,9 @@
           ${mistakeCnt > 0 ? ` Bạn đang có <strong>${mistakeCnt} câu sai</strong> chưa khắc phục trong Kho câu sai.` : ''}
         </p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          ${mistakeCnt > 0 ? '<button class="btn btn-primary btn-sm" id="btn-ana-drill-mistakes">🎯 Luyện lại câu sai ngay</button>' : ''}
-          <button class="btn btn-outline btn-sm" data-view="topic-practice">⚖️ Vào luyện theo Chuyên đề</button>
-          <button class="btn btn-outline btn-sm" id="btn-ana-quick-exam">⚡ Thi nhanh cải thiện tốc độ</button>
+          ${mistakeCnt > 0 ? '<button class="btn btn-primary btn-sm" id="btn-ana-drill-mistakes">Luyện lại câu sai ngay</button>' : ''}
+          <button class="btn btn-outline btn-sm" data-view="topic-practice">Vào luyện theo Chuyên đề</button>
+          <button class="btn btn-outline btn-sm" id="btn-ana-quick-exam">Thi nhanh cải thiện tốc độ</button>
         </div>
       `;
     }
@@ -2184,7 +2184,7 @@
           </div>
         </div>
         <div class="panel">
-          <h3 style="margin-top:0;">🎯 Tỷ lệ đúng theo Dạng thức &amp; Mức độ</h3>
+          <h3 style="margin-top:0;">Tỷ lệ đúng theo Dạng thức &amp; Mức độ</h3>
           ${renderBars(byType)}
           <hr style="border:none;border-top:1px solid var(--slate-200);margin:14px 0;"/>
           ${renderBars(byLevel)}
@@ -2204,7 +2204,7 @@
           <strong>Thẻ đã lưu:</strong> ${starredCount} câu${deltaText}
         </p>
         <div class="info-notice-box" style="margin:0 0 12px;font-size:13px;">
-          <strong>💎 Kiểm chứng chống trùng lặp:</strong>
+          <strong>Kiểm chứng chống trùng lặp:</strong>
           <strong>${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + djExamsCnt} đề chuẩn 0% trùng</strong> (Đề 6/2026 + ${djExamsCnt} đề CA4-NT = ${((window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + djExamsCnt) * 60} câu — <strong>0 câu trùng</strong>) •
           <strong>3 Dạng thức TN</strong> (${totalUniqueBank} câu — <strong>0 câu trùng</strong>) •
           <strong>800 đề Tự luận</strong> riêng biệt •
@@ -2327,12 +2327,12 @@
       <div class="panel" style="margin-bottom:16px;">
         <div class="section-heading" style="margin-bottom:12px;">
           <div>
-            <h2 style="margin:0 0 4px;">⚡ Bảng Mẹo Nhớ Thần Tốc &amp; Tự Kiểm Tra (Active Recall)</h2>
+            <h2 style="margin:0 0 4px;">Bảng Mẹo Nhớ Nhanh &amp; Tự Kiểm Tra (Active Recall)</h2>
             <p style="margin:0;">Tổng hợp cô đọng <strong>${totalAll} kiến thức vàng</strong> hay ra nhất trong đề CA4 • Đã thuộc: <strong>${masteredTotal}/${totalAll}</strong> (${pct}%).</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" id="btn-cs-blind-toggle" class="btn ${upState.csBlind ? 'btn-primary' : 'btn-outline'} btn-sm">${upState.csBlind ? '👁 Hiện lại tất cả đáp án' : '🙈 Che đáp án (Tự nhẩm)'}</button>
-            <button type="button" id="btn-cs-quick-drill" class="btn btn-secondary btn-sm">⚡ Test nhanh 10 câu mốc số</button>
+            <button type="button" id="btn-cs-quick-drill" class="btn btn-secondary btn-sm">Test nhanh 10 câu mốc số</button>
           </div>
         </div>
         <div class="cs-toolbar">
@@ -3509,7 +3509,7 @@
             <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Loại bỏ toàn bộ câu đã làm trong lịch sử — 0% lặp lại câu cũ!</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'short15' ? 'active' : ''}" data-qmode="short15">
-            <strong>⚡ Thi nhanh 15 câu (20 phút)</strong>
+            <strong>Thi nhanh 15 câu (20 phút)</strong>
             <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Luyện phản xạ nhanh theo 3 dạng thức BCA hoặc 5 chủ đề độc lập.</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'short30' ? 'active' : ''}" data-qmode="short30">
@@ -3517,7 +3517,7 @@
             <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Đủ cả 3 dạng thức câu hỏi theo tỷ lệ ma trận 20-30-50.</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'mistakes' ? 'active' : ''}" data-qmode="mistakes">
-            <strong>🔥 Đề tổng ôn câu sai (${Math.min(30, mistakeCnt)} câu)</strong>
+            <strong>Đề tổng ôn câu sai (${Math.min(30, mistakeCnt)} câu)</strong>
             <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Tạo bài kiểm tra từ những câu bạn từng làm sai.</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'starred' ? 'active' : ''}" data-qmode="starred">
@@ -3563,7 +3563,7 @@
           <div class="form-field">
             <label for="qe-target-select">Chọn mã đề thi 60 câu:</label>
             <select id="qe-target-select">
-              <option value="random-disjoint">🎲 Tạo ngẫu nhiên mới trong ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + (window.CA4_DISJOINT_EXAMS || []).length} đề cố định (từ toàn kho 5.038 câu)</option>
+              <option value="random-disjoint">Tạo ngẫu nhiên mới trong ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + (window.CA4_DISJOINT_EXAMS || []).length} đề cố định (từ toàn kho 5.038 câu)</option>
               <option value="exam-ref-2026">Đề Tham Khảo Chính Thức BCA 6/2026 (60 câu)</option>
               <option value="random">Lưu trữ: Bốc ngẫu nhiên trong ${totalCodes} mã tổng hợp (có giao câu)</option>
               <option value="custom">Lưu trữ: Nhập số mã đề cụ thể (1 – ${totalCodes})</option>

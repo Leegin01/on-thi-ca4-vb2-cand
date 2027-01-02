@@ -2722,11 +2722,15 @@
         </div>
       </div>
 
-      <div class="section-heading">
+      <div class="section-heading" style="gap:12px;">
         <div>
           <h2>Xem lại chi tiết ${evalRes.totalQuestions} câu Trắc nghiệm &amp; Đầy đủ đáp án</h2>
         </div>
-        <div class="mcq-filter-tabs" id="review-filter-tabs">
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;" class="no-print">
+          <input type="text" id="review-search-input" class="exam-search-input" style="max-width:250px;min-width:180px;padding:7px 11px;font-size:13px;" placeholder="Lọc theo từ khóa, Điều luật..." aria-label="Lọc câu hỏi xem lại" />
+        </div>
+      </div>
+      <div class="mcq-filter-tabs" id="review-filter-tabs" style="margin-bottom:12px;">
           <button class="filter-tab active" data-rev-filter="all">Tất cả (${evalRes.totalQuestions})</button>
           ${
             hasSavedAnswers
@@ -2739,7 +2743,6 @@
           `
               : ''
           }
-        </div>
       </div>
       ${
         !hasSavedAnswers
@@ -2899,19 +2902,40 @@
       });
     }
 
-    const renderReviewList = (filterMode) => {
+    let activeReviewFilter = 'all';
+    let activeReviewQuery = '';
+
+    const renderReviewList = (filterMode, queryText) => {
+      if (typeof filterMode === 'string') activeReviewFilter = filterMode;
+      if (typeof queryText === 'string') activeReviewQuery = queryText;
+      const qNorm = stripVietnameseAccents(normalizeShortAnswer(activeReviewQuery));
       const filtered = evalRes.details.filter((d) => {
-        if (!hasSavedAnswers) return true;
-        if (filterMode === 'wrong') return !d.isCorrect;
-        if (filterMode === 'blank') {
-          return d.question.type === 'short'
-            ? typeof d.userVal !== 'string' || !d.userVal.trim()
-            : typeof d.userVal !== 'number';
+        if (hasSavedAnswers) {
+          if (activeReviewFilter === 'wrong' && d.isCorrect) return false;
+          if (activeReviewFilter === 'blank') {
+            const isBlank =
+              d.question.type === 'short'
+                ? typeof d.userVal !== 'string' || !d.userVal.trim()
+                : typeof d.userVal !== 'number';
+            if (!isBlank) return false;
+          }
+          if (activeReviewFilter === 'correct' && !d.isCorrect) return false;
+          if (activeReviewFilter === 'flagged' && !(ctx.savedFlagged && ctx.savedFlagged[d.question.id])) return false;
         }
-        if (filterMode === 'correct') return d.isCorrect;
-        if (filterMode === 'flagged') return Boolean(ctx.savedFlagged && ctx.savedFlagged[d.question.id]);
+        if (qNorm) {
+          const qq = d.question;
+          const hay = stripVietnameseAccents(
+            [qq.prompt, qq.explanation, qq.topic, qq.passage, qq.displayAnswer, ...(qq.options || [])].join(' ').toLowerCase()
+          );
+          if (!hay.includes(qNorm)) return false;
+        }
         return true;
       });
+      if (!filtered.length) {
+        $('review-questions-list').innerHTML =
+          '<div class="panel" style="text-align:center;padding:24px;"><p style="margin:0;">Không tìm thấy câu hỏi nào khớp bộ lọc hiện tại.</p></div>';
+        return;
+      }
       $('review-questions-list').innerHTML = filtered
         .map((d) => {
           const q = d.question;
@@ -2999,7 +3023,14 @@
         .join('');
     };
 
-    renderReviewList('all');
+    renderReviewList('all', '');
+    const revSearchInp = $('review-search-input');
+    if (revSearchInp) {
+      const debouncedRevFilter = debounce((val) => {
+        renderReviewList(activeReviewFilter, val);
+      }, 90);
+      revSearchInp.addEventListener('input', (e) => debouncedRevFilter(e.target.value));
+    }
     const starAllBtn = $('btn-star-all-wrong');
     if (starAllBtn) {
       starAllBtn.addEventListener('click', () => {
@@ -3539,7 +3570,7 @@
       bodyHtml += `
         <div class="memory-anchor-card">
           <div class="memory-anchor-head">
-            <strong class="memory-anchor-title">🧠 CHỐT ĐÁP ÁN &amp; MẸO GHI NHỚ SIÊU TỐC</strong>
+            <strong class="memory-anchor-title">CHỐT ĐÁP ÁN &amp; MẸO GHI NHỚ</strong>
             ${statusBadge}
           </div>
           <div class="memory-core-answer">
@@ -3547,7 +3578,7 @@
           </div>
           ${
             anchors.length
-              ? `<div class="memory-tags-row">${anchors.map((a) => `<span class="memory-tag">🔑 ${escapeHtml(a)}</span>`).join('')}</div>`
+              ? `<div class="memory-tags-row">${anchors.map((a) => `<span class="memory-tag">${escapeHtml(a)}</span>`).join('')}</div>`
               : ''
           }
           <div class="memory-anchor-desc">
@@ -3604,7 +3635,7 @@
         <div class="mcq-nav-footer">
           <button class="btn btn-outline" id="btn-topic-prev" ${tq.idx === 0 ? 'disabled' : ''}>← Câu trước</button>
           <span class="meta-subtle-text">
-            ${!tq.passedCurrent ? '🔒 Chế độ học chắc: Hãy trả lời đúng để mở khóa Câu tiếp theo' : tq.idx >= activeItems.length - 1 ? '🎉 Đã tới câu cuối danh sách!' : '✓ Đã chốt kiến thức — Bấm → để sang câu kế tiếp'}
+            ${!tq.passedCurrent ? 'Chế độ học chắc: Hãy trả lời đúng để mở khóa Câu tiếp theo' : tq.idx >= activeItems.length - 1 ? 'Đã tới câu cuối danh sách.' : 'Đã chốt kiến thức — Bấm → hoặc Enter để sang câu kế tiếp'}
           </span>
           <button class="btn btn-primary" id="btn-topic-next" ${!canGoNext ? 'disabled' : ''}>Câu tiếp theo →</button>
         </div>
@@ -3715,6 +3746,7 @@
         tq.userVal = inp.value;
         if (isShortAnswerCorrect(q, tq.userVal)) {
           tq.passedCurrent = true;
+          triggerHaptic(8);
           if (tq.hadMistakeOnCurrent) {
             tq.correctedCount++;
           } else {
@@ -3726,6 +3758,7 @@
         } else {
           tq.shortAttempts++;
           tq.hadMistakeOnCurrent = true;
+          triggerHaptic(18);
           recordTopicMistake(tq, q);
         }
         saveTopicProgress(tq.topic.id, tq);
@@ -3758,6 +3791,7 @@
           tq.userVal = oi;
           if (oi === q.answer) {
             tq.passedCurrent = true;
+            triggerHaptic(8);
             if (tq.hadMistakeOnCurrent) {
               tq.correctedCount++;
             } else {
@@ -3769,6 +3803,7 @@
           } else {
             tq.wrongAttempts.push(oi);
             tq.hadMistakeOnCurrent = true;
+            triggerHaptic(18);
             recordTopicMistake(tq, q);
           }
           saveTopicProgress(tq.topic.id, tq);
@@ -4680,7 +4715,8 @@
       } else if (state.currentView === 'topic-practice' && state.topicQuiz) {
         if (e.key === 'ArrowLeft' && $('btn-topic-prev') && !$('btn-topic-prev').disabled) {
           $('btn-topic-prev').click();
-        } else if (e.key === 'ArrowRight' && $('btn-topic-next') && !$('btn-topic-next').disabled) {
+        } else if ((e.key === 'ArrowRight' || (state.topicQuiz.passedCurrent && (e.key === 'Enter' || e.key === ' '))) && $('btn-topic-next') && !$('btn-topic-next').disabled) {
+          e.preventDefault();
           $('btn-topic-next').click();
         } else if (!state.topicQuiz.passedCurrent) {
           const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
