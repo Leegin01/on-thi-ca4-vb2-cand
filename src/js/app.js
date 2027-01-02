@@ -1827,83 +1827,155 @@
     saveDraft();
   }
 
+  function buildOfficialBca2026Samples() {
+    const sample1 = [
+      {
+        label: 'Mở bài • 2–3đ',
+        text: 'Trong suốt sự nghiệp cách mạng, Chủ tịch Hồ Chí Minh luôn xem thanh niên là rường cột của nước nhà, là lực lượng xung kích tiếp nối con đường độc lập dân tộc gắn liền với chủ nghĩa xã hội. Trích trong Hồ Chí Minh toàn tập, Tập 12, trang 519 (được chọn làm ngữ liệu Đề tham khảo BCA 6/2026), Người căn dặn: “Tương lai thuộc về thanh niên. Tương lai là cách mạng luôn tiến lên. Là chủ của tương lai, thanh niên không thể không có lý tưởng cao cả. Vì vậy thanh niên phải có cuộc sống chính trị tích cực và cách mạng.” Lời dạy ấy khẳng định rõ sứ mệnh lịch sử và yêu cầu tu dưỡng chính trị của thế hệ trẻ trong mọi giai đoạn phát triển của đất nước.'
+      },
+      {
+        label: 'Giải thích đoạn trích • 5–6đ',
+        text: 'Đoạn trích chứa đựng ba tầng ý gắn kết chặt chẽ. Trước hết, “tương lai thuộc về thanh niên” và “cách mạng luôn tiến lên” nhấn mạnh thanh niên không chỉ là người thụ hưởng thành quả quá khứ mà còn là chủ thể trực tiếp kiến tạo vận mệnh dân tộc trước những biến đổi không ngừng. Tiếp đó, “lý tưởng cao cả” là mục tiêu sống vượt lên trên toan tính cá nhân nhỏ hẹp, hướng tới độc lập dân tộc, hạnh phúc Nhân dân và sự phồn vinh của đất nước. Từ nền tảng ấy, “cuộc sống chính trị tích cực và cách mạng” đòi hỏi người trẻ phải có lập trường kiên định, bản lĩnh vững vàng, quan tâm sâu sắc đến vận nước và sẵn sàng hành động vì lợi ích chung chứ không thờ ơ, đứng ngoài dòng chảy thời đại.'
+      },
+      {
+        label: 'Bàn luận & Liên hệ thanh niên hiện nay • 12–14đ',
+        text: 'Bước vào giai đoạn đất nước đẩy mạnh chuyển đổi số, phát triển kinh tế tri thức và tinh gọn bộ máy hành chính theo hướng hiệu lực, hiệu quả, lời căn dặn của Bác càng mang tính thời sự sâu sắc. Thực tế chứng minh hàng triệu thanh niên Việt Nam đang phát huy tốt vai trò “người làm chủ tương lai” qua phong trào khởi nghiệp sáng tạo, nghiên cứu khoa học, xung kích giữ gìn an ninh trật tự tại cơ sở và hỗ trợ người dân tiếp cận dịch vụ công trực tuyến. Đối với thế hệ trẻ định hướng dự tuyển hệ Văn bằng 2 Công an nhân dân, yêu cầu về “lý tưởng cao cả” và “cuộc sống chính trị tích cực” càng đặc biệt thiết thực: người chiến sĩ tương lai phải kết hợp hài hòa tri thức chuyên môn dân sự với bản lĩnh chính trị kiên định, tuyệt đối trung thành với Đảng, Tổ quốc và Nhân dân, sẵn sàng nhận và hoàn thành mọi nhiệm vụ khó khăn.'
+      },
+      {
+        label: 'Phản đề & Giải pháp • 5–6đ',
+        text: 'Tuy vậy, vẫn cần thẳng thắn phê phán một bộ phận người trẻ sống thiếu mục tiêu, chạy theo hưởng thụ thực dụng hoặc rơi vào tình trạng “nhạt Đảng, khô Đoàn, xa rời chính trị”, dễ bị tác động bởi thông tin xấu độc trên không gian mạng. Để hiện thực hóa lời dạy của Bác, mỗi thanh niên cần chủ động học tập nâng cao lý luận chính trị và hiểu biết Hiến pháp, pháp luật; rèn luyện tư duy tỉnh táo khi tiếp nhận thông tin số; đồng thời kiên trì tu dưỡng đạo đức, tác phong kỷ luật theo Sáu điều Bác Hồ dạy Công an nhân dân và tích cực tham gia các hoạt động cộng đồng ngay từ cơ sở.'
+      },
+      {
+        label: 'Kết bài • 2–3đ',
+        text: 'Lời căn dặn của Chủ tịch Hồ Chí Minh trong Tập 12 vẫn nguyên giá trị soi đường cho thanh niên Việt Nam hôm nay. Giữ vững lý tưởng cao cả, sống có trách nhiệm chính trị và cống hiến bằng hành động cụ thể chính là cách thiết thực nhất để mỗi người trẻ — nhất là thí sinh dự thi Tổ hợp CA4 — xứng đáng với niềm tin yêu của Đảng, Nhà nước và Nhân dân.'
+      }
+    ];
+
+    const sample2 = [
+      {
+        label: 'Mở bài • 2–3đ',
+        text: 'Một dân tộc chỉ thực sự vững mạnh khi thế hệ trẻ biết nhìn xa hơn lợi ích trước mắt để gắn tương lai cá nhân với vận mệnh đất nước. Đó cũng là tinh thần xuyên suốt trong lời dạy của Chủ tịch Hồ Chí Minh được trích từ Hồ Chí Minh toàn tập, Tập 12, trang 519: “Tương lai thuộc về thanh niên. Tương lai là cách mạng luôn tiến lên. Là chủ của tương lai, thanh niên không thể không có lý tưởng cao cả. Vì vậy thanh niên phải có cuộc sống chính trị tích cực và cách mạng.” Đặt giữa bối cảnh xã hội nhiều cơ hội lẫn thách thức hiện nay, thông điệp này là lời nhắc nhở thẳng thắn về trách nhiệm công dân và bản lĩnh chính trị của người trẻ.'
+      },
+      {
+        label: 'Giải thích đoạn trích • 5–6đ',
+        text: 'Vì sao Bác lại gắn chặt “tương lai” với “lý tưởng cao cả” và “cuộc sống chính trị tích cực, cách mạng”? Bởi nếu ví đất nước như con tàu đang vượt sóng, thanh niên chính là những người cầm lái kế cận; cách mạng luôn vận động đi lên nên người trẻ không thể đứng yên hay an phận. Có lý tưởng cao cả giúp thanh niên phân biệt rõ điều đáng theo đuổi với những giá trị hào nhoáng nhất thời. Còn cuộc sống chính trị tích cực không phải là nói lời khẩu hiệu suông, mà là năng lực nhận thức đúng chủ trương của Đảng, chính sách, pháp luật của Nhà nước, dám bảo vệ lẽ phải và hành động thiết thực vì cộng đồng.'
+      },
+      {
+        label: 'Bàn luận & Phản biện thực tiễn • 12–14đ',
+        text: 'Nhìn thẳng vào đời sống đương đại, bên cạnh rất nhiều tấm gương trí thức trẻ, chiến sĩ trẻ ngày đêm cống hiến nơi biên giới, hải đảo, trên mặt trận chuyển đổi số và phòng chống tội phạm mạng, không ít bạn trẻ lại ngộ nhận rằng “chính trị là việc của người khác, mình chỉ cần lo kiếm sống cá nhân”. Quan niệm ấy tạo ra khoảng trống nguy hiểm: khi thờ ơ trước các vấn đề chung của đất nước, người trẻ dễ trở nên thụ động, thậm chí bị lôi kéo bởi các luận điệu xuyên tạc, kích động trên mạng xã hội. Ngược lại, một thế hệ thanh niên tỉnh táo, có lý tưởng phụng sự và hiểu biết pháp luật sẽ chính là “lá chắn mềm” vững chắc bảo vệ nền tảng tư tưởng và giữ vững kỷ cương xã hội. Với thí sinh có hoài bão bước vào lực lượng Công an nhân dân, thái độ bàng quan chính trị là điều hoàn toàn không thể chấp nhận.'
+      },
+      {
+        label: 'Giải pháp & Liên hệ bản thân • 5–6đ',
+        text: 'Điều quan trọng nhất là biến nhận thức đúng thành kỷ luật sống hằng ngày. Mỗi người trẻ cần bắt đầu từ những việc làm cụ thể: học tập nghiêm túc để làm chủ tri thức chuyên môn và công nghệ; kiểm chứng nguồn tin trước khi chia sẻ trên mạng xã hội; gương mẫu tuân thủ Hiến pháp, pháp luật từ giao thông đến công vụ; và không ngừng tự soi, tự sửa để giữ gìn sự liêm chính, tận tụy. Nếu vinh dự được rèn luyện trong môi trường Công an nhân dân, tinh thần “vì nước quên thân, vì dân phục vụ” phải trở thành thước đo cho mọi quyết định và hành động của bản thân.'
+      },
+      {
+        label: 'Kết bài • 2–3đ',
+        text: 'Tương lai không tự nhiên trở nên tươi sáng nếu thiếu đi bản lĩnh và khát vọng của người làm chủ nó. Khắc ghi lời dạy của Chủ tịch Hồ Chí Minh, mỗi thanh niên hôm nay cần nuôi dưỡng lý tưởng cách mạng trong sáng, sống tích cực, trách nhiệm và hành động kiên định để đóng góp xứng đáng vào hành trình phát triển đất nước phồn vinh, an toàn và văn minh.'
+      }
+    ];
+
+    return { sample1, sample2 };
+  }
+
+  function extractCoreEssayIssue(essay) {
+    const rawQ = String(essay.question || '').trim();
+    const cleaned = rawQ
+      .replace(/^Từ ngữ liệu trên,\s*/i, '')
+      .replace(/^Anh\/chị hãy viết\s+(?:một\s+)?bài(?:\s+văn)?\s+nghị luận(?:\s+xã hội)?\s*(?:\([^)]*\))?\s*/i, '')
+      .replace(/^(?:trình bày(?:\s+cách hiểu|\s+suy nghĩ)?(?:\s+của mình)?\s+về|bàn về vấn đề:?|bàn về|phân tích)\s*/i, '')
+      .replace(/\.$/, '')
+      .trim();
+    return cleaned || String(essay.title || '').trim();
+  }
+
+  function isOfficialBca2026Essay(essay) {
+    if (!essay) return false;
+    const src = String(essay.stimulusSource || '');
+    const ttl = String(essay.title || '');
+    return /Đề\s+(?:thi\s+)?tham\s+khảo\s+BCA\s+6\/2026/i.test(src) || /Đề\s+tham\s+khảo\s+BCA\s+6\/2026/i.test(ttl);
+  }
+
   function buildFullSampleEssayParagraphs(essay) {
+    if (isOfficialBca2026Essay(essay)) return buildOfficialBca2026Samples().sample1;
+
     const title = String(essay.title || '').trim();
     const stimulus = String(essay.stimulus || '').trim();
-    const question = String(essay.question || '').trim();
+    const source = String(essay.stimulusSource || '').trim();
     const outline = Array.isArray(essay.outline) ? essay.outline : [];
     const excerpt = String(essay.sampleExcerpt || '').trim();
+    const coreIssue = extractCoreEssayIssue(essay);
 
-    const cleanOutlinePoint = (raw) =>
+    const cleanPoint = (raw) =>
       String(raw || '')
         .replace(/^\d+\.\s*/, '')
         .replace(/^[^:]+:\s*/, '')
+        .replace(/\.$/, '')
         .trim();
 
-    const p1Text = excerpt && !excerpt.endsWith('...')
+    const pExplain = cleanPoint(outline[1] || outline[0] || '');
+    const pDiscuss = cleanPoint(outline[2] || '');
+    const pSolution = cleanPoint(outline[3] || '');
+    const pEnd = cleanPoint(outline[4] || '');
+
+    const p1 = excerpt && !excerpt.endsWith('...')
       ? excerpt
-      : `Trong tiến trình xây dựng Nhà nước pháp quyền xã hội chủ nghĩa Việt Nam và hội nhập quốc tế sâu rộng hiện nay, những vấn đề gắn với đời sống pháp lý, đạo đức công dân và kỷ cương xã hội ngày càng đòi hỏi mỗi cá nhân phải có nhận thức đúng đắn và bản lĩnh hành động vững vàng. Chính vì vậy, vấn đề "${title}" không chỉ mang ý nghĩa lý luận sâu sắc mà còn đặt ra yêu cầu thiết thực đối với thế hệ trẻ, đặc biệt là những công dân đang hướng tới mục tiêu rèn luyện, cống hiến trong lực lượng Công an nhân dân. ${excerpt ? excerpt.replace(/\.\.\.+$/, '.') : stimulus}`;
+      : `Trong tiến trình xây dựng Nhà nước pháp quyền xã hội chủ nghĩa Việt Nam hiện nay, những yêu cầu về đạo đức công dân, bản lĩnh chính trị và kỷ cương pháp luật luôn giữ vị trí then chốt. ${stimulus ? `Đề bài đặt ra vấn đề từ ngữ liệu${source ? ' (' + source + ')' : ''}: “${stimulus.replace(/\.$/, '')}.” ` : ''}Từ gợi mở đó, bài viết tập trung bàn luận về ${coreIssue}.`;
 
-    const pointExplain = cleanOutlinePoint(outline[1] || outline[0] || '');
-    const p2Text = `Trước hết, cần nhận thức rõ bản chất của vấn đề thông qua bối cảnh thực tiễn được đặt ra. ${stimulus} Từ thực tiễn đó, yêu cầu trọng tâm cần làm rõ là ${pointExplain || title.toLowerCase()}. Trên thực tế, bên cạnh tuyệt đại đa số cán bộ, đảng viên và thanh niên có ý thức tu dưỡng, chấp hành nghiêm Hiến pháp, pháp luật và phát huy tinh thần trách nhiệm công dân, vẫn còn tồn tại một bộ phận thiếu bản lĩnh, nhận thức phiến diện hoặc chạy theo lợi ích cục bộ trước mắt mà xem nhẹ kỷ cương chung. Nếu những lệch lạc ấy không được nhìn nhận thẳng thắn và kịp thời điều chỉnh bằng cả giáo dục đạo đức lẫn chế tài pháp luật nghiêm minh thì sẽ làm suy giảm niềm tin xã hội và ảnh hưởng trực tiếp đến hiệu lực quản lý nhà nước.`;
+    const p2 = `Trước hết, cần nhận thức rõ nội hàm cốt lõi của vấn đề “${title}”. ${pExplain ? pExplain.charAt(0).toUpperCase() + pExplain.slice(1) + '.' : 'Đây là chuẩn mực gắn liền giữa nhận thức lý luận đúng đắn và hành động tự giác trong thực tế.'} Nhìn vào thực tiễn đời sống, đại đa số công dân và thế hệ trẻ đều tích cực tu dưỡng, tôn trọng Hiến pháp và pháp luật; song vẫn còn một bộ phận thiếu bản lĩnh, dễ chạy theo lợi ích trước mắt hoặc thờ ơ trước trách nhiệm chung. Nhận diện thẳng thắn cả hai mặt là cơ sở để hành động đúng hướng.`;
 
-    const pointDiscuss = cleanOutlinePoint(outline[2] || '');
-    const p3Text = `Đi sâu bàn luận về giá trị và tầm quan trọng của vấn đề "${title}", có thể khẳng định đây là thước đo trực tiếp phản ánh trình độ văn hóa pháp lý và phẩm chất nhân cách của con người trong xã hội hiện đại. ${pointDiscuss ? 'Cụ thể, ' + pointDiscuss.charAt(0).toLowerCase() + pointDiscuss.slice(1).replace(/\.$/, '') + '.' : ''} Khi mỗi cá nhân biết đặt lợi ích chung của cộng đồng, của Tổ quốc lên trên toan tính ích kỷ cá nhân, đồng thời chủ động giải quyết các vấn đề đặt ra theo đúng quy định của Hiến pháp và pháp luật thì trật tự, an toàn xã hội sẽ được giữ vững từ gốc. Ngược lại, mọi biểu hiện thờ ơ, vô cảm, thiếu chuẩn mực hoặc lạm dụng quyền tự do cá nhân trái giới hạn luật định đều dễ trở thành kẽ hở cho vi phạm pháp luật và tiêu cực phát sinh. Đối với học viên, cán bộ dự tuyển hệ Văn bằng 2 Công an nhân dân, nhận thức sâu sắc yêu cầu "${question.replace(/^Viết bài nghị luận xã hội[^b]*bàn về\s*/i, '').replace(/\.$/, '')}" còn mang ý nghĩa đặc biệt: bản thân người chiến sĩ thực thi pháp luật trước hết phải là tấm gương mẫu mực về đạo đức, tác phong chính quy và tinh thần thượng tôn pháp luật.`;
+    const p3 = `Bàn sâu hơn về ý nghĩa và tác động của vấn đề đối với xã hội và công tác bảo đảm an ninh, trật tự, có thể khẳng định: ${pDiscuss ? pDiscuss.charAt(0).toLowerCase() + pDiscuss.slice(1) + '.' : 'khi giá trị đúng đắn được đề cao, niềm tin của Nhân dân vào pháp luật và bộ máy công quyền sẽ được củng cố vững chắc.'} Ngược lại, mọi biểu hiện lệch chuẩn, vô cảm hoặc làm việc hình thức đều dễ tạo kẽ hở cho vi phạm và tiêu cực nảy sinh. Đối với thí sinh dự tuyển Văn bằng 2 Công an nhân dân, hiểu sâu “${title}” có ý nghĩa trực tiếp: người giữ gìn pháp luật trước hết phải là tấm gương sáng về đạo đức, kỷ luật và tinh thần phụng sự Nhân dân.`;
 
-    const pointSolution = cleanOutlinePoint(outline[3] || '');
-    const p4Text = `Để chuyển hóa nhận thức đúng đắn thành hành động thiết thực trong đời sống hằng ngày, mỗi công dân nói chung và thí sinh dự thi tổ hợp CA4 nói riêng cần thực hiện đồng bộ nhiều giải pháp căn cơ. ${pointSolution ? 'Trọng tâm trước hết là ' + pointSolution.charAt(0).toLowerCase() + pointSolution.slice(1).replace(/\.$/, '') + '.' : ''} Mỗi người cần chủ động học tập nâng cao hiểu biết về Hiến pháp, pháp luật, rèn luyện tư duy phản biện tỉnh táo để nhận diện đúng – sai trước những tác động phức tạp của đời sống xã hội và không gian mạng; đồng thời rèn luyện kỷ luật tự giác từ những việc nhỏ nhất trong gia đình, nhà trường, cơ quan và khu dân cư. Song song với nỗ lực tự rèn luyện của mỗi cá nhân, các cơ quan chức năng và cộng đồng cần tăng cường tuyên truyền phổ biến giáo dục pháp luật gắn với biểu dương gương người tốt việc tốt, kịp thời phê phán và xử lý nghiêm minh các hành vi vi phạm theo phương châm thượng tôn Hiến pháp, pháp luật.`;
+    const p4 = `Tuy nhiên, cần phê phán tư tưởng cực đoan, nói suông thiếu hành động hoặc đổ lỗi cho hoàn cảnh khách quan. Để chuyển hóa nhận thức thành kết quả thực chất, cần thực hiện đồng bộ các giải pháp trọng tâm: ${pSolution ? pSolution.charAt(0).toLowerCase() + pSolution.slice(1) + '.' : 'tự giác học tập pháp luật, rèn luyện bản lĩnh trước thông tin đa chiều, giữ vững kỷ luật tại cơ quan, gia đình và khu dân cư.'} Đồng thời, cộng đồng và các cơ quan chức năng cần đẩy mạnh tuyên truyền, nêu gương người tốt việc tốt và xử lý nghiêm hành vi vi phạm.`;
 
-    const pointEnd = cleanOutlinePoint(outline[4] || '');
-    const p5Text = `Tóm lại, "${title}" là thông điệp giàu giá trị nhân văn và tính thời sự sâu sắc trong giai đoạn đất nước bước vào kỷ nguyên vươn mình phát triển. ${pointEnd ? pointEnd.charAt(0).toUpperCase() + pointEnd.slice(1).replace(/\.$/, '') + '.' : ''} Mỗi công dân trẻ hôm nay hãy bắt đầu từ ý thức tự giác tuân thủ pháp luật, giữ gìn phẩm chất liêm chính và tinh thần phụng sự cộng đồng; qua đó góp phần xây dựng xã hội kỷ cương, an toàn, văn minh và bồi đắp bản lĩnh vững vàng để sẵn sàng hoàn thành xuất sắc mọi nhiệm vụ được Đảng, Nhà nước và Nhân dân giao phó.`;
+    const p5 = `Tóm lại, “${title}” là bài học nhận thức giàu ý nghĩa đối với mỗi công dân trong kỷ nguyên phát triển mới. ${pEnd ? pEnd.charAt(0).toUpperCase() + pEnd.slice(1) + '.' : 'Bản thân mỗi thí sinh Văn bằng 2 CAND cần bắt đầu tu dưỡng từ những việc nhỏ nhất hằng ngày để xứng đáng với niềm tin của Đảng, Nhà nước và Nhân dân.'}`;
 
     return [
-      { label: 'Mở bài', text: p1Text },
-      { label: 'Giải thích & Thực trạng', text: p2Text },
-      { label: 'Bàn luận & Liên hệ CAND', text: p3Text },
-      { label: 'Giải pháp & Bài học hành động', text: p4Text },
-      { label: 'Kết bài', text: p5Text }
+      { label: 'Mở bài • 2–3đ', text: p1 },
+      { label: 'Giải thích ngữ liệu & Thực trạng • 5–6đ', text: p2 },
+      { label: 'Bàn luận & Liên hệ CAND • 12–14đ', text: p3 },
+      { label: 'Phản đề & Giải pháp • 5–6đ', text: p4 },
+      { label: 'Kết bài • 2–3đ', text: p5 }
     ];
   }
 
   function buildSecondSampleEssayParagraphs(essay) {
+    if (isOfficialBca2026Essay(essay)) return buildOfficialBca2026Samples().sample2;
+
     const title = String(essay.title || '').trim();
     const stimulus = String(essay.stimulus || '').trim();
-    const question = String(essay.question || '').trim();
     const outline = Array.isArray(essay.outline) ? essay.outline : [];
     const category = getEssayCategory(essay);
+    const coreIssue = extractCoreEssayIssue(essay);
 
-    const cleanOutlinePoint = (raw) =>
+    const cleanPoint = (raw) =>
       String(raw || '')
         .replace(/^\d+\.\s*/, '')
         .replace(/^[^:]+:\s*/, '')
+        .replace(/\.$/, '')
         .trim();
 
-    const p1 = cleanOutlinePoint(outline[0] || '');
-    const p2 = cleanOutlinePoint(outline[1] || '');
-    const p3 = cleanOutlinePoint(outline[2] || '');
-    const p4 = cleanOutlinePoint(outline[3] || '');
-    const p5 = cleanOutlinePoint(outline[4] || '');
-    const coreReq = question
-      .replace(/^Viết bài nghị luận xã hội[^b]*bàn về\s*/i, '')
-      .replace(/\.$/, '')
-      .trim();
+    const p1 = cleanPoint(outline[0] || '');
+    const p2 = cleanPoint(outline[1] || '');
+    const p3 = cleanPoint(outline[2] || '');
+    const p4 = cleanPoint(outline[3] || '');
+    const p5 = cleanPoint(outline[4] || '');
 
-    const opening = `Có những vấn đề tưởng chừng quen thuộc trong sách vở nhưng chỉ thực sự bộc lộ sức nặng khi xã hội đứng trước những chuyển biến mạnh mẽ. ${stimulus} Đặt trong bối cảnh đất nước đang đẩy mạnh hoàn thiện Nhà nước pháp quyền xã hội chủ nghĩa và chuyển đổi số toàn diện, câu chuyện "${title}" trở thành phép thử rõ ràng đối với bản lĩnh, nhân cách và năng lực hành động của mỗi công dân hôm nay${p1 ? ' — trước hết là yêu cầu ' + p1.charAt(0).toLowerCase() + p1.slice(1).replace(/\.$/, '') : ''}.`;
+    const opening = `Có những chuẩn mực nhìn trên lý thuyết rất giản dị nhưng chỉ bộc lộ hết giá trị khi mỗi cá nhân đối diện với lựa chọn thực tế. ${stimulus ? `Đoạn trích trong đề gợi lên một trăn trở đáng suy ngẫm: “${stimulus.replace(/\.$/, '')}.” ` : ''}Trước đòi hỏi ngày càng cao của đời sống xã hội và sự nghiệp bảo vệ an ninh, trật tự, suy nghĩ về ${coreIssue} mang ý nghĩa thiết thực hơn bao giờ hết${p1 ? ' — trước hết từ góc độ ' + p1.charAt(0).toLowerCase() + p1.slice(1) : ''}.`;
 
-    const analysis = `Nhìn thẳng vào nguyên nhân gốc rễ, sở dĩ "${title}" thu hút sự quan tâm lớn trong chuyên đề ${category} là bởi nó chạm đúng điểm giao giữa nhận thức lý luận và ứng xử đời thường. ${p2 ? 'Xét ở chiều sâu, ' + p2.charAt(0).toLowerCase() + p2.slice(1).replace(/\.$/, '') + '.' : ''} Khi nhịp sống nhanh và dòng thông tin đa chiều trên không gian mạng đan xen giữa thật – giả, người thiếu nền tảng tri thức và kỷ luật tự thân rất dễ rơi vào trạng thái dao động: hoặc thờ ơ đứng ngoài cuộc, hoặc phản ứng cảm tính, chạy theo trào lưu nhất thời. Chính sự lệch pha giữa "nói" và "làm", giữa hiểu biết suông và hành động tự giác mới là rào cản lớn nhất khiến các giá trị tích cực chậm đi vào thực tiễn.`;
+    const analysis = `Xét tận gốc rễ vấn đề thuộc chuyên đề ${category}, cốt lõi cần làm rõ nằm ở mối quan hệ giữa hiểu đúng và làm đúng. ${p2 ? 'Cụ thể, ' + p2.charAt(0).toLowerCase() + p2.slice(1) + '.' : ''} Trong môi trường thông tin mở và nhịp sống nhanh hiện nay, người thiếu nền tảng tri thức pháp lý và kỷ luật tự thân rất dễ rơi vào sự lệch pha: biết điều đúng nhưng ngại làm, hoặc hùa theo cảm xúc đám đông mà quên mất ranh giới trách nhiệm công dân. Chỉ khi bóc tách rõ nguyên nhân ấy mới tìm được lời giải bền vững.`;
 
-    const counter = `Tuy nhiên, bàn về vấn đề này cũng cần giữ cái nhìn tỉnh táo, tránh rơi vào hai thái cực sai lầm. Một mặt, không thể tuyệt đối hóa hay biến một chuẩn mực tốt đẹp thành khẩu hiệu hình thức tách rời điều kiện thực tế; mặt khác, tuyệt đối không lấy hoàn cảnh khó khăn làm lý do để buông lỏng kỷ cương, thỏa hiệp với cái sai hoặc xem nhẹ trách nhiệm đối với cộng đồng. ${p3 ? 'Trọng tâm của tư duy đúng đắn nằm ở chỗ: ' + p3.charAt(0).toLowerCase() + p3.slice(1).replace(/\.$/, '') + '.' : ''} Với người trẻ định hướng đứng trong hàng ngũ Công an nhân dân, góc nhìn biện chứng này càng có ý nghĩa then chốt — đòi hỏi vừa kiên định nguyên tắc thượng tôn Hiến pháp, pháp luật, vừa nhân văn, thấu cảm và công tâm khi giải quyết từng tình huống cụ thể liên quan đến Nhân dân.`;
+    const counter = `Bàn luận theo hướng phản biện tỉnh táo, chúng ta cần tránh cả hai thái cực sai lầm. Một mặt, không biến “${title}” thành khẩu hiệu hình thức xa rời thực tế; mặt khác, không viện cớ khó khăn để thỏa hiệp với cái sai, buông lỏng kỷ cương hay thờ ơ trước lợi ích cộng đồng. ${p3 ? 'Trọng tâm cần khẳng định là: ' + p3.charAt(0).toLowerCase() + p3.slice(1) + '.' : ''} Đặc biệt với những người nuôi khát vọng đứng trong hàng ngũ Công an nhân dân, sự kết hợp giữa bản lĩnh nguyên tắc theo Hiến pháp, pháp luật với tấm lòng nhân văn, gần dân chính là thước đo thuyết phục nhất của phẩm chất nghề nghiệp.`;
 
-    const action = `Vì vậy, thay vì dừng lại ở lời kêu gọi chung chung, bài học hành động cần bắt đầu từ những cam kết rõ ràng và có thể đo lường được. ${p4 ? 'Cụ thể, ' + p4.charAt(0).toLowerCase() + p4.slice(1).replace(/\.$/, '') + '.' : ''} Trên phương diện cá nhân, mỗi người cần rèn thói quen kiểm chứng thông tin trước khi tin hay chia sẻ, chủ động cập nhật quy định pháp luật mới để điều chỉnh hành vi chuẩn mực, đồng thời giữ thái độ cầu thị, dám nhìn nhận và sửa sai. Trên phương diện tập thể và công vụ, cần đề cao tính nêu gương của người đứng đầu, minh bạch quy trình làm việc, kịp thời lan tỏa những mô hình hay, cách làm hiệu quả để tạo sức thuyết phục bền vững trong cộng đồng.`;
+    const action = `Từ nhận thức đó, lộ trình hành động phải cụ thể và kiên trì. ${p4 ? p4.charAt(0).toUpperCase() + p4.slice(1) + '.' : 'Mỗi cá nhân cần rèn thói quen kiểm chứng thông tin, cập nhật quy định pháp luật mới và tự giác chấp hành kỷ luật.'} Bên cạnh nỗ lực tự thân, cần đề cao trách nhiệm nêu gương của người đứng đầu, minh bạch trong giải quyết công việc và lan tỏa những hành động tử tế để tạo sức thuyết phục tự nhiên trong cộng đồng.`;
 
-    const closing = `Sau tất cả, giá trị lớn nhất của "${title}" nằm ở câu trả lời mà mỗi người tự viết nên bằng lựa chọn hằng ngày của mình${coreReq ? ' trước đòi hỏi ' + coreReq.charAt(0).toLowerCase() + coreReq.slice(1) : ''}. ${p5 ? p5.charAt(0).toUpperCase() + p5.slice(1).replace(/\.$/, '') + '.' : ''} Khi bản lĩnh chính trị, tri thức pháp luật và lòng tự trọng công dân cùng song hành trong hành động cụ thể, mỗi cá nhân sẽ góp phần thiết thực xây dựng một xã hội kỷ cương, an toàn, nhân ái và phát triển bền vững.`;
+    const closing = `Sau tất cả, giá trị lâu bền của “${title}” được khẳng định không phải bằng lời nói hoa mỹ mà bằng từng lựa chọn ngay thẳng mỗi ngày. ${p5 ? p5.charAt(0).toUpperCase() + p5.slice(1) + '.' : ''} Khi tri thức pháp luật, đạo đức liêm chính và tinh thần phụng sự cùng song hành, mỗi công dân trẻ sẽ góp phần xây dựng xã hội kỷ cương, an toàn và phát triển bền vững.`;
 
     return [
-      { label: 'Mở bài (Từ thực tiễn)', text: opening },
-      { label: 'Phân tích nguyên nhân gốc rễ', text: analysis },
-      { label: 'Phản biện & Góc nhìn CAND', text: counter },
-      { label: 'Lộ trình hành động cụ thể', text: action },
-      { label: 'Kết bài', text: closing }
+      { label: 'Mở bài • 2–3đ', text: opening },
+      { label: 'Giải thích & Nguyên nhân gốc rễ • 5–6đ', text: analysis },
+      { label: 'Bàn luận & Phản biện CAND • 12–14đ', text: counter },
+      { label: 'Giải pháp hành động cụ thể • 5–6đ', text: action },
+      { label: 'Kết bài • 2–3đ', text: closing }
     ];
   }
 
