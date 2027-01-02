@@ -1346,7 +1346,7 @@
             ? `Đề cố định ${escapeHtml(item.code)} (Số ${String(item.index + 1).padStart(2, '0')}/${totalDisjointWithRef})`
             : escapeHtml(item.title);
           const cardBody = item.isDisjoint
-            ? `<p><strong>Cơ chế ngẫu nhiên:</strong> Mỗi lần bấm vào thi sẽ tạo mới <strong>60 câu TN</strong> (10 NB • 14 TH • 24 VD + 2 nhóm + 6 ngắn) &amp; <strong>1 đề Tự luận</strong> từ toàn kho, ưu tiên câu chưa gặp.</p>`
+            ? ''
             : `<p><strong>Tự luận (30đ):</strong> ${escapeHtml(item.essayTitle)}</p>`;
           const scorePct = done ? Math.min(100, Math.round(((Number(done.mcqScore) || 0) / 70) * 100)) : 0;
           const cardProgressHtml = done
