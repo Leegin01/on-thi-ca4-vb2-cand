@@ -3661,7 +3661,7 @@
           "Không bao giờ bị xử lý hình sự dù biết tội đặc biệt nghiêm trọng."
         ],
         "answer": 0,
-        "explanation": "Điều 19 và Điều 390 BLHS 2015 buộc công dân có trách nhiệm tố giác tội phạm đặc biệt nghiêm trọng và tội phạm xâm phạm an ninh quốc gia."
+        "explanation": "Điều 19 và Điều 390 BLHS 2015 buộc công dân có trách nhiệm tố giác các tội phạm quy định tại Điều 389 BLHS 2015 (gồm các tội xâm phạm an ninh quốc gia và nhiều tội đặc biệt nghiêm trọng, rất nghiêm trọng, nghiêm trọng được liệt kê cụ thể)."
       },
       {
         "topic": "Pháp luật học",

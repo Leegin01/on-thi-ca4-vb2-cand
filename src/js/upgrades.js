@@ -46,6 +46,8 @@
     // Mistake Bank state
     mistakeShowResolved: false,
     mistakeTopicFilter: 'all',
+    mistakeQuery: '',
+    mistakeSort: 'count',
     mistakeLimit: typeof window !== 'undefined' && window.innerWidth <= 720 ? 20 : 40,
     mistakeDrill: null, // { items, idx, wrongAttempts, shortAttempts, passedCurrent, revealedAnswer, userVal }
     // Flashcard state
@@ -1063,105 +1065,191 @@
     if (hubCount) hubCount.textContent = String(count);
   }
 
-  function renderMistakeBankTab(stage) {
+  function getFilteredMistakeItems(stats) {
+    const qNorm = B().stripVietnameseAccents((upState.mistakeQuery || '').trim().toLowerCase());
+    const filtered = stats.all.filter((it) => {
+      if (upState.mistakeShowResolved ? !it.isResolved : it.isResolved) return false;
+      if (upState.mistakeTopicFilter === '2025') {
+        if (!it.question.is2025Update) return false;
+      } else if (upState.mistakeTopicFilter !== 'all') {
+        if (it.question.topic !== upState.mistakeTopicFilter) return false;
+      }
+      if (!qNorm) return true;
+      const hay = `${it.question.prompt || ''} ${it.question.explanation || ''} ${it.question.passage || ''} ${(it.question.options || []).join(' ')} ${it.question.displayAnswer || ''} ${(it.sources || []).join(' ')}`;
+      return B().stripVietnameseAccents(hay.toLowerCase()).includes(qNorm);
+    });
+    if (upState.mistakeSort === 'recent') {
+      filtered.sort((a, b) => b.lastMissedAt - a.lastMissedAt || b.missCount - a.missCount);
+    } else {
+      filtered.sort((a, b) => b.missCount - a.missCount || b.lastMissedAt - a.lastMissedAt);
+    }
+    return filtered;
+  }
+
+  function updateMistakeBankDom(stage) {
+    if (!stage) return;
     const esc = B().escapeHtml;
     const stats = getMistakeStats();
+    const filtered = getFilteredMistakeItems(stats);
+    const letters = ['A', 'B', 'C', 'D'];
 
+    const actEl = $('mistake-header-actions');
+    if (actEl) {
+      actEl.innerHTML =
+        stats.unresolvedCount > 0
+          ? `<button id="btn-start-mistake-drill" class="btn btn-primary">Ôn sửa ${stats.unresolvedCount} câu sai ngay</button>
+             <button id="btn-launch-mistake-exam" class="btn btn-secondary">Tạo đề thi từ câu sai</button>`
+          : '';
+    }
+
+    stage.querySelectorAll('[data-mistake-status]').forEach((btn) => {
+      const isDone = btn.dataset.mistakeStatus === 'done';
+      btn.classList.toggle('active', upState.mistakeShowResolved === isDone);
+      btn.textContent = isDone
+        ? `Đã nắm vững (${stats.resolvedCount})`
+        : `Chưa khắc phục (${stats.unresolvedCount})`;
+    });
+    stage.querySelectorAll('[data-mistake-topic]').forEach((btn) => {
+      btn.classList.toggle('active', upState.mistakeTopicFilter === btn.dataset.mistakeTopic);
+    });
+
+    const summaryEl = $('mistake-filter-summary');
+    if (summaryEl) {
+      summaryEl.textContent = `Đang hiển thị ${Math.min(upState.mistakeLimit, filtered.length)}/${filtered.length} câu phù hợp`;
+    }
+
+    const listWrap = $('mistake-list-container');
+    if (listWrap) {
+      listWrap.innerHTML = filtered.length
+        ? filtered
+            .slice(0, upState.mistakeLimit)
+            .map((it) => {
+              const q = it.question;
+              const ansText =
+                q.type === 'short'
+                  ? q.displayAnswer
+                  : `${letters[q.answer]}. ${(q.options && q.options[q.answer]) || ''}`;
+              return `
+                <div class="review-question-item ${it.isResolved ? 'is-correct' : 'is-wrong'}">
+                  <div class="question-meta-row">
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                      <span class="q-number">${esc(q.topic || 'CA4')} • ${esc(q.level || '')}</span>
+                      ${q.is2025Update ? '<span class="badge badge-gold">2025–2026</span>' : ''}
+                      <span class="badge badge-crimson">Sai ${it.missCount} lần</span>
+                    </div>
+                    <span class="time-hint">Nguồn: ${esc(it.sources.slice(0, 3).join(', '))}</span>
+                  </div>
+                  ${q.passage ? `<div class="review-passage-inline"><strong>Ngữ liệu:</strong> ${esc(q.passage)}</div>` : ''}
+                  <p style="margin:6px 0 8px;font-weight:600;">${esc(q.prompt)}</p>
+                  <div class="memory-core-answer" style="margin-bottom:8px;">
+                    <strong>Đáp án đúng:</strong> ${esc(ansText)}
+                  </div>
+                  <div class="explanation-box" style="margin-bottom:10px;">
+                    <strong>Giải thích:</strong> ${esc(q.explanation)}
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" data-speak-qkey="${esc(it.qKey)}">Đọc câu &amp; đáp án</button>
+                    ${
+                      it.isResolved
+                        ? `<button class="btn btn-outline btn-sm" data-unresolve-mistake="${esc(it.qKey)}">Đưa lại vào danh sách cần ôn</button>`
+                        : `<button class="btn btn-outline btn-sm" data-resolve-mistake="${esc(it.qKey)}">✓ Đánh dấu đã nắm vững</button>`
+                    }
+                    <button class="btn btn-outline btn-sm" data-star-q="${esc(it.qKey)}">${isStarredQuestion(it.qKey) ? '★ Đã lưu Flashcard' : '☆ Lưu Flashcard'}</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')
+        : `<div class="panel" style="text-align:center;">
+            <p style="margin:0 0 ${stats.all.length ? '10px' : '0'};">${
+              stats.all.length === 0
+                ? 'Tuyệt vời! Bạn chưa có câu sai nào được ghi nhận từ các bài thi hoặc luyện chuyên đề.'
+                : 'Không có câu hỏi nào trong bộ lọc này.'
+            }</p>
+            ${
+              stats.all.length > 0
+                ? '<button type="button" class="btn btn-outline btn-sm" data-mistake-reset-filter="1">Xóa bộ lọc</button>'
+                : ''
+            }
+          </div>`;
+    }
+
+    const moreWrap = $('mistake-load-more-wrap');
+    if (moreWrap) {
+      moreWrap.innerHTML =
+        filtered.length > upState.mistakeLimit
+          ? `<div style="text-align:center;margin-top:14px;"><button type="button" id="btn-mistake-load-more" class="btn btn-outline">Hiển thị thêm (đang xem ${upState.mistakeLimit}/${filtered.length} câu)</button></div>`
+          : '';
+    }
+  }
+
+  function renderMistakeBankTab(stage) {
+    if (!stage) return;
     if (upState.mistakeDrill) {
       renderMistakeDrillStage(stage);
       return;
     }
 
-    const filtered = stats.all.filter((it) => {
-      if (upState.mistakeShowResolved ? !it.isResolved : it.isResolved) return false;
-      if (upState.mistakeTopicFilter === '2025') return Boolean(it.question.is2025Update);
-      if (upState.mistakeTopicFilter !== 'all') return it.question.topic === upState.mistakeTopicFilter;
-      return true;
-    });
-
-    const letters = ['A', 'B', 'C', 'D'];
-    const listHtml = filtered.length
-      ? filtered
-          .slice(0, upState.mistakeLimit)
-          .map((it) => {
-            const q = it.question;
-            const ansText =
-              q.type === 'short'
-                ? q.displayAnswer
-                : `${letters[q.answer]}. ${(q.options && q.options[q.answer]) || ''}`;
-            return `
-              <div class="review-question-item ${it.isResolved ? 'is-correct' : 'is-wrong'}">
-                <div class="question-meta-row">
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                    <span class="q-number">${esc(q.topic || 'CA4')} • ${esc(q.level || '')}</span>
-                    ${q.is2025Update ? '<span class="badge badge-gold">2025–2026</span>' : ''}
-                    <span class="badge badge-crimson">Sai ${it.missCount} lần</span>
-                  </div>
-                  <span class="time-hint">Nguồn: ${esc(it.sources.slice(0, 3).join(', '))}</span>
-                </div>
-                ${q.passage ? `<div class="review-passage-inline"><strong>Ngữ liệu:</strong> ${esc(q.passage)}</div>` : ''}
-                <p style="margin:6px 0 8px;font-weight:600;">${esc(q.prompt)}</p>
-                <div class="memory-core-answer" style="margin-bottom:8px;">
-                  <strong>Đáp án đúng:</strong> ${esc(ansText)}
-                </div>
-                <div class="explanation-box" style="margin-bottom:10px;">
-                  <strong>Giải thích:</strong> ${esc(q.explanation)}
-                </div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-outline btn-sm" data-speak-qkey="${esc(it.qKey)}">Đọc câu &amp; đáp án</button>
-                  ${
-                    it.isResolved
-                      ? `<button class="btn btn-outline btn-sm" data-unresolve-mistake="${esc(it.qKey)}">Đưa lại vào danh sách cần ôn</button>`
-                      : `<button class="btn btn-outline btn-sm" data-resolve-mistake="${esc(it.qKey)}">✓ Đánh dấu đã nắm vững</button>`
-                  }
-                  <button class="btn btn-outline btn-sm" data-star-q="${esc(it.qKey)}">${isStarredQuestion(it.qKey) ? '★ Đã lưu Flashcard' : '☆ Lưu Flashcard'}</button>
-                </div>
-              </div>
-            `;
-          })
-          .join('')
-      : `<div class="panel" style="text-align:center;">${
-          stats.all.length === 0
-            ? 'Tuyệt vời! Bạn chưa có câu sai nào được ghi nhận từ các bài thi hoặc luyện chuyên đề.'
-            : 'Không có câu hỏi nào trong bộ lọc này.'
-        }</div>`;
-
-    stage.innerHTML = `
-      <div class="panel" style="margin-bottom:16px;">
-        <div class="section-heading" style="margin-bottom:12px;">
-          <div>
-            <h2 style="margin:0 0 4px;">Kho Câu Hay Sai Toàn Hệ Thống</h2>
-            <p style="margin:0;">Tự động tổng hợp câu sai từ cả <strong>Bài thi thử 60 câu</strong> và <strong>Luyện theo chuyên đề</strong>.</p>
+    const esc = B().escapeHtml;
+    const hasShell = Boolean($('mistake-search-input') && $('mistake-list-container'));
+    if (!hasShell) {
+      stage.innerHTML = `
+        <div class="panel" style="margin-bottom:16px;">
+          <div class="section-heading" style="margin-bottom:12px;">
+            <div>
+              <h2 style="margin:0 0 4px;">Kho Câu Hay Sai Toàn Hệ Thống</h2>
+              <p style="margin:0;">Tự động tổng hợp câu sai từ cả <strong>Bài thi thử 60 câu</strong> và <strong>Luyện theo chuyên đề</strong>.</p>
+            </div>
+            <div id="mistake-header-actions" style="display:flex;gap:8px;flex-wrap:wrap;"></div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${
-              stats.unresolvedCount > 0
-                ? `<button id="btn-start-mistake-drill" class="btn btn-primary">Ôn sửa ${stats.unresolvedCount} câu sai ngay</button>
-                   <button id="btn-launch-mistake-exam" class="btn btn-secondary">Tạo đề thi từ câu sai</button>`
-                : ''
-            }
+          <div class="cs-toolbar" style="margin-bottom:10px;">
+            <input type="search" id="mistake-search-input" class="exam-search-input" value="${esc(upState.mistakeQuery)}" placeholder="Tìm câu sai theo từ khóa, số điều (vd: Điều 12, NQ 66, lỗi)..." autocomplete="off" />
+            <select id="mistake-sort-select" class="exam-search-input" style="max-width:210px;flex:0 0 auto;">
+              <option value="count" ${upState.mistakeSort === 'count' ? 'selected' : ''}>Sắp xếp: Sai nhiều nhất</option>
+              <option value="recent" ${upState.mistakeSort === 'recent' ? 'selected' : ''}>Sắp xếp: Sai gần đây nhất</option>
+            </select>
           </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="mcq-filter-tabs" style="margin:0;">
+              <button type="button" class="filter-tab" data-mistake-status="todo"></button>
+              <button type="button" class="filter-tab" data-mistake-status="done"></button>
+            </div>
+            <div class="mcq-filter-tabs" style="margin:0;">
+              <button type="button" class="filter-tab" data-mistake-topic="all">Tất cả</button>
+              <button type="button" class="filter-tab" data-mistake-topic="Nhà nước học">Nhà nước học</button>
+              <button type="button" class="filter-tab" data-mistake-topic="Pháp luật học">Pháp luật học</button>
+              <button type="button" class="filter-tab" data-mistake-topic="2025">Cập nhật 2025–2026</button>
+            </div>
+          </div>
+          <div id="mistake-filter-summary" class="exam-filter-meta" style="margin-top:8px;"></div>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-          <div class="mcq-filter-tabs" style="margin:0;">
-            <button class="filter-tab ${!upState.mistakeShowResolved ? 'active' : ''}" data-mistake-status="todo">Chưa khắc phục (${stats.unresolvedCount})</button>
-            <button class="filter-tab ${upState.mistakeShowResolved ? 'active' : ''}" data-mistake-status="done">Đã nắm vững (${stats.resolvedCount})</button>
-          </div>
-          <div class="mcq-filter-tabs" style="margin:0;">
-            <button class="filter-tab ${upState.mistakeTopicFilter === 'all' ? 'active' : ''}" data-mistake-topic="all">Tất cả</button>
-            <button class="filter-tab ${upState.mistakeTopicFilter === 'Nhà nước học' ? 'active' : ''}" data-mistake-topic="Nhà nước học">Nhà nước học</button>
-            <button class="filter-tab ${upState.mistakeTopicFilter === 'Pháp luật học' ? 'active' : ''}" data-mistake-topic="Pháp luật học">Pháp luật học</button>
-            <button class="filter-tab ${upState.mistakeTopicFilter === '2025' ? 'active' : ''}" data-mistake-topic="2025">Cập nhật 2025–2026</button>
-          </div>
-        </div>
-      </div>
-      ${listHtml}
-      ${
-        filtered.length > upState.mistakeLimit
-          ? `<div style="text-align:center;margin-top:14px;"><button type="button" id="btn-mistake-load-more" class="btn btn-outline">Hiển thị thêm (đang xem ${upState.mistakeLimit}/${filtered.length} câu)</button></div>`
-          : ''
+        <div id="mistake-list-container"></div>
+        <div id="mistake-load-more-wrap"></div>
+      `;
+
+      const sInp = $('mistake-search-input');
+      if (sInp) {
+        let mTimer = null;
+        sInp.addEventListener('input', () => {
+          upState.mistakeQuery = sInp.value;
+          upState.mistakeLimit = 40;
+          clearTimeout(mTimer);
+          mTimer = setTimeout(() => {
+            updateMistakeBankDom(stage);
+          }, 90);
+        });
       }
-    `;
+      const sortSel = $('mistake-sort-select');
+      if (sortSel) {
+        sortSel.addEventListener('change', () => {
+          upState.mistakeSort = sortSel.value === 'recent' ? 'recent' : 'count';
+          upState.mistakeLimit = 40;
+          updateMistakeBankDom(stage);
+        });
+      }
+    }
+
+    updateMistakeBankDom(stage);
   }
 
   function startMistakeDrill() {
@@ -1221,7 +1309,7 @@
             </div>
           </div>
           <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-            ${md.retriedCount > 0 ? '<button id="btn-md-retry-remaining" class="btn btn-primary">🔁 Ôn lại câu chưa vững</button>' : ''}
+            ${md.retriedCount > 0 ? '<button id="btn-md-retry-remaining" class="btn btn-primary">Ôn lại câu chưa vững</button>' : ''}
             <button id="btn-md-exit" class="btn btn-outline">← Quay lại Kho câu sai</button>
           </div>
         </div>
@@ -1272,7 +1360,7 @@
 
     const passHtml = md.passedCurrent
       ? `<div class="memory-anchor-card">
-          <strong>${md.hadMistake ? '✓ Đã sửa đúng (giữ lại để ôn thêm)' : '🎉 Xuất sắc! Đã đánh dấu câu này là Đã nắm vững'}</strong>
+          <strong>${md.hadMistake ? '✓ Đã sửa đúng (giữ lại để ôn thêm)' : 'Chính xác — Đã đánh dấu câu này là Đã nắm vững'}</strong>
           <p style="margin:6px 0 0;font-size:13.5px;"><strong>Giải thích:</strong> ${esc(q.explanation)}</p>
         </div>`
       : '';
@@ -1699,8 +1787,8 @@
             <p style="margin:0;">${deckMetaText}</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${dueCount > 0 ? `<button id="btn-fc-study-due" class="btn btn-primary btn-sm">⏰ Ôn ngay ${dueCount} thẻ đến hạn</button>` : ''}
-            <button id="btn-fc-shuffle" class="btn btn-outline btn-sm">🔀 Trộn ngẫu nhiên</button>
+            ${dueCount > 0 ? `<button id="btn-fc-study-due" class="btn btn-primary btn-sm">Ôn ngay ${dueCount} thẻ đến hạn</button>` : ''}
+            <button id="btn-fc-shuffle" class="btn btn-outline btn-sm">Trộn ngẫu nhiên</button>
             <button id="btn-fc-reset-order" class="btn btn-outline btn-sm" title="Khôi phục thứ tự chuẩn ban đầu">↺ Thứ tự chuẩn</button>
           </div>
         </div>
@@ -1727,7 +1815,7 @@
             </div>
             <div class="mcq-filter-tabs" style="margin:0;">
               <button class="filter-tab ${upState.fcFilter === 'all' ? 'active' : ''}" data-fc-filter="all">Tất cả (${subFiltered.length})</button>
-              <button class="filter-tab ${upState.fcFilter === 'due' ? 'active' : ''}" data-fc-filter="due">⏰ Đến hạn (${dueCount})</button>
+              <button class="filter-tab ${upState.fcFilter === 'due' ? 'active' : ''}" data-fc-filter="due">Đến hạn (${dueCount})</button>
               <button class="filter-tab ${upState.fcFilter === 'todo' ? 'active' : ''}" data-fc-filter="todo">Chưa thuộc (${todoCount})</button>
               <button class="filter-tab ${upState.fcFilter === 'review' ? 'active' : ''}" data-fc-filter="review">Cần ôn (${reviewCount})</button>
               <button class="filter-tab ${upState.fcFilter === 'mastered' ? 'active' : ''}" data-fc-filter="mastered">Đã thuộc (${masteredCount})</button>
@@ -2173,11 +2261,11 @@
 
       <div class="analytics-grid">
         <div class="panel">
-          <h3 style="margin-top:0;">📈 Biểu đồ điểm Trắc nghiệm (Thang 70đ)</h3>
+          <h3 style="margin-top:0;">Biểu đồ điểm Trắc nghiệm (Thang 70đ)</h3>
           ${buildScoreSvgChart(history)}
           <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--slate-200);">
             <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;margin-bottom:8px;">
-              <strong>📅 Tần suất ôn luyện 30 ngày gần nhất</strong>
+              <strong>Tần suất ôn luyện 30 ngày gần nhất</strong>
               <span class="time-hint">Ít → Nhiều</span>
             </div>
             <div class="heatmap-grid">${heatmapCells.join('')}</div>
@@ -3561,11 +3649,11 @@
       <div style="display:grid;gap:14px;">
         <div class="quick-exam-grid">
           <div class="quick-option-card ${upState.quickMode === 'mcq60' ? 'active' : ''}" data-qmode="mcq60">
-            <strong>📝 Chỉ thi Phần II (60 câu • 90p)</strong>
+            <strong>Chỉ thi Phần II (60 câu • 90p)</strong>
             <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Bỏ qua Tự luận, vào thẳng phòng thi 60 câu (mặc định ${(window.CA4_OFFICIAL_REF_2026 ? 1 : 0) + (window.CA4_DISJOINT_EXAMS || []).length} đề 0% trùng).</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'unseen' ? 'active' : ''}" data-qmode="unseen">
-            <strong>🆕 Đề mới chưa gặp (${Math.min(30, unseenCnt)}/${unseenCnt} câu)</strong>
+            <strong>Đề mới chưa gặp (${Math.min(30, unseenCnt)}/${unseenCnt} câu)</strong>
             <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Loại bỏ toàn bộ câu đã làm trong lịch sử — 0% lặp lại câu cũ!</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'short15' ? 'active' : ''}" data-qmode="short15">
@@ -3573,7 +3661,7 @@
             <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Luyện phản xạ nhanh theo 3 dạng thức BCA hoặc 5 chủ đề độc lập.</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'short30' ? 'active' : ''}" data-qmode="short30">
-            <strong>⏱ Thi rút gọn 30 câu (45 phút)</strong>
+            <strong>Thi rút gọn 30 câu (45 phút)</strong>
             <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Đủ cả 3 dạng thức câu hỏi theo tỷ lệ ma trận 20-30-50.</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'mistakes' ? 'active' : ''}" data-qmode="mistakes">
@@ -3581,7 +3669,7 @@
             <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Tạo bài kiểm tra từ những câu bạn từng làm sai.</p>
           </div>
           <div class="quick-option-card ${upState.quickMode === 'starred' ? 'active' : ''}" data-qmode="starred">
-            <strong>⭐ Đề ôn câu đã lưu (${Math.min(30, starredCnt)} câu)</strong>
+            <strong>Đề ôn câu đã lưu (${Math.min(30, starredCnt)} câu)</strong>
             <p style="margin:6px 0 0;font-size:12.8px;color:var(--ui-text-muted);">Thi thử lại các câu bạn đã gắn sao trong phòng thi / luyện tập.</p>
           </div>
         </div>
@@ -3719,7 +3807,7 @@
         B().emitCA4Event && B().emitCA4Event('ca4:study-updated', { source: 'scratchpad' });
       }
     };
-    B().showModal('📝 Sổ nháp phòng thi CA4', html, [
+    B().showModal('Sổ nháp phòng thi CA4', html, [
       {
         label: 'Xóa nháp',
         className: 'btn btn-outline-danger btn-sm',
@@ -4058,12 +4146,26 @@
         return;
       }
 
+      if (e.target.closest('[data-mistake-reset-filter]')) {
+        upState.mistakeQuery = '';
+        upState.mistakeTopicFilter = 'all';
+        upState.mistakeShowResolved = false;
+        upState.mistakeSort = 'count';
+        upState.mistakeLimit = 40;
+        const inp = $('mistake-search-input');
+        if (inp) inp.value = '';
+        const sel = $('mistake-sort-select');
+        if (sel) sel.value = 'count';
+        updateMistakeBankDom($('smart-hub-stage'));
+        return;
+      }
+
       // Mistake Bank actions
       const mStatusBtn = e.target.closest('[data-mistake-status]');
       if (mStatusBtn) {
         upState.mistakeShowResolved = mStatusBtn.dataset.mistakeStatus === 'done';
         upState.mistakeLimit = 60;
-        renderSmartHub();
+        updateMistakeBankDom($('smart-hub-stage'));
         return;
       }
 
@@ -4071,13 +4173,13 @@
       if (mTopicBtn) {
         upState.mistakeTopicFilter = mTopicBtn.dataset.mistakeTopic;
         upState.mistakeLimit = 60;
-        renderSmartHub();
+        updateMistakeBankDom($('smart-hub-stage'));
         return;
       }
 
       if (e.target.closest('#btn-mistake-load-more')) {
         upState.mistakeLimit += 60;
-        renderSmartHub();
+        updateMistakeBankDom($('smart-hub-stage'));
         return;
       }
 

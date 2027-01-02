@@ -5593,17 +5593,37 @@ label.mode-toggle,
   .tts-floating-bar,
   .sw-update-banner,
   .btn-back-to-top,
-  .network-status-banner {
+  .network-status-banner,
+  .cs-toolbar,
+  .exam-toolbar-500,
+  #smart-hub-tabs,
+  .result-quick-bar,
+  .mobile-bottom-nav {
     display: none !important;
   }
 
   body,
-  html {
+  html,
+  html[data-theme="dark"],
+  html[data-theme="dark"] body {
     background: #fff !important;
     color: #0f172a !important;
   }
 
+  html[data-theme="dark"] .panel,
+  html[data-theme="dark"] .cs-card,
+  html[data-theme="dark"] .review-question-item,
+  html[data-theme="dark"] .essay-review-box,
+  html[data-theme="dark"] .study-stat-card,
+  html[data-theme="dark"] .explanation-box,
+  html[data-theme="dark"] .memory-core-answer {
+    background: #fff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+
   .panel,
+  .cs-card,
   .essay-review-box,
   .study-stat-card {
     box-shadow: none !important;
