@@ -97,8 +97,11 @@
       .replace(/'/g, '&#39;');
   }
 
+  const _nonAsciiStripRe = /[^\x00-\x7f]/;
   function stripVietnameseAccents(str) {
-    return String(str || '')
+    const s = String(str || '');
+    if (!s || !_nonAsciiStripRe.test(s)) return s;
+    return s
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/đ/g, 'd')
@@ -211,6 +214,7 @@
   let unseenSetsCache = null;
   let unseenSetsCacheKey = '';
   let examSearchCache = null;
+  let disjointSearchCache = null;
 
   function triggerHaptic(ms) {
     try {
@@ -925,6 +929,8 @@
     document.querySelectorAll('.nav-btn').forEach((btn) => {
       const isAct = btn.dataset.view === viewName;
       btn.classList.toggle('active', isAct);
+      if (isAct) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
       if (isAct && typeof window !== 'undefined' && window.innerWidth <= 960 && typeof btn.scrollIntoView === 'function') {
         try {
           btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
@@ -932,6 +938,12 @@
           // Ignore older browsers
         }
       }
+    });
+    document.querySelectorAll('#mobile-bottom-nav .mbn-item').forEach((btn) => {
+      const isAct = btn.dataset.view === viewName;
+      btn.classList.toggle('active', isAct);
+      if (isAct) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
     });
 
     const prevView = state.currentView;
@@ -1065,14 +1077,20 @@
     barEl.innerHTML = html;
   }
 
-  function renderExamDirectory() {
-    const indexed = getExamSearchIndex();
-    const disjointIndexed = (window.CA4_DISJOINT_EXAMS || []).map((item) => ({
+  function getDisjointSearchIndex() {
+    if (disjointSearchCache) return disjointSearchCache;
+    disjointSearchCache = (window.CA4_DISJOINT_EXAMS || []).map((item) => ({
       item,
       codeLower: item.code.toLowerCase(),
       indexStr: String(item.index),
       titleNoAccent: stripVietnameseAccents((item.essayTitle || item.title || '').toLowerCase())
     }));
+    return disjointSearchCache;
+  }
+
+  function renderExamDirectory() {
+    const indexed = getExamSearchIndex();
+    const disjointIndexed = getDisjointSearchIndex();
     const query = normalizeShortAnswer(state.searchQuery);
     const queryNoAccent = stripVietnameseAccents(query);
 

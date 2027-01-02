@@ -9572,16 +9572,54 @@ html[data-theme="dark"] .spotlight-item.is-active .spot-ico {
   }
 
   .mobile-bottom-nav {
-    background: rgba(8, 22, 42, 0.98) !important;
+    background: rgba(255, 255, 255, 0.98) !important;
+    border-color: rgba(12, 35, 64, 0.14) !important;
+  }
+
+  .mobile-bottom-nav .mbn-item {
+    color: #334155 !important;
+  }
+
+  .mobile-bottom-nav .mbn-item.active {
+    background: rgba(12, 35, 64, 0.1) !important;
+    color: #0c2340 !important;
   }
 
   .exam-topbar {
     background: rgba(12, 35, 64, 0.98) !important;
   }
 
-  html[data-theme="dark"] .mobile-bottom-nav,
+  html[data-theme="dark"] .mobile-bottom-nav {
+    background: rgba(13, 17, 23, 0.98) !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+  }
+
+  html[data-theme="dark"] .mobile-bottom-nav .mbn-item {
+    color: #cbd5e1 !important;
+  }
+
+  html[data-theme="dark"] .mobile-bottom-nav .mbn-item.active {
+    background: rgba(251, 191, 36, 0.18) !important;
+    color: #fde68a !important;
+  }
+
   html[data-theme="dark"] .exam-topbar {
     background: rgba(13, 17, 23, 0.98) !important;
+  }
+
+  .mbn-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    line-height: 1;
+  }
+
+  .mbn-ico svg {
+    width: 19px;
+    height: 19px;
+    display: block;
   }
 
   .btn-back-to-top {
