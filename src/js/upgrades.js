@@ -550,14 +550,14 @@
                 <a href="${esc(examDateUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">+ Thêm ngày thi vào Lịch Google</a>
               </div>`
             : `<div class="gcal-examdate-row is-muted">
-                <span>Chưa đặt ngày thi mục tiêu. Bạn có thể đặt tại nút <strong>⚙ Mục tiêu</strong> để thêm đếm ngược &amp; nhắc ngày thi.</span>
+                <span>Chưa đặt ngày thi mục tiêu. Bạn có thể đặt tại nút <strong>Mục tiêu</strong> để thêm đếm ngược &amp; nhắc ngày thi.</span>
               </div>`
         }
       </div>
     `;
 
     B().showModal(
-      '📅 Nhắc nhở lịch học vào Google Calendar',
+      'Nhắc nhở lịch học vào Google Calendar',
       html,
       [
         {
@@ -573,7 +573,7 @@
           }
         },
         {
-          label: '⬇ Tải file .ics',
+          label: 'Tải file .ics',
           className: 'btn btn-secondary',
           keepOpen: true,
           onClick: () => {
@@ -585,7 +585,7 @@
           }
         },
         {
-          label: '📅 Mở Google Calendar',
+          label: 'Mở Google Calendar',
           className: 'btn btn-primary btn-gcal',
           keepOpen: true,
           onClick: () => {
@@ -3909,6 +3909,11 @@
       if (hubTabBtn) {
         upState.hubTab = hubTabBtn.dataset.hubTab;
         upState.mistakeDrill = null;
+        if (window.history && window.history.replaceState) {
+          try {
+            window.history.replaceState(null, '', '#' + upState.hubTab);
+          } catch (err) {}
+        }
         renderSmartHub();
         return;
       }
@@ -5704,6 +5709,27 @@
         ev.preventDefault();
         if ($('spotlight-search-inp')) B().hideModal();
         else openSpotlightPalette();
+        return;
+      }
+      if (ev.key === '/' && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+        const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || (ev.target && ev.target.isContentEditable)) return;
+        const curView = (B().state && B().state.currentView) || '';
+        let targetId = '';
+        if (curView === 'home') targetId = 'exam-search-input';
+        else if (curView === 'essay-bank') targetId = 'essay-bank-search';
+        else if (curView === 'exam-result') targetId = 'review-search-input';
+        else if (curView === 'smart-hub') {
+          if (upState.hubTab === 'search') targetId = 'hub-search-input';
+          else if (upState.hubTab === 'cheatsheet') targetId = 'cs-search-input';
+          else if (upState.hubTab === 'mistakes' && !upState.mistakeDrill) targetId = 'mistake-search-input';
+        }
+        const searchEl = targetId ? $(targetId) : null;
+        if (searchEl) {
+          ev.preventDefault();
+          searchEl.focus();
+          try { searchEl.select(); } catch (err) {}
+        }
       }
     });
     window.CA4_OPEN_SPOTLIGHT = openSpotlightPalette;
@@ -5727,7 +5753,7 @@
     applyHashRoute();
     window.addEventListener('hashchange', applyHashRoute);
     document.addEventListener('ca4:view-changed', (ev) => {
-      const v = ev.detail && ev.detail.view;
+      const v = ev.detail && (ev.detail.viewName || ev.detail.view);
       if (!v || v.startsWith('exam-') || v === 'admin') return;
       const targetHash = v === 'smart-hub' ? '#' + upState.hubTab : '#' + v;
       if (window.location.hash !== targetHash && window.history && window.history.replaceState) {
